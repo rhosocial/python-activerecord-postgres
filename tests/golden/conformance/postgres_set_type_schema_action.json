@@ -1,0 +1,1 @@
+{"kind":"postgres_set_type_schema_action","params":{"new_schema":"PostgresCompositeTypeAttribute"}}

@@ -1,0 +1,1 @@
+{"kind":"postgres_index_definition","params":{"name":"x","columns":[],"unique":false,"type":null,"partial_condition":null,"include_columns":null,"opclasses":{},"nulls_not_distinct":false,"with_options":{},"expression_opclasses":[]}}

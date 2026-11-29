@@ -1,0 +1,1 @@
+{"kind":"postgres_vector_search_expression","params":{"table":null,"query_vector":null,"metric":"cosine","top_k":10,"vector_column":"embedding","columns":null,"where":null,"include_distance":true,"include_similarity":false}}

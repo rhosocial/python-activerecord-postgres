@@ -1,0 +1,1 @@
+{"kind":"postgres_crosstab_with_definition_statement","params":{"source_sql":"x","output_columns":"x","categories_sql":null}}

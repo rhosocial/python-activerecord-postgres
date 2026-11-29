@@ -1,0 +1,1 @@
+{"kind":"postgres_range_type_definition","params":{"subtype":{"kind":"integer_type","params":{"unsigned":false,"spelling":"integer"}},"subtype_operator_class":null,"collation":null,"canonical_function":null,"subtype_diff_function":null,"multirange_type_name":null}}

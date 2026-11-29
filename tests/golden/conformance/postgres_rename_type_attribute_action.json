@@ -1,0 +1,1 @@
+{"kind":"postgres_rename_type_attribute_action","params":{"attribute_name":"PostgresCompositeTypeAttribute","new_name":"PostgresCompositeTypeAttribute","cascade":false,"restrict":false}}

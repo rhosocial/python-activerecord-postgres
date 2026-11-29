@@ -1,0 +1,1 @@
+{"kind":"postgres_copy_from_statement","params":{"table_name":"x","schema":null,"columns":null,"format":"text","header":null,"null":null,"default":null,"delimiter":null,"quote":null,"escape":null,"force_not_null":null,"force_null":null,"freeze":false,"where":null,"on_error":null,"reject_limit":null,"encoding":null,"log_verbosity":null}}

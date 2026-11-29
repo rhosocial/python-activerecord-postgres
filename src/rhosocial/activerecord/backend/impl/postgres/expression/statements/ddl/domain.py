@@ -83,7 +83,7 @@ class PostgresLegacySqlExpression(BaseExpression):
         return "format_legacy_sql_expression"
 
 
-class _PostgresUnsupportedDomainAction(DomainAlterAction):
+class PostgresUnsupportedDomainAction(DomainAlterAction):
     action_kind = "unsupported"
 
     def __init__(self, dialect: "SQLDialectBase", action: Any) -> None:

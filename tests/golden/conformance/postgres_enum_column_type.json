@@ -1,0 +1,1 @@
+{"kind":"postgres_enum_column_type","params":{"type_name":"postgres_serial","schema":"postgres_cid","values":[1]}}

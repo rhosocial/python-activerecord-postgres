@@ -1,0 +1,1 @@
+{"kind":"postgres_rename_domain_constraint_action","params":{"name":"AlterDomainActionType","new_name":"AlterDomainActionType"}}

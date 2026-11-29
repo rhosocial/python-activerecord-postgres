@@ -1,0 +1,1 @@
+{"kind":"postgres_create_domain_expression","params":{"name":"d","data_type":{"kind":"integer_type","params":{"unsigned":false,"spelling":"integer"}},"schema":null,"collation":null,"default":null,"constraints":null,"nullability":"UNSPECIFIED","checks":null,"schema_name":null}}

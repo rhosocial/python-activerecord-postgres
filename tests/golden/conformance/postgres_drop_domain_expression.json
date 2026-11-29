@@ -1,0 +1,1 @@
+{"kind":"postgres_drop_domain_expression","params":{"name":"AlterDomainActionType","schema":null,"if_exists":false,"cascade":false,"restrict":false,"schema_name":null}}

@@ -25,7 +25,6 @@ from rhosocial.activerecord.backend.expression.statements import (
     SetDomainNotNullAction,
 )
 from ...expression.statements.ddl.domain import (
-    _PostgresUnsupportedDomainAction,
     PostgresAddDomainCheckAction,
     PostgresChangeDomainOwnerAction,
     PostgresCreateDomainExpression,
@@ -33,6 +32,7 @@ from ...expression.statements.ddl.domain import (
     PostgresDropDomainExpression,
     PostgresRenameDomainConstraintAction,
     PostgresSetDomainSchemaAction,
+    PostgresUnsupportedDomainAction,
     PostgresValidateDomainConstraintAction,
 )
 
@@ -244,7 +244,7 @@ class PostgresDomainMixin(DomainMixin):
                 f"AlterDomainStatement.action must be a DomainAlterAction implementation, "
                 f"got {type(action).__name__}"
             )
-        if not isinstance(action, _PostgresUnsupportedDomainAction) and not isinstance(
+        if not isinstance(action, PostgresUnsupportedDomainAction) and not isinstance(
             action, self._POSTGRES_DOMAIN_ACTIONS
         ):
             raise UnsupportedFeatureError(
@@ -407,6 +407,6 @@ class PostgresDomainMixin(DomainMixin):
 
     def format_postgres_unsupported_domain_action(
         self,
-        expr: "_PostgresUnsupportedDomainAction",
+        expr: "PostgresUnsupportedDomainAction",
     ) -> Tuple[str, tuple]:
         raise ValueError(f"Unsupported ALTER DOMAIN action: {expr.action}")

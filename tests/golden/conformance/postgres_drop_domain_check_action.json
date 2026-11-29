@@ -1,0 +1,1 @@
+{"kind":"postgres_drop_domain_check_action","params":{"name":null,"if_exists":false,"cascade":false,"restrict":false}}

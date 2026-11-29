@@ -1,0 +1,1 @@
+{"kind":"postgres_partition_metadata_query_statement","params":{"parent_table":"x","schema":null,"include_partitions":true}}

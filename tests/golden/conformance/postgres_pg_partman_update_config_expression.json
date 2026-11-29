@@ -1,0 +1,1 @@
+{"kind":"postgres_pg_partman_update_config_expression","params":{"parent_table":"x","automatic_maintenance":null,"infinite_time_partitions":null,"retention":null,"retention_keep_table":null,"retention_keep_index":null,"schema":null}}

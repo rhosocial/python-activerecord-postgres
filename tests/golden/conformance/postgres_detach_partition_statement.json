@@ -1,0 +1,1 @@
+{"kind":"postgres_detach_partition_statement","params":{"partition_name":"x","parent_table":"x","schema":null,"concurrently":false,"finalize":false,"parent_schema":null}}

@@ -1,0 +1,1 @@
+{"kind":"postgres_drop_index_expression","params":{"index":null,"table":null,"if_exists":false,"concurrent":false}}

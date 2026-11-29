@@ -1,0 +1,1 @@
+{"kind":"postgres_create_partition_statement","params":{"partition_name":"x","parent_table":"x","partition_type":"x","partition_values":{},"schema":null,"tablespace":null,"if_not_exists":false,"parent_schema":null,"partition_clause":null}}

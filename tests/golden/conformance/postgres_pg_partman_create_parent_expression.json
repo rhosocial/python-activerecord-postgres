@@ -1,0 +1,1 @@
+{"kind":"postgres_pg_partman_create_parent_expression","params":{"parent_table":"x","control":"x","interval":"x","partition_type":"native","premake":4,"start_partition":null,"primary_key":null,"default_table":null,"constraint_cols":null,"template_table":null,"epoch":null,"jobmon":null,"schema":null}}

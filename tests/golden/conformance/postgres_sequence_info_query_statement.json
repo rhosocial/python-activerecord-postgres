@@ -1,0 +1,1 @@
+{"kind":"postgres_sequence_info_query_statement","params":{"sequence_name":"x","schema":null,"include_pg_sequences":true}}

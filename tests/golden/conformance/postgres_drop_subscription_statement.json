@@ -1,0 +1,1 @@
+{"kind":"postgres_drop_subscription_statement","params":{"name":"x","if_exists":false,"cascade":false}}

@@ -1,0 +1,1 @@
+{"kind":"postgres_create_function_ddl_statement","params":{"name":"x","return_type":"x","body":"x","schema":null,"args":[],"language":"plpgsql","or_replace":false,"security":null,"cost":null,"rows":null,"strict":false}}

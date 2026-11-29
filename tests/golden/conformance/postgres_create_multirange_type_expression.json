@@ -1,0 +1,1 @@
+{"kind":"postgres_create_multirange_type_expression","params":{"name":"x","range_type":"x","schema":null}}
