@@ -4,6 +4,8 @@
 from enum import Enum
 from typing import Tuple, TYPE_CHECKING
 
+from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+
 if TYPE_CHECKING:
     from ...expression.statements.ddl.comment import PostgresCommentOnStatement
 
@@ -18,6 +20,15 @@ class PostgresCommentMixin:
         through the standalone ``COMMENT ON`` statement (available since
         7.2). Always ``True``.
         """
+        return True
+
+    # One-check validator mirroring core's CommentMixin: returns True or raises
+    # the same UnsupportedFeatureError as core.
+
+    def validate_comment_on(self, expr: "PostgresCommentOnStatement") -> bool:
+        """One check: standalone ``COMMENT ON`` is supported. Returns True or raises."""
+        if not self.supports_comment_on():
+            raise UnsupportedFeatureError(self.name, "COMMENT ON")
         return True
 
     def format_comment_on_statement(self, expr: "PostgresCommentOnStatement") -> Tuple[str, tuple]:

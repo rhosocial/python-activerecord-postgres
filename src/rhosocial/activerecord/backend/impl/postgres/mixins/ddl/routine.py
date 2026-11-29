@@ -109,6 +109,69 @@ class PostgresRoutineMixin:
         return self.supports_function_ddl()
 
     # ------------------------------------------------------------------ #
+    # One-check validators mirroring core's CreateRoutineMixin /
+    # DropRoutineMixin. Each returns True or raises the same
+    # UnsupportedFeatureError as core; the probes are the backend answers
+    # above.
+    # ------------------------------------------------------------------ #
+    def validate_create_function_supported(self, expr: "CreateFunctionStatement") -> bool:
+        """One check: user-defined functions are supported. Returns True or raises."""
+        if not self.supports_function():
+            raise UnsupportedFeatureError(self.name, "functions")
+        return True
+
+    def validate_create_function_or_replace_supported(self, expr: "CreateFunctionStatement") -> bool:
+        """One check: CREATE OR REPLACE FUNCTION is supported. Returns True or raises."""
+        if expr.or_replace and not self.supports_function_or_replace():
+            raise UnsupportedFeatureError(
+                self.name, "CREATE OR REPLACE FUNCTION",
+                f"{self.name} does not support CREATE OR REPLACE FUNCTION."
+            )
+        return True
+
+    def validate_create_function_parameters_supported(self, expr: "CreateFunctionStatement") -> bool:
+        """One check: CREATE FUNCTION parameter lists are supported. Returns True or raises."""
+        if expr.parameters and not self.supports_function_parameters():
+            raise UnsupportedFeatureError(
+                self.name, "CREATE FUNCTION parameters",
+                f"{self.name} does not support CREATE FUNCTION parameters."
+            )
+        return True
+
+    def validate_drop_function_supported(self, expr: "DropFunctionStatement") -> bool:
+        """One check: the dialect has functions to drop. Returns True or raises."""
+        if not self.supports_function():
+            raise UnsupportedFeatureError(self.name, "functions")
+        return True
+
+    def validate_drop_function_if_exists_supported(self, expr: "DropFunctionStatement") -> bool:
+        """One check: DROP FUNCTION IF EXISTS is supported. Returns True or raises."""
+        if expr.if_exists and not self.supports_drop_function_if_exists():
+            raise UnsupportedFeatureError(
+                self.name, "DROP FUNCTION IF EXISTS",
+                f"{self.name} does not support DROP FUNCTION IF EXISTS."
+            )
+        return True
+
+    def validate_drop_function_cascade_supported(self, expr: "DropFunctionStatement") -> bool:
+        """One check: DROP FUNCTION CASCADE is supported. Returns True or raises."""
+        if expr.cascade and not self.supports_drop_function_cascade():
+            raise UnsupportedFeatureError(
+                self.name, "DROP FUNCTION CASCADE",
+                f"{self.name} does not support DROP FUNCTION CASCADE."
+            )
+        return True
+
+    def validate_drop_function_restrict_supported(self, expr: "DropFunctionStatement") -> bool:
+        """One check: DROP FUNCTION RESTRICT is supported. Returns True or raises."""
+        if expr.restrict and not self.supports_drop_function_restrict():
+            raise UnsupportedFeatureError(
+                self.name, "DROP FUNCTION RESTRICT",
+                f"{self.name} does not support DROP FUNCTION RESTRICT."
+            )
+        return True
+
+    # ------------------------------------------------------------------ #
     # Core's portable CREATE/DROP FUNCTION
     # ------------------------------------------------------------------ #
     def format_create_function_statement(
