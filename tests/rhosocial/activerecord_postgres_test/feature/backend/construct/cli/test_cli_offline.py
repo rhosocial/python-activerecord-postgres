@@ -928,11 +928,13 @@ class TestIntrospectAsyncHandler:
         provider.display_results.assert_called_once_with([{"value": 2}], title="Values of t.c")
 
     async def test_async_unsupported_capability_exits(self):
+        class NoTableIntrospectionDialect(PostgresDialect):
+            def supports_table_introspection(self) -> bool:
+                return False
+
         backend = AsyncMock()
         backend._connection = False
-        dialect = MagicMock()
-        dialect.supports_table_introspection = MagicMock(return_value=False)
-        backend.dialect = dialect
+        backend.dialect = NoTableIntrospectionDialect(version=(16, 0))
         with pytest.raises(SystemExit) as exc:
             await introspect_mod._handle_introspect_async(
                 _args(type="tables"), backend, MagicMock()
