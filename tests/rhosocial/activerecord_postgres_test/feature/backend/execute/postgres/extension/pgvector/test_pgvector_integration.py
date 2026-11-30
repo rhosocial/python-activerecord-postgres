@@ -5,8 +5,8 @@ Tests will be automatically skipped if the extension is not available.
 
 Vector literal values use Parameter.cast(PostgresVectorType(self.dialect)) for inline embedding because
 psycopg does not natively support the vector type for bound parameters.
-pgvector distance operators (<->, <=>, <#>) still require RawSQL
-because ComparisonPredicate does not yet support .as_() alias.
+pgvector distance operators (<->, <=>, <#>) are built with typed expression
+factories and Subquery supplies the alias.
 """
 
 import pytest
@@ -28,10 +28,15 @@ from rhosocial.activerecord.backend.expression import (
     QueryStatement,
     Column,
     UpdateStatement,
-    RawSQL,
     ColumnPrimaryKeyConstraint,
 )
 from rhosocial.activerecord.backend.expression.objects import Table
+from rhosocial.activerecord.backend.expression.sources import Subquery
+from rhosocial.activerecord.backend.impl.postgres.functions.pgvector import (
+    vector_cosine_distance,
+    vector_inner_product,
+    vector_l2_distance,
+)
 from rhosocial.activerecord.backend.expression.statements import ValuesSource
 from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.expression import cast
@@ -300,10 +305,10 @@ class TestPgvectorIntegration:
         backend, dialect = vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        distance_expr = RawSQL(
-            dialect, "embedding <-> '[1.0, 0.0, 0.0]' AS distance"
-        )
+        distance_expr = Subquery(
+            dialect,
+            vector_l2_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("distance")
 
         query = QueryStatement(
             dialect=dialect,
@@ -311,8 +316,7 @@ class TestPgvectorIntegration:
             from_=Table(dialect, "test_vector_l2"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <-> '[1.0, 0.0, 0.0]'")],
+                [vector_l2_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -329,10 +333,10 @@ class TestPgvectorIntegration:
         backend, dialect = vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        distance_expr = RawSQL(
-            dialect, "embedding <=> '[1.0, 0.0, 0.0]' AS distance"
-        )
+        distance_expr = Subquery(
+            dialect,
+            vector_cosine_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("distance")
 
         query = QueryStatement(
             dialect=dialect,
@@ -340,8 +344,7 @@ class TestPgvectorIntegration:
             from_=Table(dialect, "test_vector_cosine"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <=> '[1.0, 0.0, 0.0]'")],
+                [vector_cosine_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -358,10 +361,10 @@ class TestPgvectorIntegration:
         backend, dialect = vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        ip_expr = RawSQL(
-            dialect, "embedding <#> '[1.0, 0.0, 0.0]' AS ip"
-        )
+        ip_expr = Subquery(
+            dialect,
+            vector_inner_product(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("ip")
 
         query = QueryStatement(
             dialect=dialect,
@@ -369,8 +372,7 @@ class TestPgvectorIntegration:
             from_=Table(dialect, "test_vector_ip"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <#> '[1.0, 0.0, 0.0]'")],
+                [vector_inner_product(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -814,10 +816,10 @@ class TestAsyncPgvectorIntegration:
         backend, dialect = async_vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        distance_expr = RawSQL(
-            dialect, "embedding <-> '[1.0, 0.0, 0.0]' AS distance"
-        )
+        distance_expr = Subquery(
+            dialect,
+            vector_l2_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("distance")
 
         query = QueryStatement(
             dialect=dialect,
@@ -825,8 +827,7 @@ class TestAsyncPgvectorIntegration:
             from_=Table(dialect, "test_vector_l2_async"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <-> '[1.0, 0.0, 0.0]'")],
+                [vector_l2_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -842,10 +843,10 @@ class TestAsyncPgvectorIntegration:
         backend, dialect = async_vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        distance_expr = RawSQL(
-            dialect, "embedding <=> '[1.0, 0.0, 0.0]' AS distance"
-        )
+        distance_expr = Subquery(
+            dialect,
+            vector_cosine_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("distance")
 
         query = QueryStatement(
             dialect=dialect,
@@ -853,8 +854,7 @@ class TestAsyncPgvectorIntegration:
             from_=Table(dialect, "test_vector_cosine_async"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <=> '[1.0, 0.0, 0.0]'")],
+                [vector_cosine_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -870,10 +870,10 @@ class TestAsyncPgvectorIntegration:
         backend, dialect = async_vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        ip_expr = RawSQL(
-            dialect, "embedding <#> '[1.0, 0.0, 0.0]' AS ip"
-        )
+        ip_expr = Subquery(
+            dialect,
+            vector_inner_product(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("ip")
 
         query = QueryStatement(
             dialect=dialect,
@@ -881,8 +881,7 @@ class TestAsyncPgvectorIntegration:
             from_=Table(dialect, "test_vector_ip_async"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <#> '[1.0, 0.0, 0.0]'")],
+                [vector_inner_product(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()

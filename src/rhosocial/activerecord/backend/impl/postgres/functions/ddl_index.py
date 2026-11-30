@@ -36,8 +36,9 @@ def create_index_pg(
     the result is an expression node. Rendering stays in the one-to-one
     ``format_create_index_statement`` formatter.
 
-    A string ``where_clause`` is wrapped in a raw predicate; pass a
-    :class:`SQLPredicate` for a parameterized condition.
+    A string ``where_clause`` (only for caller-supplied conditions) is wrapped
+    in a raw predicate; pass a :class:`SQLPredicate` for a parameterized
+    condition.
     """
     # No validation here: the node is an argument bag, the formatter decides
     # which access methods and predicates are legal.

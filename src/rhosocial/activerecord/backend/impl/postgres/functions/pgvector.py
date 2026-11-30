@@ -24,12 +24,12 @@ The vector type requires the pgvector extension:
 from typing import List, Optional, Union, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.expression.functions import CastExpression
+from rhosocial.activerecord.backend.expression.sources import Subquery
 from rhosocial.activerecord.backend.expression.value_types import Parameter
 from rhosocial.activerecord.backend.expression.bases import BaseExpression
 from rhosocial.activerecord.backend.expression.operators import (
     ArithmeticOperation,
     BinaryExpression,
-    RawSQL,
 )
 from rhosocial.activerecord.backend.impl.postgres.type_values.pgvector import PostgresVector
 from rhosocial.activerecord.backend.impl.postgres.expression.types import (
@@ -275,10 +275,9 @@ def vector_cosine_similarity(
     # ``ArithmeticOperation`` only parenthesizes an ``ArithmeticOperation``
     # operand; a ``BinaryExpression`` carrying ``<=>`` is not one, so without
     # this wrapper it renders ``1 - col <=> x`` and the server reads that as
-    # ``(1 - col) <=> x``. The text is ours (a rendered expression, never user
-    # input) and the bind parameters are carried through unchanged.
-    dist_sql, dist_params = cosine_dist.to_sql()
-    grouped_dist = RawSQL(dialect, f"({dist_sql})", dist_params)
+    # ``(1 - col) <=> x``. ``Subquery`` supplies the parentheses as a typed
+    # node and keeps the bind parameters unchanged.
+    grouped_dist = Subquery(dialect, cosine_dist)
     one = Parameter(dialect, 1)
     return ArithmeticOperation(dialect, "sub", one, grouped_dist)
 

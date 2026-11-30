@@ -21,10 +21,7 @@ from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl impo
     PostgresExcludeConstraint,
 )
 from rhosocial.activerecord.backend.expression.types import VarCharType
-from rhosocial.activerecord.backend.expression.operators import (
-    BinaryExpression,
-    RawSQL,
-)
+from rhosocial.activerecord.backend.expression.operators import BinaryExpression
 from rhosocial.activerecord.backend.expression.functions.cast_expression import CastExpression
 from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import PostgresPartitionValue
 from typing import Tuple, Any  # noqa: F401
@@ -129,9 +126,10 @@ def test_postgres_format_storage_options_string_escaping(dialect):
 
 def test_postgres_format_cast_expression_valid(dialect):
     """The target type is a DataType, and the :: syntax renders what it says."""
+    from rhosocial.activerecord.backend.expression import Column
     from rhosocial.activerecord.backend.expression.types import CustomType
 
-    expr = CastExpression(dialect, RawSQL(dialect, "column"),
+    expr = CastExpression(dialect, Column(dialect, "column"),
                           CustomType(dialect, raw="INTEGER"))
     sql, params = expr.to_sql()
     assert "INTEGER" in sql
@@ -601,14 +599,15 @@ def test_format_binary_operator_percent_escaped():
     """format_binary_expression escapes % to %% for psycopg compatibility."""
     from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
     from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
+    from rhosocial.activerecord.backend.expression.value_types import Identifier
     d = PostgresDialect((16, 0, 0))
 
     def binop(op, left_sql, right_sql, right_params=()):
-        left = RawSQL(d, left_sql)
+        left = Identifier(d, left_sql, name_need_quote=False)
         if right_params:
             right = Parameter(d, right_params[0])
         else:
-            right = RawSQL(d, right_sql)
+            right = Identifier(d, right_sql, name_need_quote=False)
         return BinaryExpression(d, op, left, right).to_sql()
 
     # % operator → %% (psycopg requires %% for literal %)

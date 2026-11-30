@@ -11,6 +11,7 @@ from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
 from rhosocial.activerecord.backend.expression import (
     Column,
     ColumnConstraint,
+    ComparisonPredicate,
     ColumnDefinition,
     CreateMaterializedViewStatement,
     CreateTableStatement,
@@ -28,7 +29,6 @@ from rhosocial.activerecord.backend.expression import (
     ValuesSource,
 )
 from rhosocial.activerecord.backend.expression.objects import MaterializedView, Table, View
-from rhosocial.activerecord.backend.expression.operators import RawSQLPredicate, RawSQL  # noqa: F401
 from rhosocial.activerecord.backend.expression.query_parts import GroupByHavingClause, WhereClause  # noqa: F401
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError  # noqa: F401
 from rhosocial.activerecord.backend.options import ExecutionOptions
@@ -164,15 +164,19 @@ class TestViewExecution:
 
     def test_create_view_with_where(self, postgres_view_backend):
         """Test CREATE VIEW with WHERE clause."""
-        # Note: PostgreSQL does not allow parameters in VIEW definitions
-        # Using RawSQLPredicate to inline the condition value
+        # Note: PostgreSQL does not allow bind parameters in VIEW definitions
         dialect = postgres_view_backend.dialect
 
         query = QueryStatement(
             dialect,
             select=[Column(dialect, "id"), Column(dialect, "name")],
             from_=Table(dialect, "users"),
-            where=WhereClause(dialect, condition=RawSQLPredicate(dialect, '"status" = \'active\''))
+            where=WhereClause(
+                dialect,
+                condition=ComparisonPredicate(
+                    dialect, "=", Column(dialect, "status"), Parameter(dialect, "active", inline=True)
+                ),
+            ),
         )
 
         create_view = CreateViewStatement(

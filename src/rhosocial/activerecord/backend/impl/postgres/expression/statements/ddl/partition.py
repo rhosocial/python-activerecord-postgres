@@ -17,16 +17,40 @@ Version Requirements:
 from datetime import date, datetime
 from decimal import Decimal
 from math import isfinite
-from typing import Any, Dict, Optional, TYPE_CHECKING
+from typing import Any, Dict, Iterator, Optional, Protocol, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
-from rhosocial.activerecord.backend.expression.functions.function_call import FunctionCall
-from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
-from rhosocial.activerecord.backend.expression.operators import RawSQL
 from rhosocial.activerecord.backend.expression.statements import PartitionClause
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
+
+
+class _BoundValue(Protocol):
+    """Capability of a value node that can be replayed in a DDL position."""
+
+    dialect: "SQLDialectBase"
+    REGISTER_BY_DEFAULT: bool
+    alias: object
+
+    def to_sql(self) -> Tuple[str, tuple]: ...
+
+
+_UNSUPPORTED = (
+    "partition value expressions must be typed, alias-free value nodes "
+    "that use the same dialect"
+)
+
+
+def _child_nodes(node: BaseExpression) -> Iterator[BaseExpression]:
+    """Walk an expression's direct children without per-class branches."""
+    for value in vars(node).values():
+        if isinstance(value, BaseExpression):
+            yield value
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                if isinstance(item, BaseExpression):
+                    yield item
 
 
 __all__ = [
@@ -56,8 +80,8 @@ class PostgresPartitionValue(BaseExpression):
     - ``None`` renders as ``NULL``.
     - RANGE ``MINVALUE`` and ``MAXVALUE`` render as keywords.
     - LIST renders those strings as quoted values.
-    - Same-dialect ``FunctionCall``, ``Parameter``, and ``RawSQL`` values
-      delegate through their own formatters and retain their parameters.
+    - Same-dialect typed expression nodes delegate through their own
+      formatters; escape nodes that cannot be replayed are rejected.
     - Other scalar values use a whitelist; arbitrary objects are rejected.
 
     Delegates to dialect.format_partition_value() for SQL generation.
@@ -110,24 +134,15 @@ class PostgresPartitionValue(BaseExpression):
                 if identity in seen:
                     continue
                 seen.add(identity)
+                if not getattr(current, "REGISTER_BY_DEFAULT", False):
+                    raise TypeError(_UNSUPPORTED)
+                if getattr(current, "alias", None) is not None:
+                    raise ValueError("partition value expressions must not have aliases")
                 if current.dialect is not dialect:
                     raise ValueError(
                         "partition value expressions must use the same dialect as PostgresPartitionValue"
                     )
-                if isinstance(current, FunctionCall):
-                    if current.alias is not None:
-                        raise ValueError("partition value expressions must not have aliases")
-                    pending.extend(current.args)
-                elif isinstance(current, (Parameter, RawSQL)):
-                    # Neither class declares an alias. FunctionCall above is the
-                    # only node this walk can reach that carries one, so the
-                    # rejection belongs there and not on a missing attribute.
-                    continue
-                else:
-                    raise TypeError(
-                        "partition value expressions must be FunctionCall, Parameter, "
-                        "or RawSQL"
-                    )
+                pending.extend(_child_nodes(current))
         else:
             if isinstance(value, bool):
                 raise TypeError("partition value must not be bool")

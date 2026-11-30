@@ -717,9 +717,8 @@ class TestConstraintEnforcement:
             Column,
             ComparisonPredicate,
             FunctionCall,
+            Identifier,
             Parameter,
-            RawSQL,
-            RawSQLPredicate,
         )
         from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
             PostgresExcludeConstraint,
@@ -757,17 +756,19 @@ class TestConstraintEnforcement:
         with pytest.raises(ValueError, match="unbalanced"):
             PostgresExcludeConstraint(
                 dialect,
-                elements=[(RawSQL(dialect, "lower(name"), "=")],
+                elements=[(Identifier(dialect, "lower(name", name_need_quote=False), "=")],
             ).to_sql()
         with pytest.raises(ValueError, match="must not contain bind parameters"):
             PostgresExcludeConstraint(
                 dialect,
-                elements=[(RawSQL(dialect, "lower(name)", ("x",)), "=")],
+                elements=[(FunctionCall(dialect, "LOWER", Parameter(dialect, "x")), "=")],
             ).to_sql()
         with pytest.raises(ValueError, match="must not contain bind parameters"):
             PostgresExcludeConstraint(
                 dialect,
                 elements=[("name", "=")],
-                where=RawSQLPredicate(dialect, "active = %s", (True,)),
+                where=ComparisonPredicate(
+                    dialect, "=", Column(dialect, "active"), Parameter(dialect, True)
+                ),
             ).to_sql()
 

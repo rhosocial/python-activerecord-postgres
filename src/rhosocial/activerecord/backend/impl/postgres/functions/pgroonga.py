@@ -19,7 +19,7 @@ from rhosocial.activerecord.backend.expression.column_types import Column
 from rhosocial.activerecord.backend.expression.functions import FunctionCall
 from rhosocial.activerecord.backend.expression.value_types import Parameter
 from rhosocial.activerecord.backend.expression.bases import BaseExpression
-from rhosocial.activerecord.backend.expression.operators import BinaryExpression, RawSQL
+from rhosocial.activerecord.backend.expression.operators import BinaryExpression
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
@@ -135,8 +135,10 @@ def pgroonga_score(dialect: "SQLDialectBase") -> FunctionCall:
     return FunctionCall(
         dialect,
         "pgroonga_score",
-        RawSQL(dialect, "tableoid"),
-        RawSQL(dialect, "ctid"),
+        # Fixed lowercase system column names: quote-free identifiers, never
+        # user data. Column keeps them typed instead of embedding SQL text.
+        Column(dialect, "tableoid", name_need_quote=False),
+        Column(dialect, "ctid", name_need_quote=False),
     )
 
 

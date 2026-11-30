@@ -37,7 +37,6 @@ from rhosocial.activerecord.backend.expression.value_types.parameter import Para
 from rhosocial.activerecord.backend.expression.functions.function_call import FunctionCall
 from rhosocial.activerecord.backend.expression.sources.subquery import Subquery
 from rhosocial.activerecord.backend.expression import cast
-from rhosocial.activerecord.backend.expression import RawSQL
 from rhosocial.activerecord.backend.expression.predicates import ComparisonPredicate
 from rhosocial.activerecord.backend.options import ExecutionOptions
 from rhosocial.activerecord.backend.schema import StatementType
@@ -527,10 +526,14 @@ class TestAsyncCubeIntegration:
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
         # A point cube is contained by a range cube
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        contains_expr = RawSQL(
-            dialect, "'(0,0),(10,10)'::cube @> '(5,5)'::cube AS contains"
-        )
+        contains_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, '@>',
+                cast(dialect, Parameter(dialect, "(0,0),(10,10)"), PostgresCubeType(dialect)),
+                cast(dialect, Parameter(dialect, "(5,5)"), PostgresCubeType(dialect)),
+            ),
+        ).as_("contains")
         query = QueryStatement(
             dialect=dialect,
             select=[contains_expr],
@@ -541,10 +544,14 @@ class TestAsyncCubeIntegration:
         assert result.data[0]['contains'] is True
 
         # Point outside the range cube
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        not_contains_expr = RawSQL(
-            dialect, "'(0,0),(10,10)'::cube @> '(15,15)'::cube AS contains"
-        )
+        not_contains_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, '@>',
+                cast(dialect, Parameter(dialect, "(0,0),(10,10)"), PostgresCubeType(dialect)),
+                cast(dialect, Parameter(dialect, "(15,15)"), PostgresCubeType(dialect)),
+            ),
+        ).as_("contains")
         query2 = QueryStatement(
             dialect=dialect,
             select=[not_contains_expr],
@@ -561,10 +568,14 @@ class TestAsyncCubeIntegration:
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
         # Overlapping cubes
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        overlap_expr = RawSQL(
-            dialect, "'(0,0),(5,5)'::cube && '(3,3),(8,8)'::cube AS overlaps"
-        )
+        overlap_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, '&&',
+                cast(dialect, Parameter(dialect, "(0,0),(5,5)"), PostgresCubeType(dialect)),
+                cast(dialect, Parameter(dialect, "(3,3),(8,8)"), PostgresCubeType(dialect)),
+            ),
+        ).as_("overlaps")
         query = QueryStatement(
             dialect=dialect,
             select=[overlap_expr],
@@ -575,10 +586,14 @@ class TestAsyncCubeIntegration:
         assert result.data[0]['overlaps'] is True
 
         # Non-overlapping cubes
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        no_overlap_expr = RawSQL(
-            dialect, "'(0,0),(2,2)'::cube && '(5,5),(8,8)'::cube AS overlaps"
-        )
+        no_overlap_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, '&&',
+                cast(dialect, Parameter(dialect, "(0,0),(2,2)"), PostgresCubeType(dialect)),
+                cast(dialect, Parameter(dialect, "(5,5),(8,8)"), PostgresCubeType(dialect)),
+            ),
+        ).as_("overlaps")
         query2 = QueryStatement(
             dialect=dialect,
             select=[no_overlap_expr],

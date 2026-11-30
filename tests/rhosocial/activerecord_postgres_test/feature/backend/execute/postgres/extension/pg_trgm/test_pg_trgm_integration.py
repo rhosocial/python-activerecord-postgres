@@ -33,7 +33,7 @@ from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import ValuesSource
 from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.expression.functions.function_call import FunctionCall
-from rhosocial.activerecord.backend.expression import RawSQL
+from rhosocial.activerecord.backend.expression.functions import count
 from rhosocial.activerecord.backend.expression.predicates import (
     ComparisonPredicate,
     LogicalPredicate,
@@ -548,12 +548,7 @@ class TestPgTrgmIntegration:
             where_tablename,
             where_indexname,
         )
-        # TODO: COUNT(*) requires RawSQL because Parameter("*")
-        # gets parameterized as $1 and PostgreSQL can't determine its type.
-        # Replace with FunctionCall once expression system supports star args.
-        count_func = RawSQL(
-            dialect, 'COUNT(*) AS "cnt"'
-        )
+        count_func = count(dialect, "*", alias="cnt")
         query = QueryStatement(
             dialect=dialect,
             select=[count_func],
@@ -794,11 +789,7 @@ class TestAsyncPgTrgmIntegration:
             where_tablename,
             where_indexname,
         )
-        # TODO: COUNT(*) requires RawSQL because Parameter("*")
-        # gets parameterized as $1 and PostgreSQL can't determine its type.
-        count_func = RawSQL(
-            dialect, 'COUNT(*) AS "cnt"'
-        )
+        count_func = count(dialect, "*", alias="cnt")
         query = QueryStatement(
             dialect=dialect,
             select=[count_func],

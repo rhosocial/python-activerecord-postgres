@@ -20,7 +20,6 @@ from rhosocial.activerecord.backend.expression import (
     Parameter,
     LogicalPredicate,
     QueryStatement,
-    RawSQL,
     UpdateStatement,
     ValuesSource,
     ColumnNotNullConstraint,
@@ -37,9 +36,11 @@ from rhosocial.activerecord.backend.impl.postgres.expression import (
     PostgresDetachPartitionStatement,
     PostgresPartitionMetadataQueryStatement,
 )
+from rhosocial.activerecord.backend.expression.functions import cast
 from rhosocial.activerecord.backend.expression.types import (
-    BigIntType, TextType, TimestampType,
+    BigIntType, CustomType, TextType, TimestampType,
 )
+from rhosocial.activerecord.backend.impl.postgres.expression.types import PostgresRegClassType
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnConstraint,
 )
@@ -162,7 +163,15 @@ def _select_tableoid_payload_expression(dialect, table_name: str):
     return QueryStatement(
         dialect,
         select=[
-            RawSQL(dialect, "tableoid::regclass::text AS partition_name"),
+            cast(
+                dialect,
+                cast(
+                    dialect,
+                    Column(dialect, "tableoid", name_need_quote=False),
+                    PostgresRegClassType(dialect),
+                ),
+                CustomType(dialect, raw="text"),
+            ).as_("partition_name"),
             Column(dialect, "payload"),
         ],
         from_=Table(dialect, table_name),

@@ -161,7 +161,8 @@ class PostgresPgroongaMixin:
             index_name: Index name (rendered as an identifier).
             table_name: Target table name (rendered as an identifier).
             columns: Column names or expression nodes.  A multi-column search
-                index can be expressed with ``RawSQL(dialect, "(ARRAY[a, b])")``.
+                index can pass a typed ``FunctionCall(dialect, "ARRAY", ...)``
+                (or another expression node) in ``columns``.
             opclasses: Per-column operator class overrides.  Defaults to the
                 v2 text full text search operator class for string columns.
             tokenizer: Groonga tokenizer name, e.g. ``TokenMecab`` or

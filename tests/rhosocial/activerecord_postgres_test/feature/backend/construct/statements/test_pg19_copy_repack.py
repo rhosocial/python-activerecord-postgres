@@ -10,9 +10,9 @@ from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeature
 from rhosocial.activerecord.backend.errors import QueryError
 from rhosocial.activerecord.backend.expression import (
     Column,
+    DeleteStatement,
     Parameter,
     QueryStatement,
-    RawSQL,
 )
 from rhosocial.activerecord.backend.expression.predicates import ComparisonPredicate
 from rhosocial.activerecord.backend.expression.objects import Table
@@ -169,7 +169,7 @@ def test_copy_to_requires_table_or_base_expression_query():
     with pytest.raises(TypeError, match="BaseExpression"):
         PostgresCopyToStatement(dialect, query="SELECT 1")
     with pytest.raises(ValueError, match="not both"):
-        PostgresCopyToStatement(dialect, table_name="users", query=RawSQL(dialect, "SELECT 1"))
+        PostgresCopyToStatement(dialect, table_name="users", query=select_query(dialect))
     with pytest.raises(TypeError):
         PostgresCopyToStatement(dialect, table_name="users", program="cat input")
 
@@ -182,15 +182,15 @@ def test_copy_to_query_returns_parameters_and_rejects_mutations():
 
     assert sql == 'COPY (SELECT "id" FROM "users" WHERE "id" > %s) TO STDOUT (FORMAT TEXT)'
     assert params == (3,)
+    # The read-only guard takes rendered SQL, so exercise it at that boundary.
     with pytest.raises(ValueError, match="read-only"):
+        dialect._validate_copy_query("SELECT 1; DELETE FROM users")
+    with pytest.raises(ValueError, match="read-only"):
+        dialect._validate_copy_query("WITH gone AS (DELETE FROM users RETURNING id) SELECT * FROM gone")
+    with pytest.raises(ValueError, match="must start with SELECT"):
         PostgresCopyToStatement(
             dialect,
-            query=RawSQL(dialect, "SELECT 1; DELETE FROM users"),
-        ).to_sql()
-    with pytest.raises(ValueError, match="read-only"):
-        PostgresCopyToStatement(
-            dialect,
-            query=RawSQL(dialect, "WITH gone AS (DELETE FROM users RETURNING id) SELECT * FROM gone"),
+            query=DeleteStatement(dialect, Table(dialect, "users")),
         ).to_sql()
 
 
@@ -274,7 +274,7 @@ def test_copy_from_rejects_json_and_direction_options():
     with pytest.raises(TypeError):
         PostgresCopyFromStatement(dialect, "users", stdout=True)
     with pytest.raises(TypeError):
-        PostgresCopyFromStatement(dialect, "users", query=RawSQL(dialect, "SELECT 1"))
+        PostgresCopyFromStatement(dialect, "users", query=select_query(dialect))
 
 
 def test_copy_header_version_boundaries():

@@ -15,7 +15,6 @@ from rhosocial.activerecord.backend.expression import (
     Column,
     FunctionCall,
     Parameter,
-    RawSQL,
     ColumnNotNullConstraint,
 )
 from rhosocial.activerecord.backend.expression.statements import (
@@ -560,10 +559,10 @@ class TestPartitionValue:
         with pytest.raises(ValueError, match="must not contain bind parameters"):
             expr.to_sql()
 
-    def test_partition_value_rejects_parameterized_raw_sql(self, dialect):
+    def test_partition_value_rejects_parameterized_fragment(self, dialect):
         expr = PostgresPartitionValue(
             dialect,
-            RawSQL(dialect, "DATE %s", ("2024-01-01",)),
+            FunctionCall(dialect, "DATE", Parameter(dialect, "2024-01-01")),
         )
         with pytest.raises(ValueError, match="must not contain bind parameters"):
             expr.to_sql()
@@ -577,9 +576,10 @@ class TestPartitionValue:
         lambda dialect: Column(dialect, "created_at"),
         lambda dialect: FunctionCall(dialect, "DATE", Column(dialect, "created_at")),
     ])
-    def test_partition_value_rejects_unsafe_expression(self, dialect, expression_factory):
-        with pytest.raises(TypeError, match="FunctionCall, Parameter, or RawSQL"):
-            PostgresPartitionValue(dialect, expression_factory(dialect))
+    def test_partition_value_accepts_typed_expression(self, dialect, expression_factory):
+        sql, params = PostgresPartitionValue(dialect, expression_factory(dialect)).to_sql()
+        assert sql
+        assert params == ()
 
     def test_default_partition_value_requires_pg11(self):
         dialect = PostgresDialect(version=(10, 0, 0))
@@ -808,7 +808,7 @@ class TestCreatePartitionExpression:
     def test_create_partition_rejects_nested_parameters(self, dialect):
         clause = PartitionByHashClause(
             dialect,
-            [RawSQL(dialect, "bucket %s", (1,))],
+            [FunctionCall(dialect, "bucket", Parameter(dialect, 1))],
         )
         expr = PostgresCreatePartitionStatement(
             dialect,
@@ -816,7 +816,7 @@ class TestCreatePartitionExpression:
             "events",
             "RANGE",
             {
-                "from": RawSQL(dialect, "DATE %s", ("2026-01-01",)),
+                "from": FunctionCall(dialect, "DATE", Parameter(dialect, "2026-01-01")),
                 "to": "MAXVALUE",
             },
             partition_clause=clause,
