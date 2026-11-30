@@ -276,7 +276,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   test-python-315:
-    name: Python ${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }} / postgres ${{ matrix.postgres-version }}
+    name: Run tests with Python ${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }} / postgres ${{ matrix.postgres-version }}
     needs: formal-rules-contracts
     runs-on: ${{ matrix.os }}
     permissions:
@@ -383,10 +383,19 @@ jobs:
       - name: Run tests
         run: |
           export PYTHONPATH=src:tests
-          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_postgres_test/feature/rules
+          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --cov=rhosocial.activerecord.backend.impl.postgres --cov-branch --cov-report=xml:coverage-${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }}-${{ matrix.postgres-version }}.xml --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_postgres_test/feature/rules
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage-${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }}-${{ matrix.postgres-version }}.xml
+          flags: unittests,python-${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }},postgres-${{ matrix.postgres-version }}
+          name: codecov-postgres-${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }}-${{ matrix.postgres-version }}
+          fail_ci_if_error: false
 
   test:
-    name: Python ${{ matrix.python-version }} / postgres ${{ matrix.postgres-version }}
+    name: Run tests with Python ${{ matrix.python-version }} / postgres ${{ matrix.postgres-version }}
     needs: formal-rules-contracts
     runs-on: ${{ matrix.os }}
     strategy:
@@ -493,31 +502,22 @@ jobs:
           done
           echo "postgres-exts is ready!"
 
-      - name: Run tests (skip for postgres 18)
-        if: matrix.postgres-version != '18'
+      - name: Run tests
         run: |
           export PYTHONPATH=src:tests
-          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_postgres_test/feature/rules
-
-      - name: Run tests with coverage (only for postgres 18 on Python 3.14)
-        if: matrix.postgres-version == '18' && matrix.python-version == '3.14'
-        run: |
-          export PYTHONPATH=src:tests
-          pip install codecov
-          python -m pytest tests/ --tb=short -n auto --dist=loadgroup --cov=rhosocial.activerecord.backend.impl.postgres --cov-report=xml --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_postgres_test/feature/rules
+          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --cov=rhosocial.activerecord.backend.impl.postgres --cov-branch --cov-report=xml:coverage-${{ matrix.python-version }}-${{ matrix.postgres-version }}.xml --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_postgres_test/feature/rules
 
       - name: Upload coverage to Codecov
-        if: matrix.postgres-version == '18' && matrix.python-version == '3.14'
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage.xml
+          files: ./coverage-${{ matrix.python-version }}-${{ matrix.postgres-version }}.xml
           flags: unittests,python-${{ matrix.python-version }},postgres-${{ matrix.postgres-version }}
           name: codecov-postgres-${{ matrix.python-version }}-${{ matrix.postgres-version }}
           fail_ci_if_error: false
 
   test-postgres-19:
-    name: Python 3.14 / postgres 19
+    name: Run tests with Python 3.14 / postgres 19
     needs: formal-rules-contracts
     runs-on: ubuntu-latest
 
@@ -584,4 +584,13 @@ jobs:
       - name: Run tests
         run: |
           export PYTHONPATH=src:tests
-          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_postgres_test/feature/rules
+          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --cov=rhosocial.activerecord.backend.impl.postgres --cov-branch --cov-report=xml:coverage-3.14-19.xml --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_postgres_test/feature/rules
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage-3.14-19.xml
+          flags: unittests,python-3.14,postgres-19
+          name: codecov-postgres-3.14-19
+          fail_ci_if_error: false
