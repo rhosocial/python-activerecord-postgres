@@ -17,23 +17,14 @@ Version Requirements:
 from datetime import date, datetime
 from decimal import Decimal
 from math import isfinite
-from typing import Any, Dict, Iterator, Optional, Protocol, Tuple, TYPE_CHECKING
+from typing import Any, Dict, Iterator, Optional, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
+from rhosocial.activerecord.backend.expression.bases.mixins import AliasableMixin
 from rhosocial.activerecord.backend.expression.statements import PartitionClause
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
-
-
-class _BoundValue(Protocol):
-    """Capability of a value node that can be replayed in a DDL position."""
-
-    dialect: "SQLDialectBase"
-    REGISTER_BY_DEFAULT: bool
-    alias: object
-
-    def to_sql(self) -> Tuple[str, tuple]: ...
 
 
 _UNSUPPORTED = (
@@ -134,9 +125,9 @@ class PostgresPartitionValue(BaseExpression):
                 if identity in seen:
                     continue
                 seen.add(identity)
-                if not getattr(current, "REGISTER_BY_DEFAULT", False):
+                if not current.REGISTER_BY_DEFAULT:
                     raise TypeError(_UNSUPPORTED)
-                if getattr(current, "alias", None) is not None:
+                if isinstance(current, AliasableMixin) and current.alias is not None:
                     raise ValueError("partition value expressions must not have aliases")
                 if current.dialect is not dialect:
                     raise ValueError(
