@@ -24,6 +24,15 @@
 * [pg_trgm](plugins/pg_trgm.md)
 * [pgvector](plugins/pgvector.md)
 * [PostGIS](plugins/postgis.md)
+* [pg_hint_plan](plugins/pg_hint_plan.md)
+* [pg_jsonschema](plugins/pg_jsonschema.md)
+* [PGroonga](plugins/pgroonga.md)
+* [TimescaleDB](plugins/timescaledb.md)
+* [unaccent](plugins/unaccent.md)
+* [amcheck](amcheck.md)
+* [pageinspect](pageinspect.md)
+* [pg_logicalinspect](pg_logicalinspect.md)
+* [pgstattuple](pgstattuple.md)
 
 ## PostgreSQL 专有特性
 
