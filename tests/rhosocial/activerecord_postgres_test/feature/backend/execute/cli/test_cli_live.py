@@ -48,6 +48,22 @@ def _connection_argv(config):
     return argv
 
 
+@pytest.fixture(autouse=True)
+def scenario_trust_material(monkeypatch, postgres_backend_single):
+    """Give the CLI the same TLS trust material the fixture connected with.
+
+    The scenario carries ``sslrootcert`` because its server verifies the
+    client; the CLI offers a mode (``--ssl``) but no flag for that file, so
+    libpq has to read it from the environment the fixture's own connection
+    used. Without this the CLI falls back to libpq's default ``root.crt``,
+    which a scenario host that serves its own CA does not provide.
+    """
+    config = postgres_backend_single.config
+    root = getattr(config, "sslrootcert", None)
+    if root:
+        monkeypatch.setenv("PGSSLROOTCERT", str(root))
+
+
 @pytest.fixture
 def probed_backend(postgres_backend_single):
     """Give the catalogue listings one known table to find."""

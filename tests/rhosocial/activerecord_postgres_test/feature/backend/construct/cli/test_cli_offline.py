@@ -20,6 +20,7 @@ from rhosocial.activerecord.backend.impl.postgres.cli import info as info_mod
 from rhosocial.activerecord.backend.impl.postgres.cli import introspect as introspect_mod
 from rhosocial.activerecord.backend.impl.postgres.cli import query as query_mod
 from rhosocial.activerecord.backend.impl.postgres.cli import status as status_mod
+from rhosocial.activerecord.backend.impl.postgres.cli.output import RICH_AVAILABLE
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
 from rhosocial.activerecord.backend.introspection.types import (
     PartitionBound,
@@ -36,6 +37,24 @@ from rhosocial.activerecord.backend.introspection.status import (
     StatusItem,
     StorageInfo,
     UserInfo,
+)
+
+try:
+    from rhosocial.activerecord.backend.output_rich import RichOutputProvider
+except ImportError:  # rich is optional; without it the CLI falls back to JSON
+    RichOutputProvider = None
+
+#: Content assertions belong to the no-rich run: with rich the same command
+#: renders a table, so asserting the text there would only re-read the renderer.
+no_rich = pytest.mark.skipif(
+    RICH_AVAILABLE,
+    reason="rich renders a table here; the content is asserted in the no-rich run",
+)
+
+#: The with-rich side keeps only style-only smokes: a render reached the console.
+requires_rich = pytest.mark.skipif(
+    RichOutputProvider is None,
+    reason="rich is not installed, so the rich provider does not exist",
 )
 
 
@@ -173,6 +192,7 @@ class TestStatusSyncHandler:
         expected = [sample] if wrapped else sample
         provider.display_results.assert_called_once_with(expected, title=title)
 
+    @no_rich
     def test_all_prints_json(self, capsys):
         backend = MagicMock()
         backend._connection = False
@@ -180,6 +200,7 @@ class TestStatusSyncHandler:
         status_mod._handle_status_sync(_args(type="all"), backend, MagicMock())
         assert json.loads(capsys.readouterr().out) == {"server_version": "16"}
 
+    @no_rich
     @pytest.mark.parametrize("output", ["csv", "tsv"])
     def test_all_falls_back_to_json_for_tabular_formats(self, output, capsys):
         backend = MagicMock()
@@ -198,6 +219,7 @@ class TestStatusSyncHandler:
             status_mod._handle_status_sync(_args(type="all", output="table"), backend, MagicMock())
         rich.assert_called_once_with({"k": "v"}, 0)
 
+    @no_rich
     def test_all_uses_json_without_rich(self, capsys):
         backend = MagicMock()
         backend._connection = False
@@ -263,6 +285,7 @@ class TestStatusAsyncHandler:
         expected = [[{"a": 1}]] if method == "get_connection_info" else [{"a": 1}]
         provider.display_results.assert_called_once_with(expected, title=title)
 
+    @no_rich
     async def test_async_all_prints_json(self, capsys):
         backend = AsyncMock()
         backend._connection = False
@@ -450,6 +473,7 @@ class TestInfoHelpers:
         assert info_mod.SUPPORT_METHOD_ALL_ARGS == {}
 
 
+@no_rich
 class TestInfoHandle:
     def test_default_version_without_connection(self, capsys):
         args = _args(output="json", version=None)
@@ -1298,6 +1322,7 @@ def _full_overview():
     return overview
 
 
+@no_rich
 class TestStatusRichDisplay:
     def test_all_sections_render(self, fake_rich):
         status_mod._display_status_rich(_full_overview(), verbose=1)
@@ -1336,6 +1361,7 @@ class TestStatusRichDisplay:
         assert "WAL" not in out
 
 
+@no_rich
 class TestInfoRichDisplay:
     def _legacy_info(self):
         return {
@@ -1388,6 +1414,64 @@ class TestInfoRichDisplay:
         out = " ".join(fake_rich.printed)
         assert "default value" in out
         assert "Family Overview" in out
+
+
+# ===========================================================================
+# with-rich smokes: the command rendered through rich, not what it said
+# ===========================================================================
+
+
+@requires_rich
+class TestCommandRichSmoke:
+    """One style-only smoke per command: a rich table reached the console.
+
+    Content coverage lives on the no-rich side; these only prove that, when the
+    optional dependency is installed, the command actually uses it.
+    """
+
+    @staticmethod
+    def _rendered(capsys):
+        out = capsys.readouterr().out
+        # A table border, or rich's styling: both prove rich produced the render.
+        return any(border in out for border in ("┏", "┌", "│", "|")) or "\x1b[" in out
+
+    def test_info_renders_through_rich(self, capsys):
+        info_mod._display_info_rich(
+            {
+                "postgresql": {"version": "16.0"},
+                "extensions": {},
+                "protocols": {
+                    "Query Features": {
+                        "ProtoA": {"percentage": 100.0, "supported": 1, "total": 1}
+                    }
+                },
+            },
+            2,
+            "16.0",
+            None,
+            is_connected=False,
+        )
+        assert self._rendered(capsys)
+
+    def test_query_renders_through_rich(self, capsys):
+        backend = MagicMock()
+        backend._connection = True
+        backend.execute.return_value = SimpleNamespace(
+            affected_rows=1, duration=0.01, data=[{"one": 1}]
+        )
+        query_mod._execute_query_sync(
+            "SELECT 1 AS one", backend, query_mod.create_provider("table")
+        )
+        assert self._rendered(capsys)
+
+    def test_introspect_renders_through_rich(self, capsys):
+        backend = MagicMock()
+        backend._connection = False
+        backend.introspector.list_tables.return_value = [{"name": "users"}]
+        introspect_mod._handle_introspect_sync(
+            _args(type="tables"), backend, introspect_mod.create_provider("table")
+        )
+        assert self._rendered(capsys)
 
 
 # ===========================================================================
