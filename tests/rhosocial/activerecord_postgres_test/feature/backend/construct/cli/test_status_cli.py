@@ -14,30 +14,15 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from rhosocial.activerecord.backend.impl.postgres.cli import status as mod
-from rhosocial.activerecord.backend.impl.postgres.cli.output import RICH_AVAILABLE
-from rhosocial.activerecord.backend.introspection.status import (
-    ServerOverview,
-    StatusCategory,
-    StatusItem,
-)
+from rhosocial.activerecord.backend.introspection.status import ServerOverview
 
-try:
-    from rhosocial.activerecord.backend.output_rich import RichOutputProvider
-except ImportError:  # rich is optional; without it the CLI falls back to JSON
-    RichOutputProvider = None
+from support.rich_env import no_rich
 
-#: Keep the content assertions on the no-rich side: with rich the run renders a
-#: table, so asserting the same text there would only re-read the renderer.
-no_rich = pytest.mark.skipif(
-    RICH_AVAILABLE,
-    reason="rich renders a table here; the content is asserted in the no-rich run",
-)
-
-#: The with-rich side keeps only style-only smokes: a render reached the console.
-requires_rich = pytest.mark.skipif(
-    RichOutputProvider is None,
-    reason="rich is not installed, so the rich provider does not exist",
-)
+# The parser and the serialization helpers are content: their answers are the
+# same in either run, but the module also renders through the rich display, so
+# it belongs to the no-rich side as a whole. The with-rich smoke is in
+# ``test_cli_rich_smoke.py``.
+pytestmark = no_rich
 
 
 # ---------------------------------------------------------------------------
@@ -211,7 +196,6 @@ def fake_rich():
         yield
 
 
-@no_rich
 class TestDisplayStatusRich:
     def test_header_always_rendered(self, fake_rich):
         ov = ServerOverview(server_version="8.0", server_vendor="Vendor")
@@ -226,20 +210,6 @@ class TestDisplayStatusRich:
         mod._display_status_rich(ov, verbose=1)
         # At minimum the console was driven with more than the bare header.
         assert len(_FakeConsole.printed) >= 3
-
-
-@requires_rich
-class TestStatusRichSmoke:
-    """The with-rich side: the render reached the console, not what it said."""
-
-    def test_status_renders_a_rich_table(self, capsys):
-        overview = ServerOverview(server_version="16.2", server_vendor="PostgreSQL")
-        overview.configuration = [
-            StatusItem("shared_buffers", "128MB", StatusCategory.CONFIGURATION)
-        ]
-        mod._display_status_rich(overview, verbose=1)
-        out = capsys.readouterr().out
-        assert any(border in out for border in ("┏", "┌", "│", "|"))
 
 
 # ---------------------------------------------------------------------------

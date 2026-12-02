@@ -21,16 +21,15 @@ import pytest
 from rhosocial.activerecord.backend.impl.postgres.__main__ import main
 from rhosocial.activerecord.backend.impl.postgres.backend import PostgresBackend
 from rhosocial.activerecord.backend.impl.postgres.cli.introspect import INTROSPECT_TYPES
-from rhosocial.activerecord.backend.impl.postgres.cli.output import RICH_AVAILABLE
 from rhosocial.activerecord.backend.impl.postgres.config import PostgresConnectionConfig
 from support.postgres import SCENARIO_MAP, get_scenario_raw
 
-#: Content assertions belong to the no-rich run: with rich the same command
-#: renders a table, so asserting the text there would only re-read the renderer.
-no_rich = pytest.mark.skipif(
-    RICH_AVAILABLE,
-    reason="rich renders a table here; the content is asserted in the no-rich run",
-)
+from support.rich_env import no_rich
+
+# The rendering is the subject here: each case reads the listing the command
+# prints. With rich installed that listing is a table, so the module runs in
+# the no-rich environment only.
+pytestmark = no_rich
 
 # The CLI runs its async handler inside ``asyncio.run``, which on Windows
 # builds the ProactorEventLoop psycopg refuses to work with. That is the
@@ -257,7 +256,6 @@ class TestSequencesCLI:
         assert len(rows) == 1
         assert rows[0]["name"] == cli_objects["seq"]
 
-    @no_rich
     def test_single_sequence_table(self, conn_args, cli_objects):
         out, err, exc = run_cli(["introspect", "sequences", cli_objects["seq"]] + conn_args)
         assert exc is None, f"stderr: {err}"
@@ -300,7 +298,6 @@ class TestMaterializedViewsCLI:
         assert rows[0]["name"] == cli_objects["view"]
         assert "SELECT" in rows[0]["definition"].upper()
 
-    @no_rich
     def test_single_materialized_view_table(self, conn_args, cli_objects):
         out, err, exc = run_cli(
             ["introspect", "materialized-views", cli_objects["view"]] + conn_args
@@ -348,7 +345,6 @@ class TestViewsCLI:
         assert rows[0]["name"] == cli_objects["plain_view"]
         assert "SELECT" in rows[0]["definition"].upper()
 
-    @no_rich
     def test_single_view_table(self, conn_args, cli_objects):
         out, err, exc = run_cli(["introspect", "views", cli_objects["plain_view"]] + conn_args)
         assert exc is None, f"stderr: {err}"

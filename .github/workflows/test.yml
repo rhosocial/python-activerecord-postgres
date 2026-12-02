@@ -640,7 +640,7 @@ jobs:
         run: |
           python -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('rich') is None else 1)"
 
-      - name: Run the CLI content suite
+      - name: Run the CLI content suite without rich
         run: |
           export PYTHONPATH=src:tests
           python -m pytest \
@@ -652,6 +652,16 @@ jobs:
             --tb=short -p no:cacheprovider \
             --cov=rhosocial.activerecord.backend.impl.postgres --cov-branch \
             --cov-report=xml:coverage-cli-no-rich.xml
+
+      # The other half of the split, in the same connection-free job: install
+      # rich and run the style-only smoke set. It asserts that a table/panel
+      # reached the console, nothing about its contents -- those assertions
+      # ran in the no-rich step above.
+      - name: Rich rendering smoke
+        run: |
+          python -m pip install rich
+          export PYTHONPATH=src:tests
+          python -m pytest tests/rhosocial/activerecord_postgres_test/feature/backend/construct/cli/test_cli_rich_smoke.py -q -p no:warnings
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5

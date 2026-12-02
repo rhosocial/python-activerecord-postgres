@@ -23,16 +23,14 @@ from contextlib import redirect_stderr, redirect_stdout
 import pytest
 
 from rhosocial.activerecord.backend.impl.postgres.cli import introspect as introspect_mod
-from rhosocial.activerecord.backend.impl.postgres.cli.output import RICH_AVAILABLE
 from rhosocial.activerecord.backend.introspection.status import ExtensionInfo
 from rhosocial.activerecord.backend.introspection.types import IntrospectionViewInfo
 
-#: Content assertions belong to the no-rich run: with rich the same command
-#: renders a table, so asserting the text there would only re-read the renderer.
-no_rich = pytest.mark.skipif(
-    RICH_AVAILABLE,
-    reason="rich renders a table here; the content is asserted in the no-rich run",
-)
+from support.rich_env import no_rich
+
+# These assertions read the JSON the CLI prints; with rich installed the same
+# commands render a table instead, so the module belongs to the no-rich run.
+pytestmark = no_rich
 
 
 def parse_introspect_args(argv):
@@ -170,7 +168,6 @@ def run_cli(monkeypatch):
     return runner
 
 
-@no_rich
 class TestOneObjectByName:
     """``views`` and ``extensions`` answer for one object when given a name."""
 
@@ -244,7 +241,6 @@ class TestOneObjectByName:
         assert rows[0]["name"] in ("users_v", "pgcrypto")
 
 
-@no_rich
 class TestNameIsRefused:
     """A family listing takes no name; the name is an error, not a filter."""
 
@@ -380,7 +376,6 @@ class TestTheNameRuleTable:
         introspect_mod._validate_name(argparse.Namespace(type=type_, name="orders"))
 
 
-@no_rich
 class TestANameIsRequiredEndToEnd:
     """The required rule, applied by a run rather than read off the table."""
 

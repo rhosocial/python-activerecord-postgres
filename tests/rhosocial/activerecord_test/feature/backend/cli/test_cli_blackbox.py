@@ -8,17 +8,15 @@ from contextlib import redirect_stderr, redirect_stdout
 import pytest
 
 from rhosocial.activerecord.backend.impl.postgres.__main__ import main
-from rhosocial.activerecord.backend.impl.postgres.cli.output import RICH_AVAILABLE
 from support.postgres import get_scenario_raw
 
 import socket
 
-#: Content assertions belong to the no-rich run: with rich the same command
-#: renders a table, so asserting the text there would only re-read the renderer.
-no_rich = pytest.mark.skipif(
-    RICH_AVAILABLE,
-    reason="rich renders a table here; the content is asserted in the no-rich run",
-)
+from support.rich_env import no_rich
+
+# These compare what the black-box command prints; with rich installed it
+# prints a table instead of JSON, so the module belongs to the no-rich run.
+pytestmark = no_rich
 
 COMMANDS = [
     "info", "query", "introspect", "status",
@@ -106,7 +104,6 @@ class TestIntrospect:
 
 
 class TestInfo:
-    @no_rich
     def test_info(self):
         out, _, exc = run_cli(["info"])
         assert exc is None

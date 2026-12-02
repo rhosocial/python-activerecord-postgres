@@ -303,7 +303,13 @@ def handle(args):
         # whose implementation is in force for each member, and where the
         # answers differ from the shared vocabulary. The layout is the
         # framework's, so every backend's info reads the same.
-        "capability_surface": describe_dialect(dialect),
+        # Per-member detail repeats a class name per member and dominated the
+        # JSON payload, so summarise unless the verbosity asks for the
+        # diagnostic view. ``render_support_lines`` reads the same surface at
+        # ``-vv``, and it is the verbosity this flag mirrors.
+        "capability_surface": describe_dialect(
+            dialect, include_member_detail=getattr(args, "verbose", 0) >= 2
+        ),
         "suggestions": _cap.build_suggestion_report(dialect, args.verbose),
         # compatibility alias for one release cycle
         "protocols": capabilities,
