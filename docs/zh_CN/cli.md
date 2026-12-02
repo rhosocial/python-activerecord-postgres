@@ -219,5 +219,5 @@ detailed = describe_dialect(PostgresDialect(), include_member_detail=True)  # �
 
 - **[方言](postgres_specific_features/dialect.md)** —— PostgreSQL 方言自身的实现与差异
 - **[内省](postgres_specific_features/introspection.md)** —— 后端提供的内省能力
-- **[通用层与具体层](https://github.com/rhosocial/python-activerecord/blob/feature/activerecord-migration/docs/zh_CN/backend/capability-surface.md)** ——
+- **[通用层与具体层](https://github.com/Rhosocial/python-activerecord/blob/main/docs/zh_CN/backend/capability-surface.md)** ——
   能力组、来由状态与组合策略

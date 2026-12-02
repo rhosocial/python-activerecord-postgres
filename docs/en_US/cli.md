@@ -253,5 +253,5 @@ reason `info` works offline.
   implementation
 - **[Introspection](postgres_specific_features/introspection.md)** — the
   capabilities it exposes
-- **[The Generic and Specific Layers](https://github.com/rhosocial/python-activerecord/blob/feature/activerecord-migration/docs/en_US/backend/capability-surface.md)** —
+- **[The Generic and Specific Layers](https://github.com/Rhosocial/python-activerecord/blob/main/docs/en_US/backend/capability-surface.md)** —
   groups, provenance states and composition strategies
