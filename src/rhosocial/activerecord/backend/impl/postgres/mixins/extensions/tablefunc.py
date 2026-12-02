@@ -12,6 +12,9 @@ from ...expression.statements.tablefunc import (
 class PostgresTablefuncMixin:
     """tablefunc table functions implementation."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_tablefunc_crosstab(self) -> bool:
         return self.check_extension_feature("tablefunc", "crosstab")
 

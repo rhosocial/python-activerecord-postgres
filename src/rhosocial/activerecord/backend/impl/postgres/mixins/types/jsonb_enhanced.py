@@ -397,6 +397,9 @@ class PostgresJSONBEnhancedMixin:
     # renderer through those, not through a function-name list. ``#>`` and
     # ``#>>`` are operators, so no function switch ever spoke for them.
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def format_json_expression(self, expr: "JSONPathNode") -> Tuple[str, tuple]:
         """Render a JSON path access according to the expression's mode.
 

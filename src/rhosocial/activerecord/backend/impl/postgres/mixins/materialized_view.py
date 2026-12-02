@@ -61,6 +61,19 @@ class PostgresMaterializedViewMixin(ViewMixin):
     in ``PostgresDialect``'s base list so its formatters win.
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_materialized_view_gate(self, expr: object) -> bool:
+        """One check: MATERIALIZED VIEW is available. Returns True or raises."""
+        if not self.supports_materialized_view():
+            raise UnsupportedFeatureError(
+                self.name,
+                "MATERIALIZED VIEW",
+                suggestion="requires PostgreSQL 9.3+",
+            )
+        return True
+
     def supports_materialized_view_introspection(self) -> bool:
         """PostgreSQL answers for its materialized views from ``pg_matviews``.
 
@@ -226,13 +239,13 @@ class PostgresMaterializedViewMixin(ViewMixin):
                 the ``WITH [NO] DATA`` clause is requested and the clause probe
                 declines it.
         """
+        self.validate_materialized_view_gate(expr)
+
         if not isinstance(expr.view, MaterializedView):
             raise TypeError(
                 f"CreateMaterializedViewStatement.view must be a MaterializedView, "
                 f"got {type(expr.view).__name__}"
             )
-        if not self.supports_materialized_view():
-            raise UnsupportedFeatureError(self.name, "CREATE MATERIALIZED VIEW")
         self._check_with_data_clause_support(expr)
 
         if getattr(expr.query, "hints", ()):
@@ -296,13 +309,13 @@ class PostgresMaterializedViewMixin(ViewMixin):
                 VIEW <a view>`` at execution time with a far worse message.
             UnsupportedFeatureError: If RESTRICT is requested but not supported.
         """
+        self.validate_materialized_view_gate(expr)
+
         if not isinstance(expr.view, MaterializedView):
             raise TypeError(
                 f"{type(expr).__name__}.view must be a MaterializedView, "
                 f"got {type(expr.view).__name__}"
             )
-        if not self.supports_materialized_view():
-            raise UnsupportedFeatureError(self.name, "DROP MATERIALIZED VIEW")
 
         parts = ["DROP MATERIALIZED VIEW"]
         if expr.if_exists:
@@ -327,6 +340,8 @@ class PostgresMaterializedViewMixin(ViewMixin):
         version gate also protects callers that do not use the PostgreSQL
         specific expression.
         """
+        self.validate_materialized_view_gate(expr)
+
         self._check_concurrent_refresh_support(expr)
         return super().format_refresh_materialized_view_statement(expr)
 
@@ -347,6 +362,8 @@ class PostgresMaterializedViewMixin(ViewMixin):
                 or if the ``WITH [NO] DATA`` clause is requested and the clause
                 probe declines it.
         """
+        self.validate_materialized_view_gate(expr)
+
         if not isinstance(expr.view, MaterializedView):
             raise TypeError(
                 f"{type(expr).__name__}.view must be a MaterializedView, "
@@ -383,6 +400,8 @@ class PostgresMaterializedViewMixin(ViewMixin):
             UnsupportedFeatureError: If the dialect does not support
                 ALTER MATERIALIZED VIEW.
         """
+        self.validate_materialized_view_gate(expr)
+
         if not isinstance(expr.view, MaterializedView):
             raise TypeError(
                 f"{type(expr).__name__}.view must be a MaterializedView, "
@@ -421,6 +440,8 @@ class PostgresMaterializedViewMixin(ViewMixin):
             UnsupportedFeatureError: If the action is not a known PostgreSQL
                 materialized view action.
         """
+        self.validate_materialized_view_gate(expr)
+
         if isinstance(expr, PostgresRenameMaterializedViewAction):
             return f"RENAME TO {self.format_identifier(expr.new_name)}", ()
         if isinstance(expr, PostgresSetMaterializedViewSchemaAction):

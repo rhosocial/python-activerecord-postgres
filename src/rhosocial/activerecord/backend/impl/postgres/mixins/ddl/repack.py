@@ -12,6 +12,19 @@ if TYPE_CHECKING:
 class PostgresRepackMixin:
     """PostgreSQL native REPACK support, separate from the pg_repack extension."""
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_repack_gate(self, expr: object) -> bool:
+        """One check: REPACK is available. Returns True or raises."""
+        if not self.supports_repack():
+            raise UnsupportedFeatureError(
+                self.name,
+                "REPACK",
+                suggestion="requires PostgreSQL 19+",
+            )
+        return True
+
     def supports_repack(self) -> bool:
         return self.version_at_least((19, 0, 0))
 
@@ -58,12 +71,8 @@ class PostgresRepackMixin:
         expr: "PostgresRepackStatement",
     ) -> Tuple[str, tuple]:
         """Format a native PostgreSQL 19 REPACK statement."""
-        if not self.supports_repack():
-            raise UnsupportedFeatureError(
-                self.name,
-                "REPACK",
-                suggestion="requires PostgreSQL 19+",
-            )
+        self.validate_repack_gate(expr)
+
         for name, value in (
             ("verbose", expr.verbose),
             ("analyze", expr.analyze),

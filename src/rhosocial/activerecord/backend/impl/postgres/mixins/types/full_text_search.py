@@ -13,6 +13,9 @@ class PostgresFullTextSearchMixin:
     full-text search features.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_full_text_search(self) -> bool:
         """Whether basic full-text search is supported (PostgreSQL 8.3+)."""
         return self.version_at_least((8, 3, 0))

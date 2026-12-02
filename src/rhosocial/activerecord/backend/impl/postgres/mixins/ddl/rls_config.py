@@ -28,6 +28,9 @@ class PostgresRlsConfigMixin:
     # ------------------------------------------------------------------ #
     # Support switches
     # ------------------------------------------------------------------ #
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_rls_enable_disable(self) -> bool:
         """``ENABLE/DISABLE ROW LEVEL SECURITY`` requires PostgreSQL 9.5+."""
         return self.version_at_least((9, 5, 0))

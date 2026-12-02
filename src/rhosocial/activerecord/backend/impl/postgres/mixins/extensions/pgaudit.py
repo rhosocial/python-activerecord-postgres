@@ -19,6 +19,19 @@ class PostgresPgauditMixin:
     for audit setup, not data query function expressions.
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_pgaudit_gate(self, expr: object) -> bool:
+        """One check: pgaudit is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_pgaudit():
+            raise UnsupportedFeatureError(self.name, "pgaudit")
+        return True
+
     def supports_pgaudit(self) -> bool:
         """Check if pgaudit extension is available."""
         return self.is_extension_installed("pgaudit")

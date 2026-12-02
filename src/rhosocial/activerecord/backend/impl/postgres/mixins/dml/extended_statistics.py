@@ -20,6 +20,9 @@ class PostgresExtendedStatisticsMixin:
     for combined column values.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_create_statistics(self) -> bool:
         """CREATE STATISTICS is supported since PostgreSQL 10."""
         return self.version_at_least((10, 0, 0))

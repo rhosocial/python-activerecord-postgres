@@ -28,6 +28,11 @@ class PostgresUUIDMixin:
     #: ``gen_random_uuid()`` is absent from this table on purpose: it is not
     #: one fixed spelling across supported servers, so
     #: :meth:`format_uuid_generation_expression` resolves it per version instead.
+    #: The group is addressed by the capability the probe names, not by the module spelling.
+    __capability_group__ = "uuid_generation"
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
     UUID_SQL = {
         "constant": {
             "nil": "'00000000-0000-0000-0000-000000000000'::uuid",
@@ -52,6 +57,12 @@ class PostgresUUIDMixin:
             "and raises ValueError on malformed input."
         ),
     }
+
+    def validate_uuid_generation_gate(self, expr: object) -> bool:
+        """One check: uuid generation is available. Returns True or raises."""
+        if not self.supports_uuid_generation():
+            raise UnsupportedFeatureError(self.name, "uuid generation")
+        return True
 
     def supports_uuid_generation(self) -> bool:
         """Whether the server can generate a UUID.
@@ -85,6 +96,8 @@ class PostgresUUIDMixin:
         Raises:
             UnsupportedFeatureError: Before 13.0 without ``uuid-ossp``.
         """
+        self.validate_uuid_generation_gate(expr)
+
         if self.version >= (13, 0, 0):
             sql = "gen_random_uuid()"
         elif self.supports_uuid_ossp_extension():

@@ -45,6 +45,19 @@ class PostgresIdentityColumnMixin(IdentityColumnMixin):
     answers True and ``no_cache=True`` is refused by name instead of rendered.
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_identity_column_gate(self, expr: object) -> bool:
+        """One check: IDENTITY column is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_identity_column():
+            raise UnsupportedFeatureError(self.name, "IDENTITY column")
+        return True
+
     def supports_identity_column(self) -> bool:
         """Whether ``GENERATED ... AS IDENTITY`` can be used.
 
@@ -94,6 +107,8 @@ class PostgresIdentityColumnMixin(IdentityColumnMixin):
         hooks stay in one place. ``no_cache`` is the one spelling PostgreSQL's
         synopsis lacks; it is refused by name rather than rendered.
         """
+        self.validate_identity_column_gate(expr)
+
         expr.validate()
         if expr.no_cache:
             from rhosocial.activerecord.backend.dialect.exceptions import (

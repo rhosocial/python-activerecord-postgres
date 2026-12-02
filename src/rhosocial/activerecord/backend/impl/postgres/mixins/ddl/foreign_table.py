@@ -25,6 +25,21 @@ class PostgresForeignTableMixin:
     # ------------------------------------------------------------------ #
     # Support switches
     # ------------------------------------------------------------------ #
+    #: The group is addressed by the capability the probe names, not by the module spelling.
+    __capability_group__ = "foreign_table_ddl"
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_foreign_table_ddl_gate(self, expr: object) -> bool:
+        """One check: FOREIGN TABLE DDL is available. Returns True or raises."""
+        if not self.supports_foreign_table_ddl():
+            raise UnsupportedFeatureError(
+                self.name,
+                "FOREIGN TABLE DDL",
+                suggestion="requires PostgreSQL 9.6+",
+            )
+        return True
+
     def supports_foreign_table_ddl(self) -> bool:
         """CREATE/DROP FOREIGN TABLE require PostgreSQL 9.6+."""
         return self.version_at_least((9, 6, 0))
@@ -62,12 +77,7 @@ class PostgresForeignTableMixin:
             UnsupportedFeatureError: on a dialect predating PostgreSQL 9.6.
 
         """
-        if not self.supports_foreign_table_ddl():
-            raise UnsupportedFeatureError(
-                self.name,
-                "CREATE FOREIGN TABLE",
-                suggestion="requires PostgreSQL 9.6+",
-            )
+        self.validate_foreign_table_ddl_gate(expr)
 
         parts: List[str] = ["CREATE FOREIGN TABLE"]
         if expr.if_not_exists:
@@ -100,12 +110,8 @@ class PostgresForeignTableMixin:
             ValueError: if both ``cascade`` and ``restrict`` are True.
 
         """
-        if not self.supports_foreign_table_ddl():
-            raise UnsupportedFeatureError(
-                self.name,
-                "DROP FOREIGN TABLE",
-                suggestion="requires PostgreSQL 9.6+",
-            )
+        self.validate_foreign_table_ddl_gate(expr)
+
         if expr.cascade and expr.restrict:
             raise ValueError(
                 "DROP FOREIGN TABLE: CASCADE and RESTRICT are mutually "

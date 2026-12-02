@@ -27,6 +27,9 @@ class PostgresAlterTableSettingsMixin:
     # ------------------------------------------------------------------ #
     # Support switches
     # ------------------------------------------------------------------ #
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_table_logging_switch(self) -> bool:
         """``SET LOGGED/UNLOGGED`` requires PostgreSQL 9.6+ (since 9.5)."""
         return self.version_at_least((9, 6, 0))

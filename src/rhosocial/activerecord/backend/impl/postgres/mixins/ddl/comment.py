@@ -13,6 +13,11 @@ if TYPE_CHECKING:
 class PostgresCommentMixin:
     """PostgreSQL COMMENT ON implementation."""
 
+    #: The group is addressed by the capability the probe names, not by the module spelling.
+    __capability_group__ = "comment_on"
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = "validate_comment_on"
+
     def supports_comment_on(self) -> bool:
         """Whether standalone ``COMMENT ON`` statements are supported.
 
@@ -50,6 +55,8 @@ class PostgresCommentMixin:
         Returns:
             Tuple of (SQL string, parameters)
         """
+        self.validate_comment_on(expr)
+
         if expr.comment is None:
             comment_value = "NULL"
         else:

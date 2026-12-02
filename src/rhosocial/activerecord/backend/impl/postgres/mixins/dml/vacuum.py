@@ -19,6 +19,9 @@ class PostgresVacuumMixin:
     All features are native, using version number for detection.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_parallel_vacuum(self) -> bool:
         """Parallel VACUUM is native feature, PG 13+."""
         return self.version_at_least((13, 0, 0))

@@ -117,6 +117,9 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
     # ========== Capability Detection ==========
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     def supports_introspection(self) -> bool:
         """PostgreSQL supports introspection."""
         return True

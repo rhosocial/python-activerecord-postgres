@@ -47,6 +47,9 @@ __all__ = ["PostgresTypeMixin"]
 class PostgresTypeMixin(UserDefinedTypeMixin):
     """PostgreSQL user-defined TYPE DDL support."""
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     if TYPE_CHECKING:
         name: str
         version: Tuple[int, int, int]

@@ -9,6 +9,9 @@ For SQL expression generation use ``functions/intarray.py``; for index DDL use
 class PostgresIntarrayMixin:
     """intarray integer array implementation."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_intarray_operators(self) -> bool:
         """Check if intarray supports operators."""
         return self.check_extension_feature("intarray", "operators")

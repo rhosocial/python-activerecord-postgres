@@ -46,6 +46,9 @@ __all__ = ["PostgresDomainMixin"]
 class PostgresDomainMixin(DomainMixin):
     """PostgreSQL DOMAIN DDL support."""
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     if TYPE_CHECKING:
         name: str
         version: Tuple[int, int, int]

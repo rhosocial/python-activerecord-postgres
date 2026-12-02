@@ -18,6 +18,15 @@ class PostgresTruncateMixin:
     19beta4) accepts the bare statement everywhere (measured).
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_truncate_gate(self, expr: object) -> bool:
+        """One check: TRUNCATE is available. Returns True or raises."""
+        if not self.supports_truncate():
+            raise UnsupportedFeatureError(self.name, "TRUNCATE")
+        return True
+
     def supports_truncate(self) -> bool:
         """``TRUNCATE`` itself is in the PostgreSQL synopsis.
 
@@ -60,16 +69,12 @@ class PostgresTruncateMixin:
                 version, or if the requested identity continuation or
                 dependent-object behavior is not supported by this version.
         """
+        self.validate_truncate_gate(expr)
+
         if not isinstance(expr.table, Table):
             raise TypeError(
                 f"TruncateStatement.table must be a Table, "
                 f"got {type(expr.table).__name__}"
-            )
-        if not self.supports_truncate():
-            raise UnsupportedFeatureError(
-                self.name,
-                "TRUNCATE",
-                f"{self.name} does not support TRUNCATE.",
             )
         parts = ["TRUNCATE TABLE", expr.table.to_sql()[0]]
 

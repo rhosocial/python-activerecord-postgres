@@ -19,6 +19,9 @@ class PostgresExtensionMixin:
     Known extensions definition with minimum version requirements and descriptions.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_extension_introspection(self) -> bool:
         """PostgreSQL answers for its extensions from ``pg_extension``.
 

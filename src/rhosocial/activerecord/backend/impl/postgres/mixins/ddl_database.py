@@ -22,6 +22,9 @@ class PostgresDatabaseMixin:
     TABLESPACE, TEMPLATE, CONNECTION LIMIT, and WITH (FORCE) drop.
     """
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     def supports_database(self) -> bool:
         return True
 

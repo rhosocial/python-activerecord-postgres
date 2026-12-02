@@ -12,6 +12,15 @@ class PostgresTriggerMixin:
     the SQL:1999 standard 'EXECUTE func_name'.
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_trigger_gate(self, expr: object) -> bool:
+        """One check: trigger is available. Returns True or raises."""
+        if not self.supports_trigger():
+            raise UnsupportedFeatureError(self.name, "trigger")
+        return True
+
     def supports_trigger(self) -> bool:
         """Triggers are supported in all versions."""
         return True
@@ -148,6 +157,8 @@ class PostgresTriggerMixin:
                 statement is refused rather than rendered without the
                 qualifier the caller asked for.
         """
+        self.validate_trigger_gate(expr)
+
         if not isinstance(expr.trigger, Trigger):
             raise TypeError(
                 f"CreateTriggerStatement.trigger must be a Trigger, "
@@ -221,6 +232,8 @@ class PostgresTriggerMixin:
             UnsupportedFeatureError: ``expr.if_exists`` is set and the probe says
                 the dialect has no ``IF EXISTS`` clause.
         """
+        self.validate_trigger_gate(expr)
+
         if not isinstance(expr.trigger, Trigger):
             raise TypeError(
                 f"DropTriggerStatement.trigger must be a Trigger, "

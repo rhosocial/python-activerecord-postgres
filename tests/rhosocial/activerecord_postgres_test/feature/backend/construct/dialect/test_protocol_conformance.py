@@ -50,7 +50,7 @@ def get_all_protocol_methods(proto: type) -> set:
                 k for k in getattr(cls, "__annotations__", {})
                 if not k.startswith("_")
             )
-    return members
+    return {name for name in members if not name.startswith("_")}
 
 
 def _own_annotations(cls: type) -> dict:
@@ -123,6 +123,10 @@ def get_postgres_protocols():
         dialect_protocols.JSONSupport,
         dialect_protocols.UUIDSupport,
         dialect_protocols.ReturningSupport,
+        dialect_protocols.ReturningOptionsSupport,
+        dialect_protocols.ReturningInsertSupport,
+        dialect_protocols.ReturningUpdateSupport,
+        dialect_protocols.ReturningDeleteSupport,
         dialect_protocols.AdvancedGroupingSupport,
         dialect_protocols.ArraySupport,
         dialect_protocols.ExplainSupport,
@@ -193,6 +197,7 @@ def get_postgres_protocols():
         dialect_protocols.OperationalStatsIntrospectionSupport,
         dialect_protocols.DataProfileIntrospectionSupport,
         dialect_protocols.DdlExtractionIntrospectionSupport,
+        dialect_protocols.IntrospectionContainerSupport,
         dialect_protocols.TransactionControlSupport,
         # The function catalogue is a suggestion protocol, relocated in core.
         suggestion_protocols.FunctionSuggestionSupport,

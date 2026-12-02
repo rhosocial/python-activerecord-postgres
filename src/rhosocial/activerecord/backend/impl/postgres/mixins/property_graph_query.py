@@ -50,6 +50,9 @@ class PostgresPropertyGraphQueryMixin:
     #: Explicit opt-in keys. SQL/PGQ was withdrawn in PostgreSQL 19 Beta 4, so
     #: nothing enables these by default -- they exist only for compatibility
     #: testing and for a future opt-in implementation.
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     GRAPH_FEATURE_NAMES = frozenset(("graph_match", "graph_table"))
     ALTER_ACTIONS = {
         "add": "ADD",

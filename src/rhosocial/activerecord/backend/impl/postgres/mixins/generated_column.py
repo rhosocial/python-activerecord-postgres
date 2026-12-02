@@ -5,6 +5,9 @@
 class PostgresGeneratedColumnMixin:
     """PostgreSQL generated column feature support."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_stored_generated_columns(self) -> bool:
         """Whether STORED generated columns are supported.
 

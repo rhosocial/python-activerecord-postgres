@@ -43,6 +43,19 @@ class PostgresSequenceMixin:
     is False, applied here to the one spelling of an option whose probe is True.
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_sequence_gate(self, expr: object) -> bool:
+        """One check: sequence is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_sequence():
+            raise UnsupportedFeatureError(self.name, "sequence")
+        return True
+
     def supports_sequence_introspection(self) -> bool:
         """PostgreSQL answers for its sequences from ``information_schema.sequences``.
 
@@ -139,6 +152,8 @@ class PostgresSequenceMixin:
         gating and ordering stay in one place. ``no_cache`` is the one spelling
         PostgreSQL's synopsis lacks; it is refused by name rather than rendered.
         """
+        self.validate_sequence_gate(expr)
+
         expr.validate()
         if expr.no_cache:
             self._refuse_no_cache("SEQUENCE NO CACHE")
@@ -149,6 +164,8 @@ class PostgresSequenceMixin:
 
         See :meth:`format_create_sequence_statement`.
         """
+        self.validate_sequence_gate(expr)
+
         expr.validate()
         if expr.no_cache:
             self._refuse_no_cache("ALTER SEQUENCE NO CACHE")

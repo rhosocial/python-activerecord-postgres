@@ -22,6 +22,19 @@ class PostgresClusterMixin:
     # ------------------------------------------------------------------ #
     # Support switches
     # ------------------------------------------------------------------ #
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_cluster_gate(self, expr: object) -> bool:
+        """One check: CLUSTER is available. Returns True or raises."""
+        if not self.supports_cluster():
+            raise UnsupportedFeatureError(
+                self.name,
+                "CLUSTER",
+                suggestion="requires PostgreSQL 9.6+",
+            )
+        return True
+
     def supports_cluster(self) -> bool:
         """CLUSTER is supported on all supported PostgreSQL versions."""
         return self.version_at_least((9, 6, 0))
@@ -59,12 +72,7 @@ class PostgresClusterMixin:
             UnsupportedFeatureError: on a dialect predating PostgreSQL 9.6.
 
         """
-        if not self.supports_cluster():
-            raise UnsupportedFeatureError(
-                self.name,
-                "CLUSTER",
-                suggestion="requires PostgreSQL 9.6+",
-            )
+        self.validate_cluster_gate(expr)
 
         parts: List[str] = ["CLUSTER"]
         if expr.verbose:

@@ -14,6 +14,9 @@ class PostgresLockingMixin:
     All features are native, using version number for detection.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_lock_strength_for_update(self) -> bool:
         """FOR UPDATE is the original row lock, so it has no version gate."""
         return True

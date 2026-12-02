@@ -53,6 +53,9 @@ class PostgresTypeFormatSupportMixin(DataTypeMixin):
     ``introspection/type_parser.py``.
     """
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     if TYPE_CHECKING:
         name: str
         version: Tuple[int, int, int]

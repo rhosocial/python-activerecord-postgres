@@ -28,6 +28,9 @@ class PostgresCollationDDLMixin:
     # ------------------------------------------------------------------ #
     # Support switches
     # ------------------------------------------------------------------ #
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_collation_ddl(self) -> bool:
         """CREATE/DROP COLLATION require PostgreSQL 9.6+."""
         return self.version_at_least((9, 6, 0))

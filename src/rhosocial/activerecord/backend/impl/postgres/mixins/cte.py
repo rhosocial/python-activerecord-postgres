@@ -11,6 +11,9 @@ class PostgresCTEMixin:
     from 12 on (9.6, 10, 11 reject; 12 through 19 accept, measured).
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_basic_cte(self) -> bool:
         return True
 

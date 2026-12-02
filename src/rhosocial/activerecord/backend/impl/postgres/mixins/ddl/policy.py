@@ -54,6 +54,9 @@ class PostgresPolicyMixin:
     # ------------------------------------------------------------------ #
     # Support switches
     # ------------------------------------------------------------------ #
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_create_policy(self) -> bool:
         """CREATE/ALTER/DROP POLICY basic syntax requires PostgreSQL 9.5+."""
         return self.version_at_least((9, 5, 0))

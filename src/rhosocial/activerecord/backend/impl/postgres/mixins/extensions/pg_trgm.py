@@ -19,6 +19,9 @@ from ...expression.statements.ddl import (
 class PostgresPgTrgmMixin:
     """pg_trgm capability implementation."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_pg_trgm_similarity(self) -> bool:
         return self.check_extension_feature("pg_trgm", "similarity")
 

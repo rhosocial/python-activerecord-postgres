@@ -32,6 +32,9 @@ class PostgresIndexMixin:
     All features are native, using version number for detection.
     """
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     def supports_safe_hash_index(self) -> bool:
         """Hash index WAL logging is native feature, PG 10+."""
         return self.version_at_least((10, 0, 0))

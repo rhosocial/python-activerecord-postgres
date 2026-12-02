@@ -41,6 +41,9 @@ class PostgresPartitionMixin:
     All features are native, using version number for detection.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def _format_partition_table_ref(self, schema: Optional[str], table_name: str) -> str:
         """Render a partition or its parent table.
 

@@ -52,6 +52,9 @@ class PostgresRoutineMixin:
     # ------------------------------------------------------------------ #
     # Support switches
     # ------------------------------------------------------------------ #
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     def supports_function_ddl(self) -> bool:
         """CREATE/DROP FUNCTION require PostgreSQL 9.6+."""
         return self.version_at_least((9, 6, 0))

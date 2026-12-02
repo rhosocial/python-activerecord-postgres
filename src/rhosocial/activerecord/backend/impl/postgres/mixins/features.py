@@ -8,6 +8,9 @@ class PostgresFeaturesMixin:
     All features are native, using version number for detection.
     """
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     def _ddl_bind_parameter_reason(self, feature: str) -> str:
         """Why PostgreSQL refuses bind parameters in a DDL body.
 

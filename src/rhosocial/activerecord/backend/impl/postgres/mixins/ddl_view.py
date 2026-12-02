@@ -13,6 +13,9 @@ if TYPE_CHECKING:
 class PostgresViewMixin:
     """PostgreSQL view feature support implementation."""
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     def supports_or_replace_view(self) -> bool:
         return True
 

@@ -27,6 +27,9 @@ def _escape_psycopg_operator(operator: str) -> str:
 class PostgresExpressionMixin:
     """PostgreSQL-specific expression formatting."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def format_cast_expression(self, expr) -> Tuple[str, tuple]:
         """Format type cast expression using PostgreSQL :: syntax.
 

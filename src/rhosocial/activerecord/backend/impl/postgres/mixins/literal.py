@@ -59,6 +59,9 @@ class PostgresLiteralValueMixin:
     wins the lookup.
     """
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     def format_literal(self, expr: Any) -> str:
         """Render *expr* as inline SQL text, PostgreSQL's spelling where it has one.
 

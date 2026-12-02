@@ -30,6 +30,9 @@ class PostgresExplainMixin:
     other engines and PostgreSQL has no such format, so those answer False.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_explain_analyze(self) -> bool:
         return True
 

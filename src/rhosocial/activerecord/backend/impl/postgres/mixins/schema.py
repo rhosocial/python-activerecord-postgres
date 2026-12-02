@@ -17,6 +17,19 @@ class PostgresSchemaMixin:
     All features are native, using version number for detection.
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_schema_gate(self, expr: object) -> bool:
+        """One check: schema is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_schema():
+            raise UnsupportedFeatureError(self.name, "schema")
+        return True
+
     def supports_schema(self) -> bool:
         """PostgreSQL models named schema namespaces natively.
 

@@ -40,6 +40,19 @@ class PostgresAdvisoryLockMixin:
     - Two 32-bit integers (int, int)
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_advisory_lock_gate(self, expr: object) -> bool:
+        """One check: advisory lock is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_advisory_lock():
+            raise UnsupportedFeatureError(self.name, "advisory lock")
+        return True
+
     def supports_advisory_lock(self) -> bool:
         """
         Whether advisory locks are supported.
@@ -68,6 +81,8 @@ class PostgresAdvisoryLockMixin:
             Tuple of (SQL string, parameters)
         """
         # Build function name based on options
+        self.validate_advisory_lock_gate(expr)
+
         if expr.session:
             # Session-level lock
             if expr.shared:
@@ -104,6 +119,8 @@ class PostgresAdvisoryLockMixin:
         """
         # Build function name based on shared flag
         # Note: Shared locks must use pg_advisory_unlock_shared
+        self.validate_advisory_lock_gate(expr)
+
         func_name = "pg_advisory_unlock_shared" if expr.shared else "pg_advisory_unlock"
 
         # Handle key format
@@ -126,6 +143,8 @@ class PostgresAdvisoryLockMixin:
         Returns:
             Tuple of (SQL string, parameters)
         """
+        self.validate_advisory_lock_gate(expr)
+
         return "SELECT pg_advisory_unlock_all()", ()
 
     def format_try_advisory_lock_expression(self, expr: "PostgresTryAdvisoryLockExpression") -> Tuple[str, tuple]:
@@ -145,6 +164,8 @@ class PostgresAdvisoryLockMixin:
             Tuple of (SQL string, parameters)
         """
         # Build function name based on options
+        self.validate_advisory_lock_gate(expr)
+
         if expr.session:
             # Session-level lock
             if expr.shared:

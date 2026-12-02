@@ -18,6 +18,9 @@ from ...expression.statements.ddl import (
 class PostgresPostGISMixin:
     """PostGIS spatial functionality implementation."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_postgis_geometry_type(self) -> bool:
         return self.check_extension_feature("postgis", "geometry_type")
 

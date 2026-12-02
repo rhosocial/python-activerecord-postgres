@@ -13,6 +13,9 @@ class PostgresRangeTypeMixin:
     range data types.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_range_type(self) -> bool:
         """Whether range data types are supported (PostgreSQL 9.2+)."""
         return self.version_at_least((9, 2, 0))

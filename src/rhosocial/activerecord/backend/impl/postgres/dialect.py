@@ -514,6 +514,9 @@ class PostgresDialect(
     Use introspect_and_adapt() to detect installed extensions automatically.
     """
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     # PostgreSQL function version support: function_name -> (min_version, max_version)
     # Function version requirements are defined in function_versions.py,
     # categorized by topic (JSON Path, Range, hstore, pgvector, PostGIS, etc.)
@@ -589,6 +592,26 @@ class PostgresDialect(
         ``max + 1``; a SERIAL column leaves its sequence untouched, so a later
         generated value may collide.
         """
+        return True
+
+    def validate_transactional_ddl_gate(self, expr: object) -> bool:
+        """One check: transactional DDL is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_transactional_ddl():
+            raise UnsupportedFeatureError(self.name, "transactional DDL")
+        return True
+
+    def validate_database_assigned_integer_column_gate(self, expr: object) -> bool:
+        """One check: the database assigns the integer key. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_database_assigned_integer_column():
+            raise UnsupportedFeatureError(self.name, "database-assigned integer column")
         return True
 
     def supports_table_function(self) -> bool:

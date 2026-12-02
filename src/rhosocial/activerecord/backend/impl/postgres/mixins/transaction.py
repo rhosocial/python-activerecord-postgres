@@ -21,6 +21,9 @@ class PostgresTransactionMixin:
     All features are native, using version number for detection.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_transaction_mode(self) -> bool:
         return True
 

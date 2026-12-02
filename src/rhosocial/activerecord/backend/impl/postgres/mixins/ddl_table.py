@@ -46,6 +46,9 @@ def _is_column_type_sql(text: str) -> bool:
 class PostgresTableMixin:
     """PostgreSQL table extended features implementation."""
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     def _serial_type_sql(self, data_type: Any) -> str:
         """The SERIAL pseudo-type for an auto-increment integer column.
 

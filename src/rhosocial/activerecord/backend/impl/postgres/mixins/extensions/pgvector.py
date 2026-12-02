@@ -51,6 +51,9 @@ _DISTANCE_OPERATOR = {"cosine": "<=>", "l2": "<->", "ip": "<#>"}
 class PostgresPgvectorMixin:
     """pgvector vector similarity search implementation."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_pgvector_type(self) -> bool:
         return self.check_extension_feature("vector", "type")
 

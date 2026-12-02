@@ -48,6 +48,9 @@ def _is_encoding_name(text: str) -> bool:
 class PostgresCopyMixin:
     """PostgreSQL COPY support restricted to client-side streams."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_copy_to(self) -> bool:
         return self.version_at_least((9, 6, 0))
 

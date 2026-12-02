@@ -71,6 +71,15 @@ _MEMOIZE_KINDS = frozenset({HintKind.MEMOIZE, HintKind.NO_MEMOIZE})
 class PostgresPgHintPlanMixin:
     """pg_hint_plan optimizer hint capability and rendering."""
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_pg_hint_plan_gate(self, expr: object) -> bool:
+        """One check: pg hint plan is available. Returns True or raises."""
+        if not self.supports_pg_hint_plan():
+            raise UnsupportedFeatureError(self.name, "pg hint plan")
+        return True
+
     def supports_pg_hint_plan(self) -> bool:
         """Whether optimizer hints via ``/*+ ... */`` are supported."""
         return self.check_extension_feature("pg_hint_plan", "hints")
@@ -159,6 +168,8 @@ class PostgresPgHintPlanMixin:
 
     def format_pg_load_library(self, expr: PostgresLoadLibraryExpression) -> Tuple[str, tuple]:
         """Render ``LOAD '<library>'`` (the only place building this SQL)."""
+        self.validate_pg_hint_plan_gate(expr)
+
         if not isinstance(expr, PostgresLoadLibraryExpression):
             raise TypeError(
                 f"format_pg_load_library expects PostgresLoadLibraryExpression, "
@@ -188,6 +199,11 @@ class PostgresHintedStatementsMixin:
     on purpose: it is not planned at creation time, so a hint there is inert
     (and is refused rather than dropped).
     """
+
+    #: The group is addressed by the capability the probe names, not by the module spelling.
+    __capability_group__ = "hinted_statements"
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
 
     def _require_hint_plan(self) -> None:
         """Refuse a hinted statement on a dialect that cannot spell the comment."""

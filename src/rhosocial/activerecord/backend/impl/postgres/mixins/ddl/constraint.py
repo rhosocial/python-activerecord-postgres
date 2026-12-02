@@ -157,6 +157,9 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
     # several other backends (Oracle has no ON UPDATE action at all), so it
     # must not be left riding on a shared core default.
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_fk_on_delete(self) -> bool:
         """True: ``ON DELETE`` referential actions are supported.
 

@@ -25,6 +25,9 @@ class PostgresDataTypeMixin:
     Designed for multiple inheritance with SQLDialectBase.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     if TYPE_CHECKING:
         version: Tuple[int, int, int]
 

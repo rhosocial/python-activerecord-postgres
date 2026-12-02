@@ -14,6 +14,21 @@ if TYPE_CHECKING:
 class PostgresFunctionMixin:
     """PostgreSQL function support detection."""
 
+    #: The group is addressed by the capability the probe names, not by the module spelling.
+    __capability_group__ = "bit_count"
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_bit_count_gate(self, expr: object) -> bool:
+        """One check: bit count is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_bit_count():
+            raise UnsupportedFeatureError(self.name, "bit count")
+        return True
+
     def suggest_functions(self) -> "FunctionSuggestion":
         """Return the SQL function catalogue this dialect renders.
 

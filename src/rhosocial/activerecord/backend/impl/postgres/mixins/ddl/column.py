@@ -30,6 +30,9 @@ class PostgresAlterColumnModifierMixin:
     qualifier", matching the SQL standard form.
     """
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     def supports_add_column_if_not_exists(self) -> bool:
         """``ADD COLUMN IF NOT EXISTS`` arrived in PostgreSQL 9.6."""
         return self.version_at_least((9, 6, 0))

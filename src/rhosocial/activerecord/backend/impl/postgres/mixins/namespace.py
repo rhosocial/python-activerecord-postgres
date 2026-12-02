@@ -39,6 +39,9 @@ class PostgresNamespaceMixin(NamespaceMixin):
     """Spells a PostgreSQL name, and says which levels PostgreSQL has."""
 
     #: PostgreSQL joins namespace levels with a dot: ``app.public.users``.
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     separator: str = "."
 
     def supports_catalog(self) -> bool:

@@ -20,6 +20,19 @@ DEFAULT_REPACK_SCHEMA = "repack"
 class PostgresPgRepackMixin:
     """pg_repack online rebuild functionality implementation."""
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_pg_repack_gate(self, expr: object) -> bool:
+        """One check: pg repack is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_pg_repack():
+            raise UnsupportedFeatureError(self.name, "pg repack")
+        return True
+
     def supports_pg_repack(self) -> bool:
         """Check if pg_repack extension is available."""
         return self.is_extension_installed("pg_repack")

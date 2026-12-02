@@ -30,6 +30,9 @@ __all__ = ["EnumTypeMixin"]
 
 
 class EnumTypeMixin:
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     if TYPE_CHECKING:
         name: str
         version: Tuple[int, int, int]

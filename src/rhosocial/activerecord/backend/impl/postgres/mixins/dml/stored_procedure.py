@@ -15,6 +15,9 @@ from ...expression.statements.ddl import (
 class PostgresStoredProcedureMixin:
     """PostgreSQL stored procedure implementation."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def _format_procedure_ref(self, schema: Optional[str], name: str) -> str:
         sql, _ = self.format_procedure_object(Procedure(self, name, schema_name=schema))
         return sql

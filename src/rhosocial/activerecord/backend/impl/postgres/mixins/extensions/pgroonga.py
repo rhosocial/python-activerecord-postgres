@@ -97,6 +97,9 @@ def _quote_option(name: str, value: str) -> str:
 class PostgresPgroongaMixin:
     """PGroonga full text search capability detection and index DDL."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_pgroonga_match(self) -> bool:
         """Whether the ``&@`` keyword match operator is available."""
         return self.check_extension_feature("pgroonga", "match")

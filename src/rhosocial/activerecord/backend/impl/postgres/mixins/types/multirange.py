@@ -17,11 +17,20 @@ __all__ = ["MultirangeMixin"]
 
 
 class MultirangeMixin:
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
     if TYPE_CHECKING:
         name: str
         version: Tuple[int, int, int]
 
         def format_identifier(self, identifier: str, need_quote: bool = True) -> str: ...
+
+    def validate_multirange_gate(self, expr: object) -> bool:
+        """One check: multirange is available. Returns True or raises."""
+        if not self.supports_multirange():
+            raise UnsupportedFeatureError(self.name, "multirange")
+        return True
 
     def supports_multirange(self) -> bool:
         return self.version_at_least((14, 0, 0))
@@ -35,6 +44,8 @@ class MultirangeMixin:
     def format_postgres_create_multirange_type_expression(
         self, expr: "PostgresCreateMultirangeTypeExpression"
     ) -> Tuple[str, tuple]:
+        self.validate_multirange_gate(expr)
+
         raise UnsupportedFeatureError(
             self.name,
             "CREATE TYPE AS MULTIRANGE",
@@ -44,6 +55,8 @@ class MultirangeMixin:
     def format_postgres_multirange_agg_function_expression(
         self, expr: "PostgresMultirangeAggFunctionExpression"
     ) -> Tuple[str, tuple]:
+        self.validate_multirange_gate(expr)
+
         if not self.supports_multirange_agg():
             raise UnsupportedFeatureError(
                 self.name,
