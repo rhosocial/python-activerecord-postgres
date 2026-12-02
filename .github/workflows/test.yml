@@ -594,3 +594,68 @@ jobs:
           flags: unittests,python-3.14,postgres-19
           name: codecov-postgres-3.14-19
           fail_ci_if_error: false
+
+  cli-without-rich:
+    name: CLI content without rich
+    needs: formal-rules-contracts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install activerecord and testsuite
+        run: |
+          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@feature/activerecord-migration"  # NOSONAR
+          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@feature/activerecord-migration"  # NOSONAR
+
+      # requirements-dev.txt installs rich, which is exactly what this job must
+      # not have: the CLI content assertions live on the no-rich side.
+      - name: Install runtime and test runner only
+        run: |
+          pip install -r requirements.txt
+          pip install pytest pytest-asyncio pytest-mock pytest-cov
+
+      - name: Create postgres scenario config
+        run: |
+          cat > postgres_scenarios.yaml << EOF
+          scenarios:
+            postgres_default:
+              host: 127.0.0.1
+              port: 5432
+              database: test_db
+              username: root
+              password: password
+          EOF
+          echo "POSTGRES_SCENARIOS_CONFIG_PATH=$(pwd)/postgres_scenarios.yaml" >> $GITHUB_ENV
+
+      - name: Assert rich is absent
+        run: |
+          python -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('rich') is None else 1)"
+
+      - name: Run the CLI content suite
+        run: |
+          export PYTHONPATH=src:tests
+          python -m pytest \
+            tests/rhosocial/activerecord_postgres_test/feature/backend/construct/cli \
+            tests/rhosocial/activerecord_postgres_test/feature/backend/execute/introspection/test_introspection_cli_names.py \
+            tests/rhosocial/activerecord_postgres_test/feature/backend/execute/introspection/test_introspection_cli_capabilities.py \
+            tests/rhosocial/activerecord_postgres_test/feature/backend/execute/introspection/test_status_introspector_async_offline.py \
+            tests/rhosocial/activerecord_test/feature/backend/cli \
+            --tb=short -p no:cacheprovider \
+            --cov=rhosocial.activerecord.backend.impl.postgres --cov-branch \
+            --cov-report=xml:coverage-cli-no-rich.xml
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage-cli-no-rich.xml
+          flags: unittests,cli-no-rich
+          name: codecov-postgres-cli-no-rich
+          fail_ci_if_error: false
