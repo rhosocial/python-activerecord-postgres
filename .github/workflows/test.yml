@@ -619,7 +619,9 @@ jobs:
       - name: Install runtime and test runner only
         run: |
           pip install -r requirements.txt
-          pip install pytest pytest-asyncio pytest-mock pytest-cov
+          # pyyaml reads the scenario config; pytest runs the suite. Neither
+          # drags rich in, which is the point of this job.
+          pip install pyyaml pytest pytest-asyncio pytest-mock pytest-cov
 
       - name: Create postgres scenario config
         run: |
