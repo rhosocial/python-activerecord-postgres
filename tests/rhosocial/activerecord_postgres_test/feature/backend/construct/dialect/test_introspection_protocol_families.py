@@ -1,15 +1,16 @@
 # tests/rhosocial/activerecord_postgres_test/feature/backend/construct/dialect/test_introspection_protocol_families.py
 """Guard this backend's join with core's four-family introspection split.
 
-Core split the single ``IntrospectionSupport`` protocol into four families,
-each with an async twin, and deleted ``supports_partition_info``. These checks
-pin the consequences this backend depends on:
+Core split the single ``IntrospectionSupport`` protocol into four families and
+deleted ``supports_partition_info``. These checks pin the consequences this
+backend depends on:
 
 * neither backend-local partition spelling survives;
 * the CLI's ``partitions`` family resolves to the core partition probe, which
   is PG 10+ and the same predicate as ``supports_table_partitioning``;
 * the four family protocols import from their new core modules;
-* the old single protocol names are not exported anywhere.
+* the four families have no async twin; the old single protocol names (the
+  sync one and the async one alike) are not exported anywhere.
 """
 
 import importlib
@@ -51,13 +52,6 @@ FAMILY_MODULES = [
         "rhosocial.activerecord.backend.dialect.protocols.introspect.ddl_extraction",
     ),
 ]
-
-ASYNC_TWINS = {
-    "StructureIntrospectionSupport": "AsyncStructureIntrospectionSupport",
-    "OperationalStatsIntrospectionSupport": "AsyncOperationalStatsIntrospectionSupport",
-    "DataProfileIntrospectionSupport": "AsyncDataProfileIntrospectionSupport",
-    "DdlExtractionIntrospectionSupport": "AsyncDdlExtractionIntrospectionSupport",
-}
 
 
 class TestPartitionProbeResolution:
@@ -150,10 +144,12 @@ class TestFamilyProtocolImports:
         assert getattr(core_protocols, name) is protocol
 
     @pytest.mark.parametrize("name,module_name", FAMILY_MODULES)
-    def test_async_twin_imports_from_the_same_module(self, name, module_name):
+    def test_the_family_has_no_async_twin(self, name, module_name):
+        """The async twins divided nothing and are gone, in core and here."""
         module = importlib.import_module(module_name)
-        twin = getattr(module, ASYNC_TWINS[name])
-        assert twin.__module__ == module_name
+        assert not hasattr(module, "Async" + name)
+        assert not hasattr(core_protocols, "Async" + name)
+        assert not hasattr(core_dialect, "Async" + name)
 
     def test_the_old_single_protocol_names_are_not_exported(self):
         for name in ("IntrospectionSupport", "AsyncIntrospectionSupport"):

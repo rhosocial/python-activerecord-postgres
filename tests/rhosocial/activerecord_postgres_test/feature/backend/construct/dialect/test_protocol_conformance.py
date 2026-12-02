@@ -227,13 +227,6 @@ def get_postgres_protocols():
         # Protocols added by the core refactor that this dialect already
         # satisfies through its mixins; classify them as supported rather than
         # leaving them unclassified.
-        # The async twins of the four introspection families. Each declares
-        # the same members as its sync twin, so they are structural restatements
-        # rather than competing interfaces; the overlap is listed below.
-        dialect_protocols.AsyncStructureIntrospectionSupport,
-        dialect_protocols.AsyncOperationalStatsIntrospectionSupport,
-        dialect_protocols.AsyncDataProfileIntrospectionSupport,
-        dialect_protocols.AsyncDdlExtractionIntrospectionSupport,
         dialect_protocols.DDLColumnSupport,
         dialect_protocols.DMLSupport,
         dialect_protocols.DQLSupport,
@@ -451,16 +444,6 @@ class TestProtocolNonOverlap:
         excluded_overlaps = {
             # New-core protocols that intentionally restate members of an
             # existing protocol, so they are not competing interfaces.
-            # Each introspection family's async twin declares exactly its sync
-            # twin's members: the pair differs only in stem.
-            ('StructureIntrospectionSupport', 'AsyncStructureIntrospectionSupport'),
-            ('AsyncStructureIntrospectionSupport', 'StructureIntrospectionSupport'),
-            ('OperationalStatsIntrospectionSupport', 'AsyncOperationalStatsIntrospectionSupport'),
-            ('AsyncOperationalStatsIntrospectionSupport', 'OperationalStatsIntrospectionSupport'),
-            ('DataProfileIntrospectionSupport', 'AsyncDataProfileIntrospectionSupport'),
-            ('AsyncDataProfileIntrospectionSupport', 'DataProfileIntrospectionSupport'),
-            ('DdlExtractionIntrospectionSupport', 'AsyncDdlExtractionIntrospectionSupport'),
-            ('AsyncDdlExtractionIntrospectionSupport', 'DdlExtractionIntrospectionSupport'),
             ('DDLColumnSupport', 'PostgresConstraintSupport'),
             ('PostgresConstraintSupport', 'DDLColumnSupport'),
             ('DDLColumnSupport', 'PostgresIndexSupport'),

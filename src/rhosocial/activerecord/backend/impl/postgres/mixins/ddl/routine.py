@@ -13,7 +13,7 @@ Version Requirements:
 from typing import List, Optional, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
-from rhosocial.activerecord.backend.dialect.mixins.function import FunctionMixin
+from rhosocial.activerecord.backend.dialect.mixins.ddl_routine import FunctionMixin
 from rhosocial.activerecord.backend.expression.objects import Function
 
 if TYPE_CHECKING:
