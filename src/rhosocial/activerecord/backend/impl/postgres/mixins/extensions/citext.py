@@ -14,8 +14,10 @@ class PostgresCitextMixin:
 
     #: The group is addressed by the capability the probe names, not by the module spelling.
     __capability_group__ = "citext_type"
-    #: The group's master gate is the probe whose name spells the group.
-    __capability_gate__ = True
+    #: No group-level master gate: the probe reports whether the extension is
+    #: installed on the connected server, while the formatter can spell the
+    #: column on any PostgreSQL. Installation state must not refuse rendering.
+    __capability_gate__ = False
 
     def validate_citext_type_gate(self, expr: object) -> bool:
         """One check: citext type is available. Returns True or raises."""
@@ -33,8 +35,6 @@ class PostgresCitextMixin:
     def format_postgres_citext_column_expression(
         self, expr: PostgresCitextColumnExpression
     ) -> Tuple[str, tuple]:
-        self.validate_citext_type_gate(expr)
-
         if expr.length is not None:
             raise ValueError("CITEXT has no length modifier in PostgreSQL")
         return ColumnDefinition(

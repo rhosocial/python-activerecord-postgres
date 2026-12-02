@@ -61,7 +61,14 @@ class PostgresUUIDMixin:
     def validate_uuid_generation_gate(self, expr: object) -> bool:
         """One check: uuid generation is available. Returns True or raises."""
         if not self.supports_uuid_generation():
-            raise UnsupportedFeatureError(self.name, "uuid generation")
+            raise UnsupportedFeatureError(
+                self.name,
+                "UUID generation",
+                "This PostgreSQL is older than 13.0, so gen_random_uuid() is "
+                "not available. Install the uuid-ossp extension to use "
+                "uuid_generate_v4(), or generate the value in Python with "
+                "`field/uuid.py` (`UUIDMixin`), which needs no extension.",
+            )
         return True
 
     def supports_uuid_generation(self) -> bool:

@@ -35,8 +35,10 @@ class PostgresPgPartmanMixin:
     self.check_extension_feature(), which must be provided by the host class.
     """
 
-    #: The group's master gate is the probe whose name spells the group.
-    __capability_gate__ = True
+    #: No group-level master gate: the probe reports whether the extension is
+    #: installed on the connected server, while the formatter can spell the
+    #: statements on any PostgreSQL. Installation state must not refuse rendering.
+    __capability_gate__ = False
 
     def validate_pg_partman_gate(self, expr: object) -> bool:
         """One check: pg partman is available. Returns True or raises."""
@@ -89,7 +91,6 @@ class PostgresPgPartmanMixin:
         Returns:
             Tuple of (SELECT function_call SQL, params tuple).
         """
-        self.validate_pg_partman_gate(expr)
 
         from typing import List, Any
         from rhosocial.activerecord.backend.expression import QualifiedIdentifier
@@ -152,7 +153,6 @@ class PostgresPgPartmanMixin:
         Returns:
             Tuple of (SELECT function_call SQL, params tuple).
         """
-        self.validate_pg_partman_gate(expr)
 
         from rhosocial.activerecord.backend.expression import QualifiedIdentifier
         schema = expr.schema or "partman"
@@ -184,7 +184,6 @@ class PostgresPgPartmanMixin:
         Raises:
             ValueError: If all config options are None (nothing to update).
         """
-        self.validate_pg_partman_gate(expr)
 
         from rhosocial.activerecord.backend.expression import QualifiedIdentifier
         assignments: List[str] = []
@@ -238,7 +237,6 @@ class PostgresPgPartmanMixin:
         Returns:
             Tuple of (DELETE SQL, params tuple).
         """
-        self.validate_pg_partman_gate(expr)
 
         from rhosocial.activerecord.backend.expression import QualifiedIdentifier
         schema = expr.schema or "partman"
