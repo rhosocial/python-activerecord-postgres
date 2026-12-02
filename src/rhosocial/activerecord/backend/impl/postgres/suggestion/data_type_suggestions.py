@@ -44,7 +44,6 @@ from typing import Any, Dict, Optional
 from rhosocial.activerecord.backend.suggestion.definitions import (
     DataTypeSuggestion,
     ExtraDataTypeSuggestion,
-    SubstituteAdviceSuggestion,
 )
 
 from rhosocial.activerecord.backend.adapters import (
@@ -262,10 +261,6 @@ class PostgresDataTypeSuggestionsMixin:
 
     def suggest_extra_data_types(self) -> Dict[Any, Optional[Any]]:
         return ExtraDataTypeSuggestion(table=dict(POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS))
-
-    def suggest_substitute_advice(self, name: str) -> str:
-        return SubstituteAdviceSuggestion(advice="")
-
 
 __all__ = [
     "POSTGRES_DATA_TYPE_SUGGESTIONS",
