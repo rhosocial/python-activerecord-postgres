@@ -67,6 +67,10 @@
 * [Array type handling](type_adapters/arrays.md)
 * [Array comparison](type_adapters/array_comparison.md)
 
+## Command Line
+
+* [Command Line: Inspecting Dialect Support](cli.md)
+
 ## Testing
 
 * [Testing overview](testing/README.md)
