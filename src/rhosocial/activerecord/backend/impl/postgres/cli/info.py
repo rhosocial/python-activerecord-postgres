@@ -11,6 +11,10 @@ import json
 from typing import Any, Dict, List, Optional, Tuple
 
 from rhosocial.activerecord.backend.dialect import capabilities as _cap
+from rhosocial.activerecord.backend.dialect.capability_surface import (
+    describe_dialect,
+    render_support_lines,
+)
 from rhosocial.activerecord.backend.dialect.protocols import (
     WindowFunctionSupport, CTESupport, FilterClauseSupport,
     ReturningSupport, UpsertSupport, LateralJoinSupport, JoinSupport,
@@ -295,6 +299,11 @@ def handle(args):
             "extensions": {},
         },
         "capabilities": capabilities,
+        # The group-level view: which capability groups this dialect answers,
+        # whose implementation is in force for each member, and where the
+        # answers differ from the shared vocabulary. The layout is the
+        # framework's, so every backend's info reads the same.
+        "capability_surface": describe_dialect(dialect),
         "suggestions": _cap.build_suggestion_report(dialect, args.verbose),
         # compatibility alias for one release cycle
         "protocols": capabilities,
@@ -321,6 +330,7 @@ def handle(args):
             "postgresql": info["database"],
             "extensions": info["features"]["extensions"],
             "protocols": info["protocols"],
+            "capability_surface": info["capability_surface"],
             "suggestions": info["suggestions"],
         }
         _display_info_rich(info_legacy, args.verbose, version_display, extensions, is_connected)
@@ -526,6 +536,32 @@ def _display_protocol_group(
         _display_protocol_item(console, protocol_name, stats, verbose)
 
 
+def _display_capability_surface(console, surface, verbose: int) -> None:
+    """Print the shared group-level view, in this console's styling.
+
+    The layout lives in the framework (``render_support_lines``) rather than here:
+    every backend's info needs the same one, and copies of it drift. This
+    function decides only how a line is styled - a section heading bold, the
+    alignment body printed literally so the columns survive.
+    """
+    lines = render_support_lines(surface, verbose)
+    if not lines:
+        return
+    console.print()
+    for line in lines:
+        stripped = line.strip()
+        if stripped.endswith(":") and not stripped.startswith("Pass"):
+            console.print("  [bold green]" + stripped + "[/bold green]")
+        elif stripped.startswith("Shared vocabulary") or stripped.startswith(
+            "This backend's"
+        ):
+            console.print("  [bold underline]" + stripped + "[/bold underline]")
+        else:
+            # Alignment body: no markup, no soft wrap, so the columns hold
+            # together on a narrow console instead of being re-flowed.
+            console.print(line, markup=False, soft_wrap=True)
+
+
 def _display_info_rich(
     info: Dict,
     verbose: int,
@@ -577,6 +613,8 @@ def _display_info_rich(
 
     for group_name, protocols in info["protocols"].items():
         _display_protocol_group(console, group_name, protocols, verbose)
+
+    _display_capability_surface(console, info.get("capability_surface"), verbose)
 
     # Suggestion support (independent of capability support)
     suggestions = info.get("suggestions", {})
