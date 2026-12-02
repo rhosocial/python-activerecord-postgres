@@ -249,6 +249,7 @@ reason `info` works offline.
 
 ## See also
 
+- **[CLI usage](cli/README.md)** — installing, invoking, and running every subcommand
 - **[Dialect](postgres_specific_features/dialect.md)** — this backend's own
   implementation
 - **[Introspection](postgres_specific_features/introspection.md)** — the

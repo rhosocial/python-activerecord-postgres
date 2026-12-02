@@ -42,21 +42,24 @@
     *   **[时区处理](type_adapters/timezone.md)**: TIMESTAMP WITH TIME ZONE
     *   **[数组类型处理](type_adapters/arrays.md)**: PostgreSQL 数组支持
 
-7. **[测试 (Testing)](testing/README.md)**
+7. **[命令行 (Command Line)](cli/README.md)**
+    *   **[CLI 用法](cli/README.md)**: 九个子命令、连接参数与输出格式
+
+8. **[测试 (Testing)](testing/README.md)**
     *   **[测试配置](testing/configuration.md)**: 测试环境设置
     *   **[本地 PostgreSQL 测试](testing/local.md)**: 本地数据库测试
 
-8. **[故障排除 (Troubleshooting)](troubleshooting/README.md)**
+9. **[故障排除 (Troubleshooting)](troubleshooting/README.md)**
     *   **[常见连接错误](troubleshooting/connection.md)**: 连接问题诊断
     *   **[性能问题](troubleshooting/performance.md)**: 性能瓶颈分析
 
-9. **[场景实战 (Scenarios)](scenarios/README.md)**
+10. **[场景实战 (Scenarios)](scenarios/README.md)**
     *   **[并行 Worker 处理](scenarios/parallel_workers.md)**: 多进程/异步并发场景的正确用法
 
-10. **[Worker 隔离实验](../examples/chapter_05_worker_isolation/README.md)**
+11. **[Worker 隔离实验](../examples/chapter_05_worker_isolation/README.md)**
     *   **[Worker 连接隔离实验](../examples/chapter_05_worker_isolation/README.md)**: Worker 进程隔离实验
 
-11. **[迁移 (Migrations)](migration/README.md)**
+12. **[迁移 (Migrations)](migration/README.md)**
     *   **[PostgreSQL 迁移指南](migration/README.md)**: 配置、事务性 DDL、受版本门禁的特性、函数式与类式用法
     *   **[迁移示例](../examples/migration/README.md)**: 可运行的 PostgreSQL 迁移脚本
 

@@ -78,6 +78,7 @@
 
 ## Command Line
 
+* [CLI usage](cli/README.md)
 * [Command Line: Inspecting Dialect Support](cli.md)
 
 ## Testing

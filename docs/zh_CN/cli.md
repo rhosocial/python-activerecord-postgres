@@ -217,6 +217,7 @@ detailed = describe_dialect(PostgresDialect(), include_member_detail=True)  # �
 
 ## 相关文档
 
+- **[CLI 用法](cli/README.md)** —— 命令行界面的安装、调用与各子命令
 - **[方言](postgres_specific_features/dialect.md)** —— PostgreSQL 方言自身的实现与差异
 - **[内省](postgres_specific_features/introspection.md)** —— 后端提供的内省能力
 - **[通用层与具体层](https://github.com/Rhosocial/python-activerecord/blob/main/docs/zh_CN/backend/capability-surface.md)** ——

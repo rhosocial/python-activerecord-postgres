@@ -42,22 +42,25 @@
     *   **[Timezone Handling](type_adapters/timezone.md)**: TIMESTAMP WITH TIME ZONE
     *   **[Array Type Handling](type_adapters/arrays.md)**: PostgreSQL array support
 
-7. **[Testing](testing/README.md)**
+7. **[Command Line (CLI)](cli/README.md)**
+    *   **[CLI Usage](cli/README.md)**: the nine subcommands, connection options and output formats
+
+8. **[Testing](testing/README.md)**
     *   **[Test Configuration](testing/configuration.md)**: test environment setup
     *   **[Using testsuite for Testing](https://github.com/rhosocial/python-activerecord-testsuite/blob/main/docs/en_US/README.md)**: test suite usage
     *   **[Local PostgreSQL Testing](testing/local.md)**: local database testing
 
-8. **[Troubleshooting](troubleshooting/README.md)**
+9. **[Troubleshooting](troubleshooting/README.md)**
     *   **[Common Connection Errors](troubleshooting/connection.md)**: connection issue diagnosis
     *   **[Performance Issues](troubleshooting/performance.md)**: performance bottleneck analysis
 
-9. **[Scenarios](scenarios/README.md)**
+10. **[Scenarios](scenarios/README.md)**
     *   **[Parallel Worker Processing](scenarios/parallel_workers.md)**: correct usage in multi-process/async concurrent scenarios
 
-10. **[Worker Isolation Experiment](../examples/chapter_05_worker_isolation/README.md)**
+11. **[Worker Isolation Experiment](../examples/chapter_05_worker_isolation/README.md)**
     *   **[Worker Connection Isolation](../examples/chapter_05_worker_isolation/README.md)**: worker process isolation experiment
 
-11. **[Migrations](migration/README.md)**
+12. **[Migrations](migration/README.md)**
     *   **[PostgreSQL Migration Guide](migration/README.md)**: configuration, transactional DDL, version-gated features, function-style and class-style usage
     *   **[Migration Examples](../examples/migration/README.md)**: runnable PostgreSQL migration scripts
 
