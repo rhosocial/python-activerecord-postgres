@@ -35,6 +35,21 @@ result = User.query().where(
 # Returns deleted rows
 ```
 
+## Insert read-back and bulk scope
+
+PostgreSQL has no `last_insert_id`, so a generated key comes from `INSERT ...
+RETURNING` or not at all. The dialect's `suggest_dml_returning` answers
+`RETURNING` from 8.2:
+
+- a single-row `save()` gets `scope=SINGLE`;
+- `bulk_create` gets `scope=PER_ROW` — one row is returned per inserted row, so
+  every model can be backfilled.
+
+Without `RETURNING`, a natural key or caller-supplied key yields `FOLLOW_UP`
+(a same-transaction read); otherwise the answer is `NONE`. See the core
+[DML write-back](https://github.com/rhosocial/python-activerecord/blob/main/docs/en_US/backend/dml_returning.md)
+chapter for the full decision flow.
+
 ## Use Cases
 
 1. **Get auto-generated IDs**: Retrieve serial/identity values after INSERT
