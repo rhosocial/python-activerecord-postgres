@@ -98,7 +98,7 @@ def test_every_entry_is_answered(dialect, entry):
 
 def test_the_table_has_no_entry_beyond_the_protocol(dialect):
     """A key of the backend's own is allowed by the protocol, and is reported
-    separately through ``suggest_extra_column_types()`` so "the framework has
+    separately through ``suggest_specific_column_types()`` so "the framework has
     an answer" stays distinguishable from "this backend has one of its own".
     PostgreSQL has neither, and a stray key in the common table would be
     indistinguishable from a framework entry at the call site."""
@@ -111,10 +111,10 @@ def test_the_backend_declares_its_own_python_types_separately(dialect):
 
     PostgreSQL models value classes beyond them (``Point``, ``PostgresXML``,
     ``PostgresMoney``, the object identifiers), and the protocol reports those
-    through ``suggest_extra_column_types()`` so "the framework has an answer"
+    through ``suggest_specific_column_types()`` so "the framework has an answer"
     stays distinguishable from "this backend has one of its own".
     """
-    extra = dialect.suggest_extra_column_types().table
+    extra = dialect.suggest_specific_column_types().table
     assert set(extra) - set(COMMON_TYPES) == set(extra)
     assert extra
 
@@ -123,7 +123,7 @@ def test_every_extra_entry_answers_with_a_column_class(dialect):
     """The same two-state rule as the common table: a class, never a hole."""
     from rhosocial.activerecord.backend.expression.column_types import ColumnBase
 
-    extra = dialect.suggest_extra_column_types().table
+    extra = dialect.suggest_specific_column_types().table
     for entry, column_class in extra.items():
         assert isinstance(column_class, type), entry
         assert issubclass(column_class, ColumnBase), entry
@@ -133,7 +133,7 @@ def test_every_extra_class_builds_and_renders(dialect):
     """An extras cell is only real if the column it names can be built."""
     from rhosocial.activerecord.backend.expression.column_types import ColumnBase
 
-    for column_class in dialect.suggest_extra_column_types().table.values():
+    for column_class in dialect.suggest_specific_column_types().table.values():
         column = column_class(dialect, "c")
         assert isinstance(column, ColumnBase)
         assert column.to_sql() == ('"c"', ())
@@ -320,7 +320,7 @@ def test_the_complex_families_are_named_by_this_backend(dialect):
     """
     from rhosocial.activerecord.backend.impl.postgres.expression import column_types as pg
 
-    for column_class in dialect.suggest_extra_column_types().table.values():
+    for column_class in dialect.suggest_specific_column_types().table.values():
         assert column_class.__module__ == pg.__name__ + ".column_types"
         assert column_class.__name__.startswith("Postgres")
 

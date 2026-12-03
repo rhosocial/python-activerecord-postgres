@@ -20,7 +20,7 @@ operations -- ``ST_Distance``, ``@>``, ``justify_hours`` -- are added here as
 they are measured; until then the class states the same floor the core class
 does, which is the honest minimum rather than a promise the server refuses.
 
-``POSTGRES_EXTRA_COLUMN_TYPES`` in :mod:`.mixins.column_type` keys these by the
+``POSTGRES_SPECIFIC_COLUMN_TYPES`` in :mod:`.mixins.column_type` keys these by the
 value class they answer for, so a field annotated with one of PostgreSQL's own
 value types resolves without a declaration.
 """

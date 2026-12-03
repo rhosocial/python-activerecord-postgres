@@ -15,12 +15,15 @@ from ._common import PostgresPartitionSuggestionBase
 from .column_reorder_suggestion import PostgresColumnReorderSuggestionMixin
 from .column_type_suggestion import PostgresColumnTypeSuggestionMixin
 from .data_adapter_suggestion import PostgresDataAdapterSuggestionMixin
+from .data_type_suggestion import PostgresDataTypeSuggestionMixin
 from .data_type_suggestions import (
     POSTGRES_DATA_TYPE_SUGGESTIONS,
-    POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS,
+    POSTGRES_SPECIFIC_DATA_TYPE_SUGGESTIONS,
     PostgresDataTypeSuggestionsMixin,
 )
-from .extra_data_adapter_suggestion import PostgresExtraDataAdapterSuggestionMixin
+from .specific_column_type_suggestion import PostgresSpecificColumnTypeSuggestionMixin
+from .specific_data_adapter_suggestion import PostgresSpecificDataAdapterSuggestionMixin
+from .specific_data_type_suggestion import PostgresSpecificDataTypeSuggestionMixin
 from .general_suggestions import (
     PostgresCreateTableLayoutSuggestionMixin,
     PostgresStringConcatenationSuggestionMixin,
@@ -41,12 +44,15 @@ from .table_index_change_suggestion import PostgresTableIndexChangeSuggestionMix
 
 __all__ = [
     "POSTGRES_DATA_TYPE_SUGGESTIONS",
-    "POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS",
+    "POSTGRES_SPECIFIC_DATA_TYPE_SUGGESTIONS",
     "PostgresColumnReorderSuggestionMixin",
     "PostgresColumnTypeSuggestionMixin",
     "PostgresDataAdapterSuggestionMixin",
+    "PostgresDataTypeSuggestionMixin",
     "PostgresDataTypeSuggestionsMixin",
-    "PostgresExtraDataAdapterSuggestionMixin",
+    "PostgresSpecificColumnTypeSuggestionMixin",
+    "PostgresSpecificDataAdapterSuggestionMixin",
+    "PostgresSpecificDataTypeSuggestionMixin",
     "PostgresCreateTableLayoutSuggestionMixin",
     "PostgresStringConcatenationSuggestionMixin",
     "PostgresGeneratedValueSuggestionMixin",

@@ -28,7 +28,7 @@ from rhosocial.activerecord.backend.errors import (
 )
 from ..suggestion import (
     PostgresDataAdapterSuggestionMixin,
-    PostgresExtraDataAdapterSuggestionMixin,
+    PostgresSpecificDataAdapterSuggestionMixin,
 )
 
 if TYPE_CHECKING:
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 class PostgresBackendMixin(
     PostgresDataAdapterSuggestionMixin,
-    PostgresExtraDataAdapterSuggestionMixin,
+    PostgresSpecificDataAdapterSuggestionMixin,
 ):
     """PostgreSQL backend shared methods mixin.
 

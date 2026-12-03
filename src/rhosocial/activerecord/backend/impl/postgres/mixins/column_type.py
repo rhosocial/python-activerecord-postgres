@@ -253,14 +253,14 @@ POSTGRES_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
 #:
 #: The protocol's second table, and the backend-owned half: a Python type this
 #: server models and the framework does not. The keys mirror
-#: ``POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS``, with one deliberate omission --
+#: ``POSTGRES_SPECIFIC_DATA_TYPE_SUGGESTIONS``, with one deliberate omission --
 #: ``PostgresRange`` / ``PostgresMultirange`` -- for the reason recorded there:
 #: their adapters register only in the CUSTOM/BOTH range modes, so a default
 #: backend has no adapter for the value and a suggestion would build a column
 #: nothing can write. The column classes exist (``PostgresRangeColumn`` and
 #: ``PostgresMultirangeColumn``) and a field can name them explicitly with
 #: ``UseColumnType`` once its adapter is in place.
-POSTGRES_EXTRA_COLUMN_TYPES: Dict[Any, Type[ColumnBase]] = {
+POSTGRES_SPECIFIC_COLUMN_TYPES: Dict[Any, Type[ColumnBase]] = {
     PostgresBitString: PostgresBitStringColumn,
     PostgresGeometry: PostgresPostgisGeometryColumn,
     Point: PostgresGeometryColumn,
@@ -342,6 +342,6 @@ class PostgresColumnTypeMixin(PostgresColumnTypeSuggestionMixin):
 
 __all__ = [
     "POSTGRES_COLUMN_TYPES",
-    "POSTGRES_EXTRA_COLUMN_TYPES",
+    "POSTGRES_SPECIFIC_COLUMN_TYPES",
     "PostgresColumnTypeMixin",
 ]

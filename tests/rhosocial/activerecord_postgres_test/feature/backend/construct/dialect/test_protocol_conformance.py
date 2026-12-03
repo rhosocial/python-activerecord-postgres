@@ -213,7 +213,7 @@ def get_postgres_protocols():
         dialect_protocols.GeneratedColumnSupport,
         # The column-type table: `PostgresColumnTypeMixin` answers
         # `suggest_column_types().table` for all framework-committed Python types and
-        # `suggest_extra_column_types().table` with nothing of its own, and the
+        # `suggest_specific_column_types().table` with nothing of its own, and the
         # dialect composes the mixin. The table is the model layer's source for
         # which column class a field's annotation resolves to, so PostgreSQL
         # declares it rather than leaving it for another dialect to answer.

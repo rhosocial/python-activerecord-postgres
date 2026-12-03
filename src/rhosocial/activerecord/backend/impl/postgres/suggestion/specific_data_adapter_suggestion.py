@@ -1,4 +1,4 @@
-# src/rhosocial/activerecord/backend/impl/postgres/suggestion/extra_data_adapter_suggestion.py
+# src/rhosocial/activerecord/backend/impl/postgres/suggestion/specific_data_adapter_suggestion.py
 """PostgreSQL's extra adapter answer.
 
 No value class of this backend's own needs a conversion beyond the portable
@@ -9,15 +9,15 @@ one of its own".
 """
 
 from rhosocial.activerecord.backend.suggestion.definitions import (
-    ExtraDataAdapterSuggestion,
+    SpecificDataAdapterSuggestion,
 )
 
 
-class PostgresExtraDataAdapterSuggestionMixin:
+class PostgresSpecificDataAdapterSuggestionMixin:
     """No backend-owned extra adapter types."""
 
-    def suggest_extra_data_adapters(self) -> ExtraDataAdapterSuggestion:
-        return ExtraDataAdapterSuggestion(table={})
+    def suggest_specific_data_adapters(self) -> SpecificDataAdapterSuggestion:
+        return SpecificDataAdapterSuggestion(table={})
 
 
-__all__ = ["PostgresExtraDataAdapterSuggestionMixin"]
+__all__ = ["PostgresSpecificDataAdapterSuggestionMixin"]

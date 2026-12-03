@@ -31,6 +31,9 @@ suggestion is for.
 
 Each call returns a **fresh dict** whose values are this module's read-only
 templates; the derivation binds a dialect on a copy of the single entry it uses.
+The two answer methods live in :mod:`.data_type_suggestion` and
+:mod:`.specific_data_type_suggestion`; this module keeps the tables and the
+historical aggregate mixin.
 """
 
 from __future__ import annotations
@@ -40,11 +43,6 @@ import decimal
 import enum
 import uuid
 from typing import Any, Dict, Optional
-
-from rhosocial.activerecord.backend.suggestion.definitions import (
-    DataTypeSuggestion,
-    ExtraDataTypeSuggestion,
-)
 
 from rhosocial.activerecord.backend.adapters import (
     AwareDatetime,
@@ -159,6 +157,8 @@ from rhosocial.activerecord.backend.impl.postgres.type_values.text_search import
 from rhosocial.activerecord.backend.impl.postgres.type_values.xml import (
     PostgresXML,
 )
+from .data_type_suggestion import PostgresDataTypeSuggestionMixin
+from .specific_data_type_suggestion import PostgresSpecificDataTypeSuggestionMixin
 
 #: PostgreSQL's suggested declaration per framework-modelled Python type.
 POSTGRES_DATA_TYPE_SUGGESTIONS: Dict[Any, Optional[Any]] = {
@@ -204,7 +204,7 @@ POSTGRES_DATA_TYPE_SUGGESTIONS: Dict[Any, Optional[Any]] = {
 #: Entries whose native spelling needs a parameter (a vector's dimension, a
 #: range's subtype) name the text carrier their adapters write; the rest name
 #: the server's own type.
-POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS: Dict[Any, Optional[Any]] = {
+POSTGRES_SPECIFIC_DATA_TYPE_SUGGESTIONS: Dict[Any, Optional[Any]] = {
     # Bit string, text search, jsonpath and the PostGIS wrapper.
     PostgresBitString: PostgresVarBitType(),
     PostgresGeometry: PostgresGeometryType(),
@@ -253,17 +253,17 @@ POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS: Dict[Any, Optional[Any]] = {
 }
 
 
-class PostgresDataTypeSuggestionsMixin:
-    """PostgreSQL's answer to "what declaration does a bare field get here"."""
+class PostgresDataTypeSuggestionsMixin(
+    PostgresDataTypeSuggestionMixin,
+    PostgresSpecificDataTypeSuggestionMixin,
+):
+    """Both data-type answers under the historical aggregate name."""
 
-    def suggest_data_types(self) -> Dict[Any, Optional[Any]]:
-        return DataTypeSuggestion(table=dict(POSTGRES_DATA_TYPE_SUGGESTIONS))
-
-    def suggest_extra_data_types(self) -> Dict[Any, Optional[Any]]:
-        return ExtraDataTypeSuggestion(table=dict(POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS))
 
 __all__ = [
     "POSTGRES_DATA_TYPE_SUGGESTIONS",
-    "POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS",
+    "POSTGRES_SPECIFIC_DATA_TYPE_SUGGESTIONS",
+    "PostgresDataTypeSuggestionMixin",
     "PostgresDataTypeSuggestionsMixin",
+    "PostgresSpecificDataTypeSuggestionMixin",
 ]
