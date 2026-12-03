@@ -35,16 +35,29 @@ result = User.query().where(
 # 返回被删除的行
 ```
 
-## 插入读回与批量 scope
+## 写回读取与批量 scope
 
 PostgreSQL 没有 `last_insert_id`，生成键只能由 `INSERT ... RETURNING` 返回，否则
-拿不到。方言的 `suggest_dml_returning` 自 8.2 起回答 `RETURNING`：
+拿不到。方言的 `suggest_dml_returning` 按操作回答，由对应的
+`supports_returning_insert/update/delete` 能力探测把关（自 8.2 起三者都可用）：
 
-- 单行 `save()` 的 `scope=SINGLE`；
-- `bulk_create` 的 `scope=PER_ROW`：每个插入行返回一行，因此每个模型都能回填。
+- INSERT、UPDATE、DELETE 在对应探测为真时回答 `RETURNING`；
+- 单行写入的 `scope=SINGLE`；
+- 批量写入的 `scope=PER_ROW`：每个写入行返回一行，因此每个模型都能回填。
 
-没有 `RETURNING` 时，自然键或调用方键会得到 `FOLLOW_UP`（同事务回查）；否则为
-`NONE`。完整决策流程见核心文档
+没有 `RETURNING` 时回答 `FOLLOW_UP`，而操作决定这次回读发生在何时：
+
+- INSERT **在写入之后**读取：调用方自带键时按 `PRIMARY_KEY` 读取，否则自然键按
+  `NATURAL_KEY` 读取；两者都没有时为 `NONE`（无法标识该行）；
+- UPDATE **在写入之后**读取：调用方有键时按 `PRIMARY_KEY`，否则按刚执行过的
+  `WRITE_PREDICATE` 读取；
+- DELETE **在写入之前**读取：按 `PRIMARY_KEY` 或 `WRITE_PREDICATE` 读取 ——
+  DELETE 一旦提交该行就不存在了，之后再读什么也找不到。
+
+`FOLLOW_UP` 不是一句空话：它携带 `FollowUpReadPlan`，说明 `timing`、
+`key_source`、列范围与所需的一致性。单行回读使用 `SINGLE` scope。写入之后的
+回读只需 `SAME_SESSION`（PostgreSQL 在同一连接上能看到自己的写）；写入之前的
+回读需要 `SAME_TRANSACTION`。其它机制一律不带该计划。完整决策流程见核心文档
 [DML 写回](https://github.com/rhosocial/python-activerecord/blob/main/docs/zh_CN/backend/dml_returning.md)。
 
 ## 使用场景

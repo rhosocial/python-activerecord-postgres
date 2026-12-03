@@ -35,18 +35,35 @@ result = User.query().where(
 # Returns deleted rows
 ```
 
-## Insert read-back and bulk scope
+## Write read-back and bulk scope
 
 PostgreSQL has no `last_insert_id`, so a generated key comes from `INSERT ...
-RETURNING` or not at all. The dialect's `suggest_dml_returning` answers
-`RETURNING` from 8.2:
+RETURNING` or not at all. The dialect's `suggest_dml_returning` answers per
+operation, gated by the matching `supports_returning_insert/update/delete`
+probe (all three exist from 8.2):
 
-- a single-row `save()` gets `scope=SINGLE`;
-- `bulk_create` gets `scope=PER_ROW` — one row is returned per inserted row, so
+- INSERT, UPDATE and DELETE answer `RETURNING` when their probe is true;
+- a single-row write gets `scope=SINGLE`;
+- a bulk write gets `scope=PER_ROW` — one row is returned per written row, so
   every model can be backfilled.
 
-Without `RETURNING`, a natural key or caller-supplied key yields `FOLLOW_UP`
-(a same-transaction read); otherwise the answer is `NONE`. See the core
+Without `RETURNING`, the answer is `FOLLOW_UP`, and the operation decides when
+that read runs:
+
+- INSERT reads **after the write**; a caller-supplied key reads by
+  `PRIMARY_KEY`, otherwise a natural key reads by `NATURAL_KEY`, and with
+  neither key the answer is `NONE` (there is nothing to identify the row by);
+- UPDATE reads **after the write**, by `PRIMARY_KEY` when the caller has one,
+  otherwise by the `WRITE_PREDICATE` it just ran;
+- DELETE reads **before the write**, by `PRIMARY_KEY` or `WRITE_PREDICATE` —
+  once the DELETE commits the row is gone, so a later read finds nothing.
+
+`FOLLOW_UP` is never a bare promise: it carries a `FollowUpReadPlan` with the
+`timing`, `key_source`, column scope and required consistency. A single-row
+follow-up uses `SINGLE` scope. An after-write read needs only
+`SAME_SESSION` (PostgreSQL sees its own writes on that connection); a
+before-write read needs `SAME_TRANSACTION`. Every other mechanism carries no
+plan. See the core
 [DML write-back](https://github.com/rhosocial/python-activerecord/blob/main/docs/en_US/backend/dml_returning.md)
 chapter for the full decision flow.
 

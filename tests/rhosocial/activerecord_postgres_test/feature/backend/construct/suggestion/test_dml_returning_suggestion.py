@@ -1,17 +1,21 @@
 # tests/rhosocial/activerecord_postgres_test/feature/backend/construct/suggestion/test_dml_returning_suggestion.py
-"""PostgreSQL's insert-return plan, exercised on a real dialect.
+"""PostgreSQL's write-return plan, exercised on a real dialect.
 
 No server is needed: the suggestion reads only the version and the frozen
-request. The cases pin the two facts that separate PostgreSQL from the
-``last_insert_id`` backends -- there is no identity shortcut here, and a pre-8.2
-server can only re-read by a key the caller already knows.
+request. The cases pin the facts that separate PostgreSQL from the
+``last_insert_id`` backends -- there is no identity shortcut here, a pre-8.2
+server can only re-read by a key the caller already knows, and a DELETE has to
+be read before it runs because the row disappears afterwards.
 """
 
 import pytest
 
 from rhosocial.activerecord.backend.suggestion.definitions import (
+    DMLOperation,
     DMLReturningRequest,
     DMLReturningSuggestion,
+    FollowUpKeySource,
+    FollowUpTiming,
     ObjectKind,
     PrimaryKeyShape,
     ReturningColumns,
@@ -28,7 +32,7 @@ from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
 
 _SUGGESTION_MODULE = "rhosocial.activerecord.backend.impl.postgres.suggestion"
 
-# PostgreSQL grew RETURNING for INSERT in 8.2; the values on either side of the
+# PostgreSQL grew RETURNING in 8.2; the values on either side of the
 # boundary are the version matrix this backend owns.
 _PRE_RETURNING = (8, 1, 0)
 _WITH_RETURNING = (8, 2, 0)
@@ -44,6 +48,12 @@ _PK_SHAPES = [
     pytest.param(None, id="keyless"),
 ]
 
+_OPERATIONS = [
+    pytest.param(DMLOperation.INSERT, id="insert"),
+    pytest.param(DMLOperation.UPDATE, id="update"),
+    pytest.param(DMLOperation.DELETE, id="delete"),
+]
+
 
 def _dialect(version):
     return PostgresDialect(version=version)
@@ -55,6 +65,7 @@ def _request(
     natural_key=False,
     caller_key=False,
     bulk=False,
+    operation=DMLOperation.INSERT,
 ):
     return DMLReturningRequest(
         object_kind=object_kind,
@@ -62,11 +73,29 @@ def _request(
         natural_key=natural_key,
         caller_key=caller_key,
         bulk=bulk,
+        operation=operation,
     )
 
 
 def _suggest(version, **kwargs):
     return _dialect(version).suggest_dml_returning(_request(**kwargs))
+
+
+def _assert_follow_up(plan, *, timing, key_source, consistency):
+    """A follow-up answer is executable: the recipe matches the top-level value."""
+    assert plan.mechanism is ReturningMechanism.FOLLOW_UP
+    assert plan.result is ReturningResult.ROW
+    assert plan.columns is ReturningColumns.ANY
+    assert plan.value_type is ReturningValueType.ANY
+    assert plan.scope is ReturningScope.SINGLE
+    assert plan.consistency is consistency
+
+    assert plan.follow_up is not None
+    assert plan.follow_up.timing is timing
+    assert plan.follow_up.key_source is key_source
+    assert plan.follow_up.columns is ReturningColumns.ANY
+    assert plan.follow_up.scope is ReturningScope.SINGLE
+    assert plan.follow_up.consistency is consistency
 
 
 # ---------------------------------------------------------------------------
@@ -102,9 +131,10 @@ def test_the_mixin_lives_in_this_backends_suggestion_namespace():
 
 
 @pytest.mark.parametrize("version", [_PRE_RETURNING, _WITH_RETURNING])
-def test_a_view_is_never_writable(version):
-    """A view is refused before any mechanism is considered, on every version."""
-    plan = _suggest(version, object_kind=ObjectKind.VIEW, natural_key=True)
+@pytest.mark.parametrize("operation", _OPERATIONS)
+def test_a_view_is_never_writable(version, operation):
+    """A view is refused before any mechanism is considered, on every operation."""
+    plan = _suggest(version, object_kind=ObjectKind.VIEW, natural_key=True, operation=operation)
 
     assert plan.writable is False
     assert plan.mechanism is ReturningMechanism.NONE
@@ -113,15 +143,17 @@ def test_a_view_is_never_writable(version):
     assert plan.value_type is ReturningValueType.NONE
     assert plan.scope is ReturningScope.NONE
     assert plan.consistency is ReturningConsistency.NONE
+    assert plan.follow_up is None
 
 
 # ---------------------------------------------------------------------------
-# RETURNING (8.2+)
+# RETURNING (8.2+), per operation
 # ---------------------------------------------------------------------------
 
 
-def test_returning_answers_a_single_insert_with_the_whole_row():
-    plan = _suggest(_WITH_RETURNING)
+@pytest.mark.parametrize("operation", _OPERATIONS)
+def test_returning_answers_a_single_write_with_the_whole_row(operation):
+    plan = _suggest(_WITH_RETURNING, operation=operation)
 
     assert plan.writable is True
     assert plan.mechanism is ReturningMechanism.RETURNING
@@ -130,21 +162,25 @@ def test_returning_answers_a_single_insert_with_the_whole_row():
     assert plan.value_type is ReturningValueType.ANY
     assert plan.scope is ReturningScope.SINGLE
     assert plan.consistency is ReturningConsistency.NONE
+    assert plan.follow_up is None
 
 
-def test_returning_answers_every_row_of_a_bulk_insert():
-    plan = _suggest(_WITH_RETURNING, bulk=True)
+@pytest.mark.parametrize("operation", _OPERATIONS)
+def test_returning_answers_every_row_of_a_bulk_write(operation):
+    plan = _suggest(_WITH_RETURNING, bulk=True, operation=operation)
 
     assert plan.mechanism is ReturningMechanism.RETURNING
     assert plan.scope is ReturningScope.PER_ROW
     assert plan.consistency is ReturningConsistency.NONE
+    assert plan.follow_up is None
 
 
+@pytest.mark.parametrize("operation", _OPERATIONS)
 @pytest.mark.parametrize("primary_key", _PK_SHAPES)
 @pytest.mark.parametrize("natural_key", [False, True])
 @pytest.mark.parametrize("caller_key", [False, True])
 def test_returning_does_not_depend_on_the_primary_key_or_the_known_key(
-    primary_key, natural_key, caller_key
+    operation, primary_key, natural_key, caller_key
 ):
     """RETURNING is the answer whenever the version has it, key or no key."""
     plan = _suggest(
@@ -152,15 +188,17 @@ def test_returning_does_not_depend_on_the_primary_key_or_the_known_key(
         primary_key=primary_key,
         natural_key=natural_key,
         caller_key=caller_key,
+        operation=operation,
     )
 
     assert plan.mechanism is ReturningMechanism.RETURNING
     assert plan.result is ReturningResult.ROW
     assert plan.scope is ReturningScope.SINGLE
+    assert plan.follow_up is None
 
 
 # ---------------------------------------------------------------------------
-# Pre-8.2: no RETURNING, and no last_insert_id
+# Pre-8.2 INSERT: no RETURNING, no last_insert_id
 # ---------------------------------------------------------------------------
 
 
@@ -181,37 +219,48 @@ def test_a_table_without_a_known_key_returns_nothing_on_old_servers(primary_key)
     assert plan.value_type is ReturningValueType.NONE
     assert plan.scope is ReturningScope.NONE
     assert plan.consistency is ReturningConsistency.NONE
+    assert plan.follow_up is None
 
 
 @pytest.mark.parametrize("primary_key", _PK_SHAPES)
 @pytest.mark.parametrize(
-    "key_kind",
+    "key_kind,expected_key_source",
     [
-        pytest.param({"natural_key": True}, id="natural-key"),
-        pytest.param({"caller_key": True}, id="caller-key"),
-        pytest.param({"natural_key": True, "caller_key": True}, id="both"),
+        pytest.param({"natural_key": True}, FollowUpKeySource.NATURAL_KEY, id="natural-key"),
+        pytest.param({"caller_key": True}, FollowUpKeySource.PRIMARY_KEY, id="caller-key"),
+        pytest.param(
+            {"natural_key": True, "caller_key": True},
+            FollowUpKeySource.PRIMARY_KEY,
+            id="both",
+        ),
     ],
 )
-def test_a_known_key_makes_follow_up_possible_on_old_servers(primary_key, key_kind):
-    """A key the caller knows is enough to re-read the row in the same transaction."""
+def test_a_known_key_makes_an_insert_follow_up_possible_on_old_servers(
+    primary_key, key_kind, expected_key_source
+):
+    """A key the caller knows reads the inserted row back after the write."""
     plan = _suggest(_PRE_RETURNING, primary_key=primary_key, **key_kind)
 
-    assert plan.writable is True
-    assert plan.mechanism is ReturningMechanism.FOLLOW_UP
-    assert plan.result is ReturningResult.ROW
-    assert plan.columns is ReturningColumns.ANY
-    assert plan.value_type is ReturningValueType.ANY
-    assert plan.scope is ReturningScope.SINGLE
-    assert plan.consistency is ReturningConsistency.SAME_TRANSACTION
+    _assert_follow_up(
+        plan,
+        timing=FollowUpTiming.AFTER_WRITE,
+        key_source=expected_key_source,
+        consistency=ReturningConsistency.SAME_SESSION,
+    )
 
 
-def test_follow_up_keeps_the_single_scope_for_a_bulk_insert():
+def test_insert_follow_up_keeps_the_single_scope_for_a_bulk_write():
     """A bulk follow-up is not promised here; the caller must split or refuse."""
     plan = _suggest(_PRE_RETURNING, natural_key=True, bulk=True)
 
-    assert plan.mechanism is ReturningMechanism.FOLLOW_UP
+    _assert_follow_up(
+        plan,
+        timing=FollowUpTiming.AFTER_WRITE,
+        key_source=FollowUpKeySource.NATURAL_KEY,
+        consistency=ReturningConsistency.SAME_SESSION,
+    )
     assert plan.scope is ReturningScope.SINGLE
-    assert plan.consistency is ReturningConsistency.SAME_TRANSACTION
+    assert plan.follow_up.scope is ReturningScope.SINGLE
 
 
 def test_a_bulk_insert_without_a_known_key_returns_nothing_on_old_servers():
@@ -221,6 +270,73 @@ def test_a_bulk_insert_without_a_known_key_returns_nothing_on_old_servers():
     assert plan.mechanism is ReturningMechanism.NONE
     assert plan.result is ReturningResult.NONE
     assert plan.scope is ReturningScope.NONE
+    assert plan.follow_up is None
+
+
+# ---------------------------------------------------------------------------
+# Pre-8.2 UPDATE and DELETE: read after the update, before the delete
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("primary_key", _PK_SHAPES)
+@pytest.mark.parametrize("bulk", [False, True], ids=["single", "bulk"])
+@pytest.mark.parametrize(
+    "caller_key,expected_key_source",
+    [
+        pytest.param(True, FollowUpKeySource.PRIMARY_KEY, id="caller-key"),
+        pytest.param(False, FollowUpKeySource.WRITE_PREDICATE, id="predicate"),
+    ],
+)
+def test_an_update_reads_the_row_back_after_the_write(
+    primary_key, bulk, caller_key, expected_key_source
+):
+    plan = _suggest(
+        _PRE_RETURNING,
+        primary_key=primary_key,
+        caller_key=caller_key,
+        natural_key=True,
+        bulk=bulk,
+        operation=DMLOperation.UPDATE,
+    )
+
+    _assert_follow_up(
+        plan,
+        timing=FollowUpTiming.AFTER_WRITE,
+        key_source=expected_key_source,
+        consistency=ReturningConsistency.SAME_SESSION,
+    )
+    assert plan.scope is ReturningScope.SINGLE
+
+
+@pytest.mark.parametrize("primary_key", _PK_SHAPES)
+@pytest.mark.parametrize("bulk", [False, True], ids=["single", "bulk"])
+@pytest.mark.parametrize(
+    "caller_key,expected_key_source",
+    [
+        pytest.param(True, FollowUpKeySource.PRIMARY_KEY, id="caller-key"),
+        pytest.param(False, FollowUpKeySource.WRITE_PREDICATE, id="predicate"),
+    ],
+)
+def test_a_delete_reads_the_row_before_it_disappears(
+    primary_key, bulk, caller_key, expected_key_source
+):
+    """Once the row is deleted a later read finds nothing, so it must run first."""
+    plan = _suggest(
+        _PRE_RETURNING,
+        primary_key=primary_key,
+        caller_key=caller_key,
+        natural_key=True,
+        bulk=bulk,
+        operation=DMLOperation.DELETE,
+    )
+
+    _assert_follow_up(
+        plan,
+        timing=FollowUpTiming.BEFORE_WRITE,
+        key_source=expected_key_source,
+        consistency=ReturningConsistency.SAME_TRANSACTION,
+    )
+    assert plan.scope is ReturningScope.SINGLE
 
 
 # ---------------------------------------------------------------------------
@@ -228,20 +344,30 @@ def test_a_bulk_insert_without_a_known_key_returns_nothing_on_old_servers():
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("operation", _OPERATIONS)
 @pytest.mark.parametrize(
-    "version,mechanism",
+    "version,has_returning",
     [
-        pytest.param((8, 1, 0), ReturningMechanism.NONE, id="8.1"),
-        pytest.param((8, 2, 0), ReturningMechanism.RETURNING, id="8.2"),
-        pytest.param((16, 0, 0), ReturningMechanism.RETURNING, id="16.0"),
+        pytest.param((8, 1, 0), False, id="8.1"),
+        pytest.param((8, 2, 0), True, id="8.2"),
+        pytest.param((16, 0, 0), True, id="16.0"),
     ],
 )
-def test_the_version_decides_whether_returning_exists(version, mechanism):
-    """8.2 is the boundary: below it a keyless table has no return path."""
-    plan = _suggest(version)
+def test_the_version_decides_whether_returning_exists(version, has_returning, operation):
+    """8.2 is the boundary: below it a keyless write has no immediate return path."""
+    plan = _suggest(version, operation=operation)
 
-    assert plan.mechanism is mechanism
-    if mechanism is ReturningMechanism.RETURNING:
+    if has_returning:
+        assert plan.mechanism is ReturningMechanism.RETURNING
         assert plan.scope is ReturningScope.SINGLE
-    else:
+        assert plan.follow_up is None
+        return
+
+    if operation is DMLOperation.INSERT:
+        # No key to read back by: a keyless INSERT gets nothing.
+        assert plan.mechanism is ReturningMechanism.NONE
         assert plan.scope is ReturningScope.NONE
+        assert plan.follow_up is None
+    else:
+        # UPDATE and DELETE still have the write predicate to read by.
+        assert plan.mechanism is ReturningMechanism.FOLLOW_UP
