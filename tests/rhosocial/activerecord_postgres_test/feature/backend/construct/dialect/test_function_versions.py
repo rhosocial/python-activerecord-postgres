@@ -219,55 +219,50 @@ class TestSupportsFunctionsAvailability:
 
     These assertions ran against a private boolean fork
     (``_is_postgres_function_supported``) that no production code called and that
-    duplicated the version and extension checks with a coarser answer. The
-    public ``suggest_functions()`` answers the same question and names the
-    reason, so each case below asserts the verdict *and* the reason: a check
-    that starts failing for a different cause fails here instead of reading as
-    the same answer.
+    duplicated the version and extension checks with a coarser answer. The public
+    ``suggest_functions()`` now answers with the *supported set*, so availability
+    is a membership test. The reason a name is absent is answered separately by
+    ``_check_function_support``, and each case below pins that reason too: a
+    check that starts failing for a different cause fails here instead of
+    reading as the same answer.
 
     ``dialect._extensions`` is set directly because it is what
     ``introspect_and_adapt()`` would have populated against a live database;
     there is no public entry point for injecting that state yet.
     """
 
-    def _support(self, dialect, func_name):
-        return dialect.suggest_functions().functions[func_name]
+    def _supported(self, dialect, func_name):
+        return func_name in dialect.suggest_functions().functions
 
     def test_core_function_version_ok(self):
         """Built-in function with sufficient PG version is supported."""
-        dialect = PostgresDialect((12, 0, 0))
-        info = self._support(dialect, "jsonb_path_query")
-        assert info.supported is True
-        assert info.reason is None
+        assert self._supported(PostgresDialect((12, 0, 0)), "jsonb_path_query")
 
     def test_core_function_version_too_low(self):
         """Built-in function below its minimum is refused, and says why."""
         dialect = PostgresDialect((11, 0, 0))
-        info = self._support(dialect, "jsonb_path_query")
-        assert info.supported is False
-        assert info.reason == "pg_version_too_low"
+        assert not self._supported(dialect, "jsonb_path_query")
+        assert dialect._check_function_support("jsonb_path_query").reason == "pg_version_too_low"
 
     def test_core_function_no_version_requirement(self):
         """A function with no version gate is supported on any version."""
-        dialect = PostgresDialect((8, 0, 0))
-        assert self._support(dialect, "geometry_distance").supported is True
+        assert self._supported(PostgresDialect((8, 0, 0)), "geometry_distance")
 
     def test_unregistered_function_is_absent(self):
         """A function nobody registered is not reported as supported.
 
         The deleted private fork answered ``True`` for an unknown name, which
-        read a typo as "supported". The public table simply has no entry, so
+        read a typo as "supported". The public set simply lacks the name, so
         the caller can tell "unknown" from "supported".
         """
         dialect = PostgresDialect((14, 0, 0))
-        assert dialect.suggest_functions().functions.get("unknown_function_xyz") is None
+        assert "unknown_function_xyz" not in dialect.suggest_functions().functions
 
     def test_extension_function_not_probed(self):
         """An extension function is refused until the extensions are probed."""
         dialect = PostgresDialect((14, 0, 0))
-        info = self._support(dialect, "hstore_from_record")
-        assert info.supported is False
-        assert info.reason == "extension_not_probed"
+        assert not self._supported(dialect, "hstore_from_record")
+        assert dialect._check_function_support("hstore_from_record").reason == "extension_not_probed"
 
     def test_extension_function_probed_installed(self):
         """An installed extension unlocks its functions."""
@@ -275,7 +270,7 @@ class TestSupportsFunctionsAvailability:
         dialect._extensions = {
             "hstore": PostgresExtensionInfo(name="hstore", installed=True, version="1.8"),
         }
-        assert self._support(dialect, "hstore_from_record").supported is True
+        assert self._supported(dialect, "hstore_from_record")
 
     def test_extension_function_probed_none_installed(self):
         """Probed, but the extension is absent: refused, and not "unprobed".
@@ -285,9 +280,8 @@ class TestSupportsFunctionsAvailability:
         """
         dialect = PostgresDialect((14, 0, 0))
         dialect._extensions = {}
-        info = self._support(dialect, "hstore_from_record")
-        assert info.supported is False
-        assert info.reason == "extension_not_installed"
+        assert not self._supported(dialect, "hstore_from_record")
+        assert dialect._check_function_support("hstore_from_record").reason == "extension_not_installed"
 
     def test_uuid_ossp_function_installed(self):
         """uuid-ossp is an extension: its functions follow the extension."""
@@ -295,17 +289,17 @@ class TestSupportsFunctionsAvailability:
         dialect._extensions = {
             "uuid-ossp": PostgresExtensionInfo(name="uuid-ossp", installed=True, version="1.1"),
         }
-        assert self._support(dialect, "uuid_generate_v1").supported is True
+        assert self._supported(dialect, "uuid_generate_v1")
 
     def test_uuid_ossp_function_not_installed(self):
         dialect = PostgresDialect((14, 0, 0))
         dialect._extensions = {}
-        assert self._support(dialect, "uuid_generate_v1").supported is False
+        assert not self._supported(dialect, "uuid_generate_v1")
 
     def test_gen_random_uuid_is_builtin(self):
         """gen_random_uuid needs no extension, only PG 13+."""
-        assert self._support(PostgresDialect((13, 0, 0)), "gen_random_uuid").supported is True
-        assert self._support(PostgresDialect((12, 0, 0)), "gen_random_uuid").supported is False
+        assert self._supported(PostgresDialect((13, 0, 0)), "gen_random_uuid")
+        assert not self._supported(PostgresDialect((12, 0, 0)), "gen_random_uuid")
 
     def test_hstore_function_with_pg_version_constraint(self):
         """hstore_to_json needs both the extension and PG 9.3+."""
@@ -314,10 +308,10 @@ class TestSupportsFunctionsAvailability:
             "hstore": PostgresExtensionInfo(name="hstore", installed=True, version="1.8"),
         }
         # PG 9.2 is below the floor, extension installed or not
-        assert self._support(dialect, "hstore_to_json").supported is False
+        assert not self._supported(dialect, "hstore_to_json")
 
         dialect.version = (9, 3, 0)
-        assert self._support(dialect, "hstore_to_json").supported is True
+        assert self._supported(dialect, "hstore_to_json")
 
     def test_pgvector_function_with_feature_check(self):
         """pgvector gates on a feature of the installed extension version."""
@@ -326,14 +320,14 @@ class TestSupportsFunctionsAvailability:
         dialect._extensions = {
             "vector": PostgresExtensionInfo(name="vector", installed=True, version="0.3.0"),
         }
-        assert self._support(dialect, "vector_l2_distance").supported is True
+        assert self._supported(dialect, "vector_l2_distance")
 
     def test_core_function_works_without_extensions(self):
         """Built-ins are answered without probing anything."""
         dialect = PostgresDialect((14, 0, 0))
         table = dialect.suggest_functions().functions
         for name in ("geometry_distance", "range_contains", "bit_concat"):
-            assert table[name].supported is True, name
+            assert name in table, name
 
 
 # ── _check_function_support ────────────────────────────────
@@ -407,48 +401,33 @@ class TestCheckFunctionSupport:
 class TestSupportsFunctions:
     """Tests for suggest_functions() return type and values."""
 
-    def test_returns_dict_of_function_support_info(self):
-        """Return type is Dict[str, FunctionSupportInfo]."""
+    def test_returns_frozenset_of_names(self):
+        """Return type is a frozenset of supported names."""
         dialect = PostgresDialect((14, 0, 0))
         result = dialect.suggest_functions().functions
-        assert isinstance(result, dict)
+        assert isinstance(result, frozenset)
         assert len(result) > 0
-        for name, info in result.items():
-            assert isinstance(info, FunctionSupportInfo), f"{name} has wrong type"
-
-    def test_all_entries_have_support_info(self):
-        """Every entry has a valid FunctionSupportInfo."""
-        dialect = PostgresDialect((14, 0, 0))
-        result = dialect.suggest_functions().functions
-        for name, info in result.items():
-            assert isinstance(info.supported, bool), f"{name}.supported is not bool"
+        assert all(isinstance(name, str) for name in result), "catalogue holds names, not records"
 
     def test_extension_functions_not_probed(self):
-        """Extension functions are marked as extension_not_probed without _extensions."""
+        """Extension functions are absent until _extensions is probed."""
         dialect = PostgresDialect((14, 0, 0))
         result = dialect.suggest_functions().functions
         # hstore functions should be not probed
-        if "hstore_from_record" in result:
-            info = result["hstore_from_record"]
-            assert info.supported is False
-            assert info.reason == "extension_not_probed"
+        assert "hstore_from_record" not in result
 
     def test_with_extensions_installed(self):
-        """Extension functions are supported when extensions are installed."""
+        """Extension functions are listed when extensions are installed."""
         dialect = PostgresDialect((14, 0, 0))
         dialect._extensions = {
             "hstore": PostgresExtensionInfo(name="hstore", installed=True, version="1.8"),
         }
         result = dialect.suggest_functions().functions
-        if "hstore_from_record" in result:
-            info = result["hstore_from_record"]
-            assert info.supported is True
-            assert info.reason is None
+        assert "hstore_from_record" in result
 
     def test_core_functions_always_checked(self):
         """Core built-in functions are checked regardless of _extensions."""
         dialect = PostgresDialect((14, 0, 0))
         result = dialect.suggest_functions().functions
         # Core functions should be supported
-        if "geometry_distance" in result:
-            assert result["geometry_distance"].supported is True
+        assert "geometry_distance" in result

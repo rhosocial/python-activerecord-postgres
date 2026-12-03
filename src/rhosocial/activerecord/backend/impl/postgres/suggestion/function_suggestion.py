@@ -16,19 +16,17 @@ class PostgresFunctionSuggestionMixin:
     """Return the SQL function catalogue this dialect renders."""
 
     def suggest_functions(self) -> FunctionSuggestion:
-        """Return the SQL function catalogue this dialect renders.
+        """Return the supported SQL function names this dialect renders.
 
         This suggestion combines:
         1. Core functions from rhosocial.activerecord.backend.expression.functions
         2. PostgreSQL-specific functions from rhosocial.activerecord.backend.impl.postgres.functions
 
-        Each function is mapped to a FunctionSupportInfo indicating:
-        - Whether the function is supported
-        - If not, the reason why (PG version, extension status, etc.)
-
-        The per-name records are handed back unchanged: the catalogue's values
-        are backend-owned, so this dialect's richer answer is not flattened to
-        a bool.
+        Each name is checked against the version and extension records in
+        :mod:`..function_versions`; only the ones reported as supported are kept.
+        The reason a name is absent is answered by ``_check_function_support``,
+        not carried in the catalogue: the suggestion value holds the supported
+        set, not per-name availability flags.
 
         """
         from ..function_versions import FunctionSupportInfo
@@ -62,7 +60,10 @@ class PostgresFunctionSuggestionMixin:
             if func_name not in result:
                 result[func_name] = self._check_function_support(func_name)
 
-        return FunctionSuggestion(result)
+        supported = frozenset(
+            name for name, info in result.items() if info.supported
+        )
+        return FunctionSuggestion(supported)
 
 
 __all__ = ["PostgresFunctionSuggestionMixin"]
