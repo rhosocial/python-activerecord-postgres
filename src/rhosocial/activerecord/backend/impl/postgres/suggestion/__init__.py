@@ -13,11 +13,14 @@ the frozen points added by core's change planner.
 
 from ._common import PostgresPartitionSuggestionBase
 from .column_reorder_suggestion import PostgresColumnReorderSuggestionMixin
+from .column_type_suggestion import PostgresColumnTypeSuggestionMixin
+from .data_adapter_suggestion import PostgresDataAdapterSuggestionMixin
 from .data_type_suggestions import (
     POSTGRES_DATA_TYPE_SUGGESTIONS,
     POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS,
     PostgresDataTypeSuggestionsMixin,
 )
+from .extra_data_adapter_suggestion import PostgresExtraDataAdapterSuggestionMixin
 from .general_suggestions import (
     PostgresCreateTableLayoutSuggestionMixin,
     PostgresStringConcatenationSuggestionMixin,
@@ -32,6 +35,7 @@ from .partition_split_suggestion import PostgresPartitionSplitSuggestionMixin
 from .partition_table_alter_suggestion import PostgresPartitionTableAlterSuggestionMixin
 from .partition_table_drop_suggestion import PostgresPartitionTableDropSuggestionMixin
 from .partition_scheme_change_suggestion import PostgresPartitionSchemeChangeSuggestionMixin
+from .substitute_type_suggestion import PostgresSubstituteTypeSuggestionMixin
 from .table_constraint_change_suggestion import PostgresTableConstraintChangeSuggestionMixin
 from .table_index_change_suggestion import PostgresTableIndexChangeSuggestionMixin
 
@@ -39,7 +43,10 @@ __all__ = [
     "POSTGRES_DATA_TYPE_SUGGESTIONS",
     "POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS",
     "PostgresColumnReorderSuggestionMixin",
+    "PostgresColumnTypeSuggestionMixin",
+    "PostgresDataAdapterSuggestionMixin",
     "PostgresDataTypeSuggestionsMixin",
+    "PostgresExtraDataAdapterSuggestionMixin",
     "PostgresCreateTableLayoutSuggestionMixin",
     "PostgresStringConcatenationSuggestionMixin",
     "PostgresGeneratedValueSuggestionMixin",
@@ -53,6 +60,7 @@ __all__ = [
     "PostgresPartitionTableAlterSuggestionMixin",
     "PostgresPartitionTableDropSuggestionMixin",
     "PostgresPartitionSchemeChangeSuggestionMixin",
+    "PostgresSubstituteTypeSuggestionMixin",
     "PostgresTableConstraintChangeSuggestionMixin",
     "PostgresTableIndexChangeSuggestionMixin",
 ]

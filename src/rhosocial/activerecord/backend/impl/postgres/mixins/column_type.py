@@ -67,10 +67,6 @@ from rhosocial.activerecord.backend.adapters import (
     Vector,
 )
 
-from rhosocial.activerecord.backend.suggestion.definitions import (
-    ColumnTypeSuggestion,
-    ExtraColumnTypeSuggestion,
-)
 from rhosocial.activerecord.backend.expression.column_types import (
     ArrayColumn,
     BinaryColumn,
@@ -106,6 +102,7 @@ from ..expression.column_types import (
     PostgresVectorColumn,
     PostgresXmlColumn,
 )
+from ..suggestion.column_type_suggestion import PostgresColumnTypeSuggestionMixin
 from ..type_values import (
     Box,
     Circle,
@@ -305,7 +302,7 @@ POSTGRES_EXTRA_COLUMN_TYPES: Dict[Any, Type[ColumnBase]] = {
 }
 
 
-class PostgresColumnTypeMixin:
+class PostgresColumnTypeMixin(PostgresColumnTypeSuggestionMixin):
     """The full framework-modelled-Python-type → column-class table for PostgreSQL.
 
     Composed into :class:`~rhosocial.activerecord.backend.impl.postgres.dialect.PostgresDialect`
@@ -341,18 +338,6 @@ class PostgresColumnTypeMixin:
     version: the one thing that does (``jsonb`` becoming available in 9.4)
     changes the DDL spelling, not which column class a ``dict`` is.
     """
-
-    def suggest_column_types(self) -> Dict[Any, Optional[Type[ColumnBase]]]:
-        return ColumnTypeSuggestion(table=dict(POSTGRES_COLUMN_TYPES))
-
-    def suggest_extra_column_types(self) -> Dict[Any, Type[ColumnBase]]:
-        """This server's own value classes -> their column classes.
-
-        A field annotated with a PostgreSQL value class (``Point``, ``PostgresXML``,
-        ``PostgresMoney``) resolves without a declaration. The range wrappers are
-        absent on purpose -- see :data:`POSTGRES_EXTRA_COLUMN_TYPES`.
-        """
-        return ExtraColumnTypeSuggestion(table=dict(POSTGRES_EXTRA_COLUMN_TYPES))
 
 
 __all__ = [

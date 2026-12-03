@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import Tuple, TYPE_CHECKING
 
-from rhosocial.activerecord.backend.suggestion.definitions import SubstituteTypeSuggestion
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.dialect.mixins.data_type import DataTypeMixin
+from ...suggestion.substitute_type_suggestion import PostgresSubstituteTypeSuggestionMixin
 from rhosocial.activerecord.backend.expression.types import (
     ArrayType,
     BigIntType,
@@ -41,7 +41,7 @@ from rhosocial.activerecord.backend.expression.types import (
 )
 
 
-class PostgresTypeFormatSupportMixin(DataTypeMixin):
+class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, DataTypeMixin):
     """PostgreSQL DataType formatting.
 
     Satisfies ``DataTypeSupport`` structurally, through the formatters below,
@@ -982,38 +982,6 @@ class PostgresTypeFormatSupportMixin(DataTypeMixin):
 
     def supports_data_type_postgres_enum(self) -> bool:
         return True
-
-    def suggest_substitute_types(self) -> dict:
-        """Cross-backend type-consistency suggestion map.
-
-        PostgreSQL renders every core type it supports through its own
-        ``format_data_type_<name>`` formatters — including ``blob`` (as
-        ``BYTEA``) and ``xml`` (natively). What it cannot spell, it names here:
-
-        ``binary`` / ``varbinary``
-            PostgreSQL has **no** fixed-length or variable-length byte-string
-            type. ``BYTEA`` is the only byte storage it has, and it is
-            unbounded, so a ``BINARY(16)`` on this backend is a ``BYTEA`` with
-            the length enforced by a CHECK constraint — a fact about the
-            column, not a type. The substitute is therefore the byte-string
-            concept this backend does have.
-
-        ``enum``
-            PostgreSQL does have enums, but a *named* type created once by
-            ``CREATE TYPE ... AS ENUM`` and referred to by name, which is what
-            lets two columns share one set of labels. The generic ``EnumType``
-            carries labels and no name, so there is nothing to render. The
-            suggestion is the DataType-shaped door into that machinery — it
-            needs a ``type_name``, and constructing one without it is an error
-            rather than a guess.
-        """
-        from ...expression.types import PostgresEnumColumnType
-
-        return SubstituteTypeSuggestion(mapping={
-            "binary": BlobType,
-            "varbinary": BlobType,
-            "enum": PostgresEnumColumnType,
-        })
 
     def format_data_type_uuid(self, expr) -> Tuple[str, tuple]:
         return "UUID", ()
