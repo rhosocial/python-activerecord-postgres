@@ -28,6 +28,7 @@ from .general_suggestions import (
     PostgresCreateTableLayoutSuggestionMixin,
     PostgresStringConcatenationSuggestionMixin,
 )
+from .dml_returning_suggestion import PostgresDMLReturningSuggestionMixin
 from .generated_value_suggestion import PostgresGeneratedValueSuggestionMixin
 from .partition_add_suggestion import PostgresPartitionAddSuggestionMixin
 from .partition_build_suggestion import PostgresPartitionBuildSuggestionMixin
@@ -55,6 +56,7 @@ __all__ = [
     "PostgresSpecificDataTypeSuggestionMixin",
     "PostgresCreateTableLayoutSuggestionMixin",
     "PostgresStringConcatenationSuggestionMixin",
+    "PostgresDMLReturningSuggestionMixin",
     "PostgresGeneratedValueSuggestionMixin",
     "PostgresPartitionSuggestionBase",
     "PostgresPartitionAddSuggestionMixin",

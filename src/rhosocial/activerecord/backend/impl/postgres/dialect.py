@@ -211,6 +211,7 @@ from .suggestion import (
     PostgresColumnReorderSuggestionMixin,
     PostgresCreateTableLayoutSuggestionMixin,
     PostgresDataTypeSuggestionsMixin,
+    PostgresDMLReturningSuggestionMixin,
     PostgresStringConcatenationSuggestionMixin,
     PostgresGeneratedValueSuggestionMixin,
     PostgresPartitionAddSuggestionMixin,
@@ -235,6 +236,7 @@ class PostgresDialect(
     # eight partition answer mixins are one per protocol; their shared helper
     # base is listed once, last among the suggestions, so C3 stays unambiguous.
     PostgresCreateTableLayoutSuggestionMixin,
+    PostgresDMLReturningSuggestionMixin,
     PostgresPartitionBuildSuggestionMixin,
     PostgresPartitionTableDropSuggestionMixin,
     PostgresPartitionTableAlterSuggestionMixin,
