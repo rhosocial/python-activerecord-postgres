@@ -15,7 +15,10 @@ The engine-neutral answer is therefore the explicit "no such mechanism"
 
 from typing import TYPE_CHECKING
 
-from rhosocial.activerecord.backend.suggestion import PartitionMergeSuggestion
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionMergeSuggestion,
+    partition_property_reports,
+)
 
 from ._common import PostgresPartitionSuggestionBase
 
@@ -38,4 +41,22 @@ class PostgresPartitionMergeSuggestionMixin(PostgresPartitionSuggestionBase):
         detached sources plus an attached replacement partition. The answer is
         the explicit "no such mechanism" on every server version.
         """
-        return PartitionMergeSuggestion(False)
+        return PartitionMergeSuggestion(
+            False,
+            alternatives=("detach the source partitions and attach one replacement partition",),
+            reason=(
+                "community PostgreSQL has no MERGE PARTITIONS statement on any "
+                "version; the ALTER TABLE reference offers only ATTACH PARTITION "
+                "and DETACH PARTITION for partition maintenance."
+            ),
+            property_reports=partition_property_reports(
+                ("strategy",),
+                (),
+                {
+                    "strategy": (
+                        "no merge statement consumes the partitioning strategy; "
+                        "the replacement partition is built with attach DDL."
+                    ),
+                },
+            ),
+        )

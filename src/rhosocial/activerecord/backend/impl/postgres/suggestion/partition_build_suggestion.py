@@ -9,7 +9,10 @@ RANGE/LIST/HASH and plans with no key columns have no PostgreSQL mechanism.
 
 from typing import TYPE_CHECKING
 
-from rhosocial.activerecord.backend.suggestion import PartitionBuildSuggestion
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionBuildSuggestion,
+    partition_property_reports,
+)
 
 from ._common import PostgresPartitionSuggestionBase
 
@@ -34,11 +37,53 @@ class PostgresPartitionBuildSuggestionMixin(PostgresPartitionSuggestionBase):
         plans with no key columns have no PostgreSQL mechanism.
         """
         from rhosocial.activerecord.backend.expression.column_types import Column
+
         from ....expression.statements import PartitionClause
 
         word = self._suggestion_strategy(strategy, plan)
         columns = self._suggestion_columns(plan)
+        definitions_reason = (
+            "build emits only the parent PARTITION BY clause; concrete partition "
+            "definitions belong to the add answer."
+        )
         if word is None or not columns:
-            return PartitionBuildSuggestion(False)
+            if word is None:
+                reason = (
+                    "PostgreSQL forms PARTITION BY only for RANGE, LIST and HASH; "
+                    "the requested strategy has no partitioning mechanism."
+                )
+            else:
+                reason = (
+                    "the plan carries no partition key columns, so PostgreSQL "
+                    "cannot form a PARTITION BY clause."
+                )
+            honoured = []
+            if word is not None:
+                honoured.append("strategy")
+            if columns:
+                honoured.append("keys")
+            return PartitionBuildSuggestion(
+                False,
+                reason=reason,
+                property_reports=partition_property_reports(
+                    ("strategy", "keys", "definitions"),
+                    honoured,
+                    {
+                        "strategy": (
+                            "PostgreSQL has no PARTITION BY mechanism for the "
+                            "requested strategy."
+                        ),
+                        "keys": "the plan carries no partition key columns.",
+                        "definitions": definitions_reason,
+                    },
+                ),
+            )
         clause = PartitionClause(self, word, [Column(self, name) for name in columns])
-        return PartitionBuildSuggestion((clause,))
+        return PartitionBuildSuggestion(
+            (clause,),
+            property_reports=partition_property_reports(
+                ("strategy", "keys", "definitions"),
+                ("strategy", "keys"),
+                {"definitions": definitions_reason},
+            ),
+        )

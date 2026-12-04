@@ -8,7 +8,10 @@ parent name has no PostgreSQL mechanism, so the answer is the explicit
 
 from typing import TYPE_CHECKING
 
-from rhosocial.activerecord.backend.suggestion import PartitionTableDropSuggestion
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionTableDropSuggestion,
+    partition_property_reports,
+)
 
 from ._common import PostgresPartitionSuggestionBase
 
@@ -30,10 +33,23 @@ class PostgresPartitionTableDropSuggestionMixin(PostgresPartitionSuggestionBase)
 
         parent = self._suggestion_parent(plan)
         if not parent:
-            return PartitionTableDropSuggestion(False)
+            return PartitionTableDropSuggestion(
+                False,
+                reason=(
+                    "the plan names no partitioned parent table, so there is " "nothing to drop."
+                ),
+                property_reports=partition_property_reports(
+                    ("table",),
+                    (),
+                    {"table": "the plan names no partitioned parent table."},
+                ),
+            )
         statement = DropTableStatement(
             self,
             Table(self, parent, schema_name=self._suggestion_schema(plan)),
             if_exists=True,
         )
-        return PartitionTableDropSuggestion((statement,))
+        return PartitionTableDropSuggestion(
+            (statement,),
+            property_reports=partition_property_reports(("table",), ("table",)),
+        )

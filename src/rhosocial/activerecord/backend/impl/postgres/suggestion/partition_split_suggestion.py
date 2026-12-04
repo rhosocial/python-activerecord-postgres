@@ -17,7 +17,10 @@ The engine-neutral answer is therefore the explicit "no such mechanism"
 
 from typing import TYPE_CHECKING
 
-from rhosocial.activerecord.backend.suggestion import PartitionSplitSuggestion
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionSplitSuggestion,
+    partition_property_reports,
+)
 
 from ._common import PostgresPartitionSuggestionBase
 
@@ -40,4 +43,21 @@ class PostgresPartitionSplitSuggestionMixin(PostgresPartitionSuggestionBase):
         a detached source plus attached replacement partitions. The answer is
         the explicit "no such mechanism" on every server version.
         """
-        return PartitionSplitSuggestion(False)
+        return PartitionSplitSuggestion(
+            False,
+            alternatives=("detach the source partition and attach replacement partitions",),
+            reason=(
+                "community PostgreSQL has no SPLIT PARTITION statement on any "
+                "version; the ALTER TABLE reference offers only ATTACH PARTITION "
+                "and DETACH PARTITION for partition maintenance."
+            ),
+            property_reports=partition_property_reports(
+                ("table", "source", "target"),
+                (),
+                {
+                    "table": "no split statement consumes the table name.",
+                    "source": "no split statement consumes the source partition.",
+                    "target": "no split statement consumes the target partitions.",
+                },
+            ),
+        )

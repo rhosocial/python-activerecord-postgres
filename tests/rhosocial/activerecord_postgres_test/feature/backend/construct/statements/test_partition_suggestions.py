@@ -8,16 +8,6 @@ real expression nodes that render through the dialect's own formatters.
 
 from datetime import date
 
-from rhosocial.activerecord.backend.suggestion.protocols import (
-    PartitionAddSuggestionSupport,
-    PartitionBuildSuggestionSupport,
-    PartitionDropSuggestionSupport,
-    PartitionMergeSuggestionSupport,
-    PartitionRetentionSuggestionSupport,
-    PartitionSplitSuggestionSupport,
-    PartitionTableAlterSuggestionSupport,
-    PartitionTableDropSuggestionSupport,
-)
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
 from rhosocial.activerecord.backend.expression.column_types.column import Column
 from rhosocial.activerecord.backend.expression.objects import Table
@@ -50,6 +40,16 @@ from rhosocial.activerecord.backend.suggestion import (
     PartitionTableAlterSuggestion,
     PartitionTableDropSuggestion,
 )
+from rhosocial.activerecord.backend.suggestion.protocols import (
+    PartitionAddSuggestionSupport,
+    PartitionBuildSuggestionSupport,
+    PartitionDropSuggestionSupport,
+    PartitionMergeSuggestionSupport,
+    PartitionRetentionSuggestionSupport,
+    PartitionSplitSuggestionSupport,
+    PartitionTableAlterSuggestionSupport,
+    PartitionTableDropSuggestionSupport,
+)
 
 CASES = [
     ("build", PartitionBuildSuggestionSupport, PartitionBuildSuggestion),
@@ -61,6 +61,27 @@ CASES = [
     ("merge", PartitionMergeSuggestionSupport, PartitionMergeSuggestion),
     ("retention", PartitionRetentionSuggestionSupport, PartitionRetentionSuggestion),
 ]
+
+#: The plan facts each answer actually consumes, in request order.
+REQUESTED_PROPERTIES = {
+    "build": ("strategy", "keys", "definitions"),
+    "add": ("table", "definitions"),
+    "drop": ("table", "names"),
+    "split": ("table", "source", "target"),
+    "retention": ("strategy", "cutoff", "definitions", "table"),
+    "table_alter": ("table", "strategy"),
+    "table_drop": ("table",),
+    "merge": ("strategy",),
+}
+
+
+def _assert_property_reports(suggestion, name):
+    """Reports cover exactly the requested properties and explain every refusal."""
+    requested = REQUESTED_PROPERTIES[name]
+    assert tuple(report.name for report in suggestion.property_reports) == requested, name
+    for report in suggestion.property_reports:
+        if not report.honoured:
+            assert report.reason, (name, report.name)
 
 
 _CLAUSE_TYPES = {
@@ -87,6 +108,11 @@ def _range_plan():
         schema="public",
         policy=RangePolicy(bounds=((date(2024, 1, 1), date(2024, 2, 1)),)),
     )
+
+
+def _empty_plan():
+    """A valid plan that generates no concrete partition spec."""
+    return PostgresPartitionPlan(parent="orders", method="RANGE", columns=("created_at",))
 
 
 def test_dialect_satisfies_all_eight_protocols_and_returns_right_dataclass():
@@ -309,3 +335,50 @@ def test_all_returned_operations_are_real_expressions():
             assert all(isinstance(op, BaseExpression) for op in operations), name
             for op in operations:
                 op.to_sql()
+
+
+def test_refusals_carry_a_reason_and_cover_requested_properties():
+    """Every explicit False explains itself and reports exactly what it read."""
+    dialect = _dialect()
+    strategy = _strategy(dialect, "RANGE", "created_at")
+    list_plan = PostgresPartitionPlan(
+        parent="tickets",
+        method="LIST",
+        columns="status",
+        policy=ListPolicy(groups=(("open",),)),
+    )
+    refusals = [
+        ("build", dialect.suggest_partition_build("KEY", _range_plan())),
+        ("add", dialect.suggest_partition_add(strategy, _empty_plan())),
+        ("drop", dialect.suggest_partition_drop(strategy, _empty_plan())),
+        ("split", dialect.suggest_partition_split(strategy, _range_plan())),
+        ("merge", dialect.suggest_partition_merge(strategy, _range_plan())),
+        ("retention", dialect.suggest_partition_retention(strategy, list_plan)),
+        ("table_alter", dialect.suggest_partition_table_alter(strategy, _range_plan())),
+        ("table_drop", dialect.suggest_partition_table_drop(strategy, object())),
+    ]
+    for name, suggestion in refusals:
+        assert suggestion.operations is False, name
+        assert suggestion.reason.strip(), name
+        _assert_property_reports(suggestion, name)
+
+
+def test_successful_answers_cover_requested_properties():
+    dialect = _dialect()
+    plan = _range_plan()
+    strategy = _strategy(dialect, "RANGE", "created_at")
+    for name in ("build", "add", "drop", "retention", "table_drop"):
+        suggestion = getattr(dialect, "suggest_partition_" + name)(strategy, plan)
+        assert suggestion.operations is not False, name
+        _assert_property_reports(suggestion, name)
+
+
+def test_split_and_merge_name_their_real_alternative_mechanism():
+    """A refusal that has a real mechanism names it; the rest do not invent one."""
+    dialect = _dialect()
+    plan = _range_plan()
+    strategy = _strategy(dialect, "RANGE", "created_at")
+    for name in ("split", "merge"):
+        suggestion = getattr(dialect, "suggest_partition_" + name)(strategy, plan)
+        assert suggestion.alternatives, name
+    assert dialect.suggest_partition_build("KEY", plan).alternatives == ()

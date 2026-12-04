@@ -8,7 +8,10 @@ has no PostgreSQL mechanism, so the answer is the explicit "unsupported" state.
 
 from typing import TYPE_CHECKING
 
-from rhosocial.activerecord.backend.suggestion import PartitionDropSuggestion
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionDropSuggestion,
+    partition_property_reports,
+)
 
 from ._common import PostgresPartitionSuggestionBase
 
@@ -30,11 +33,47 @@ class PostgresPartitionDropSuggestionMixin(PostgresPartitionSuggestionBase):
 
         spec = self._suggestion_spec(plan)
         if spec is None:
-            return PartitionDropSuggestion(False)
+            parent = self._suggestion_parent(plan)
+            return PartitionDropSuggestion(
+                False,
+                reason=(
+                    "the plan yields no concrete partition spec, so there is no "
+                    "partition name to detach or drop."
+                ),
+                property_reports=partition_property_reports(
+                    ("table", "names"),
+                    ("table",) if parent else (),
+                    {
+                        "table": "the plan names no partitioned parent table.",
+                        "names": "no concrete partition spec supplies a name to drop.",
+                    },
+                ),
+            )
         name = getattr(spec, "name", None)
         parent = getattr(spec, "parent", None) or self._suggestion_parent(plan)
         if not name or not parent:
-            return PartitionDropSuggestion(False)
+            if not name:
+                reason = "the concrete partition spec carries no name."
+            else:
+                reason = "neither the spec nor the plan names a parent table."
+            honoured = []
+            if parent:
+                honoured.append("table")
+            if name:
+                honoured.append("names")
+            return PartitionDropSuggestion(
+                False,
+                reason=reason,
+                property_reports=partition_property_reports(
+                    ("table", "names"),
+                    honoured,
+                    {
+                        "table": "either the spec or the plan must name the parent table.",
+                        "names": "the concrete partition spec must carry a name.",
+                    },
+                ),
+            )
+        reports = partition_property_reports(("table", "names"), ("table", "names"))
         if not getattr(spec, "is_leaf", True):
             # A branch carries subpartitions: drop the subtree in one statement
             # (the maintenance executor's drop_branch), not a leaf detach.
@@ -44,7 +83,8 @@ class PostgresPartitionDropSuggestionMixin(PostgresPartitionSuggestionBase):
                 if_exists=True,
                 cascade=True,
             )
-            return PartitionDropSuggestion((cascade,))
+            return PartitionDropSuggestion((cascade,), property_reports=reports)
         return PartitionDropSuggestion(
-            self._suggestion_drop_chain(name, parent, self._suggestion_schema(plan))
+            self._suggestion_drop_chain(name, parent, self._suggestion_schema(plan)),
+            property_reports=reports,
         )
