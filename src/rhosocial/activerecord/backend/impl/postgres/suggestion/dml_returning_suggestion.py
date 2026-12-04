@@ -17,11 +17,16 @@ scope and the consistency the read needs. An after-write read only needs the
 same session (PostgreSQL sees its own writes there); a before-write read must
 share the transaction so the row is still visible.
 
+Every answer reports all six request properties. A mechanism that does return a
+row honours them; a refusal (``NONE``) names the reason and, where one exists,
+the alternative that would produce a result. A bulk follow-up read is reported
+as not honoured because one read returns one row.
+
 The mechanism is a value, not SQL: this module reads only the request and the
 dialect's own version, and renders nothing.
 """
 
-from typing import Optional
+from typing import Any, Iterable, Mapping, Optional, Tuple
 
 from rhosocial.activerecord.backend.suggestion.definitions import (
     DMLOperation,
@@ -37,7 +42,26 @@ from rhosocial.activerecord.backend.suggestion.definitions import (
     ReturningScope,
     ReturningValueType,
     follow_up_read,
+    suggestion_property_reports,
 )
+
+#: Every attribute of :class:`DMLReturningRequest` this answer reports on.
+_REQUEST_PROPERTIES = (
+    "object_kind",
+    "primary_key",
+    "natural_key",
+    "caller_key",
+    "bulk",
+    "operation",
+)
+
+
+def _reports(
+    honoured: Iterable[str], reasons: Optional[Mapping[str, str]] = None
+) -> Tuple[Any, ...]:
+    """One report per request property, in request order."""
+    return suggestion_property_reports(_REQUEST_PROPERTIES, honoured, reasons)
+
 
 #: A view is not assumed writable, whatever the version can do with a table.
 _NOT_WRITABLE = DMLReturningSuggestion(
@@ -48,6 +72,19 @@ _NOT_WRITABLE = DMLReturningSuggestion(
     value_type=ReturningValueType.NONE,
     scope=ReturningScope.NONE,
     consistency=ReturningConsistency.NONE,
+    alternatives=("write to a table instead of a view",),
+    reason="PostgreSQL does not assume a view is writable.",
+    property_reports=_reports(
+        (),
+        {
+            "object_kind": "a view is not assumed writable, whatever a table can do.",
+            "primary_key": "no identity mechanism is reached because the target is a view.",
+            "natural_key": "a view is refused before a key can be used for a follow-up read.",
+            "caller_key": "a view is refused before a key can be used for a follow-up read.",
+            "bulk": "a view is refused before batch scope is considered.",
+            "operation": "the write is refused, so no operation result is produced.",
+        },
+    ),
 )
 
 #: A table with no way to identify the new row: writable, but nothing returns.
@@ -59,6 +96,26 @@ _NO_RETURN = DMLReturningSuggestion(
     value_type=ReturningValueType.NONE,
     scope=ReturningScope.NONE,
     consistency=ReturningConsistency.NONE,
+    alternatives=(
+        "use PostgreSQL 8.2 or later so RETURNING can hand the row back",
+        "supply natural_key or caller_key so a follow-up read can find the row",
+    ),
+    reason=(
+        "this PostgreSQL version has no RETURNING and the request supplies no "
+        "key a follow-up read could use, so no identity comes back."
+    ),
+    property_reports=_reports(
+        (),
+        {
+            "object_kind": "the target is a table, but no result path exists on this version.",
+            "primary_key": "PostgreSQL has no last_insert_id, so the primary-key shape "
+            "cannot produce an identity.",
+            "natural_key": "no natural key was supplied to read the inserted row back by.",
+            "caller_key": "no caller-supplied key was supplied to read the inserted row back by.",
+            "bulk": "a bulk write needs every row, and no mechanism here returns any row.",
+            "operation": "the INSERT has no result path, so no operation result is produced.",
+        },
+    ),
 )
 
 
@@ -72,17 +129,24 @@ def _returning_plan(bulk: bool) -> DMLReturningSuggestion:
         value_type=ReturningValueType.ANY,
         scope=ReturningScope.PER_ROW if bulk else ReturningScope.SINGLE,
         consistency=ReturningConsistency.NONE,
+        property_reports=_reports(_REQUEST_PROPERTIES),
     )
 
 
 def _follow_up_plan(
-    key_source: FollowUpKeySource, *, timing: FollowUpTiming
+    key_source: FollowUpKeySource, *, timing: FollowUpTiming, bulk: bool
 ) -> DMLReturningSuggestion:
     """A follow-up read is one row, keyed and timed by the write that needs it."""
     consistency = (
         ReturningConsistency.SAME_TRANSACTION
         if timing is FollowUpTiming.BEFORE_WRITE
         else ReturningConsistency.SAME_SESSION
+    )
+    honoured = tuple(name for name in _REQUEST_PROPERTIES if not (bulk and name == "bulk"))
+    reasons = (
+        {"bulk": "a follow-up read returns one row; a bulk write needs one read per row."}
+        if bulk
+        else None
     )
     return DMLReturningSuggestion(
         writable=True,
@@ -93,6 +157,7 @@ def _follow_up_plan(
         scope=ReturningScope.SINGLE,
         consistency=consistency,
         follow_up=follow_up_read(key_source, timing=timing, consistency=consistency),
+        property_reports=_reports(honoured, reasons),
     )
 
 
@@ -134,19 +199,25 @@ class PostgresDMLReturningSuggestionMixin:
                 return _returning_plan(request.bulk)
             key_source = _insert_follow_up_key(request)
             if key_source is not None:
-                return _follow_up_plan(key_source, timing=FollowUpTiming.AFTER_WRITE)
+                return _follow_up_plan(
+                    key_source, timing=FollowUpTiming.AFTER_WRITE, bulk=request.bulk
+                )
             return _NO_RETURN
 
         if request.operation is DMLOperation.UPDATE:
             if self.supports_returning_update():
                 return _returning_plan(request.bulk)
             # The updated row exists; read it back after the write.
-            return _follow_up_plan(_write_follow_up_key(request), timing=FollowUpTiming.AFTER_WRITE)
+            return _follow_up_plan(
+                _write_follow_up_key(request), timing=FollowUpTiming.AFTER_WRITE, bulk=request.bulk
+            )
 
         if self.supports_returning_delete():
             return _returning_plan(request.bulk)
         # A deleted row cannot be read afterwards; capture it first.
-        return _follow_up_plan(_write_follow_up_key(request), timing=FollowUpTiming.BEFORE_WRITE)
+        return _follow_up_plan(
+            _write_follow_up_key(request), timing=FollowUpTiming.BEFORE_WRITE, bulk=request.bulk
+        )
 
 
 __all__ = ["PostgresDMLReturningSuggestionMixin"]

@@ -410,7 +410,9 @@ def test_the_operation_names_the_contract_uses_are_real_attributes(dialect):
     # hard-coded import that could stop being the answer. A refused entry has no
     # class to name, which is the point of refusing it.
     by_name = {
-        cls.__name__: cls for cls in dialect.suggest_column_types().table.values() if cls is not None
+        cls.__name__: cls
+        for cls in dialect.suggest_column_types().table.values()
+        if cls is not None
     }
 
     for column_name, ops in expected.items():
@@ -420,3 +422,55 @@ def test_the_operation_names_the_contract_uses_are_real_attributes(dialect):
                 f"{column_name} has no attribute {op!r}, so declaring it "
                 f"available would be checking a string"
             )
+
+
+# ---------------------------------------------------------------------------
+# 4. The verdict: listed / unlisted / unpublished
+# ---------------------------------------------------------------------------
+
+
+def test_the_dialect_tables_are_published_and_report_a_verdict(dialect):
+    """Both tables answer a per-entry verdict, not only a lookup table.
+
+    ``unlisted`` covers both a missing key and a deliberate ``None``; the table
+    being unpublished is a third, separate answer.
+    """
+    common = dialect.suggest_column_types()
+    specific = dialect.suggest_specific_column_types()
+
+    assert common.published is True
+    assert specific.published is True
+
+    assert common.verdict(str) == "listed"
+    assert common.verdict(object) == "unlisted"
+
+    extra_entry = next(iter(specific.table))
+    assert specific.verdict(extra_entry) == "listed"
+    assert specific.verdict(int) == "unlisted"
+
+
+def test_listed_unlisted_and_unpublished_are_three_distinct_verdicts():
+    """A plain table lists members and marks absent ones; unpublished wins.
+
+    The table itself is the contract, independent of which dialect built it.
+    """
+    from rhosocial.activerecord.backend.suggestion import (
+        ColumnTypeSuggestion,
+        SpecificColumnTypeSuggestion,
+    )
+
+    table = ColumnTypeSuggestion({str: StringColumn, int: None})
+    assert table.published is True
+    assert table.verdict(str) == "listed"
+    assert table.verdict(int) == "unlisted"
+    assert table.verdict(bool) == "unlisted"
+
+    assert ColumnTypeSuggestion({str: StringColumn}, published=False).verdict(str) == "unpublished"
+
+    specific = SpecificColumnTypeSuggestion({str: StringColumn})
+    assert specific.verdict(str) == "listed"
+    assert specific.verdict(int) == "unlisted"
+    assert (
+        SpecificColumnTypeSuggestion({str: StringColumn}, published=False).verdict(str)
+        == "unpublished"
+    )

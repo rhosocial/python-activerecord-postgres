@@ -783,6 +783,79 @@ def test_merge_and_split_always_false_even_with_enriched_scheme(version):
     assert dialect.suggest_partition_scheme_change(point).operations is False
 
 
+# ------------------------------------------------------------- refusal reports
+
+
+#: The point fields each answer reads, and therefore reports on.
+_REFUSAL_PROPERTIES = {
+    ColumnReorderSuggestion: ("table_name", "old_fields", "new_fields"),
+    TableConstraintChangeSuggestion: (
+        "table_name",
+        "old_constraint_declarations",
+        "new_constraint_declarations",
+    ),
+    TableIndexChangeSuggestion: (
+        "table_name",
+        "old_index_declarations",
+        "new_index_declarations",
+    ),
+    PartitionSchemeChangeSuggestion: (
+        "table_name",
+        "old_partition_declaration",
+        "new_partition_declaration",
+    ),
+}
+
+
+def test_every_refusal_names_a_reason_and_reports_the_fields_it_reads():
+    """A ``False`` answer is explainable, not a silently missing chain."""
+    dialect = _dialect()
+    frozen_primary = _freeze(
+        TableConstraint(
+            dialect, branch=TablePrimaryKeyConstraint(dialect, ["id"]), name="pk_events"
+        )
+    )
+    expression_index = IndexDefinition(dialect, "idx_expr", [Column(dialect, "a")])
+    cases = [
+        (
+            "suggest_column_reorder",
+            ColumnReorderSuggestion(table_name="events", old_order=("id",), new_order=("name",)),
+        ),
+        (
+            "suggest_table_constraint_change",
+            TableConstraintChangeSuggestion(
+                table_name="events", old_constraints=(), new_constraints=(frozen_primary,)
+            ),
+        ),
+        (
+            "suggest_table_index_change",
+            TableIndexChangeSuggestion(
+                table_name="events",
+                old_indexes=(),
+                new_indexes=(_freeze(expression_index),),
+            ),
+        ),
+        (
+            "suggest_partition_scheme_change",
+            PartitionSchemeChangeSuggestion(
+                table_name="events", new_partition=_freeze(_partition(dialect))
+            ),
+        ),
+    ]
+
+    for method_name, point in cases:
+        answer = getattr(dialect, method_name)(point)
+        assert answer.operations is False
+        assert answer.table_name == point.table_name
+        assert answer.reason
+        assert answer.alternatives
+        assert [report.name for report in answer.property_reports] == list(
+            _REFUSAL_PROPERTIES[type(point)]
+        )
+        assert all(report.honoured is False for report in answer.property_reports)
+        assert all(report.reason for report in answer.property_reports)
+
+
 # ------------------------------------------------------------ safety invariant
 
 # resolve_suggestions appends every returned expression verbatim to

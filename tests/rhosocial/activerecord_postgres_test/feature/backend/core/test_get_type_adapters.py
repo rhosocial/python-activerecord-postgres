@@ -65,6 +65,28 @@ class TestGetTypeAdapters:
         value = IPAddress.parse("192.0.2.1")
         assert adapter.from_database(adapter.to_database(value, str), IPAddress) == value
 
+    def test_the_suggestion_table_reports_listed_and_unlisted(self, backend):
+        """A verdict distinguishes a listed type from one the table omits."""
+        suggestion = backend.suggest_data_adapters()
+        assert suggestion.published is True
+        assert suggestion.verdict(IPAddress) == "listed"
+        assert suggestion.verdict(complex) == "unlisted"
+
+    def test_an_unpublished_suggestion_table_is_a_third_verdict(self):
+        from rhosocial.activerecord.backend.suggestion import (
+            DataAdapterSuggestion,
+            SpecificDataAdapterSuggestion,
+        )
+
+        assert (
+            DataAdapterSuggestion({int: (object, int)}, published=False).verdict(int)
+            == "unpublished"
+        )
+        assert (
+            SpecificDataAdapterSuggestion({int: (object, int)}, published=False).verdict(int)
+            == "unpublished"
+        )
+
 
 def test_every_extra_value_class_has_an_adapter(backend):
     """An extra suggestion is only usable if the value can also be adapted.
@@ -82,4 +104,3 @@ def test_every_extra_value_class_has_an_adapter(backend):
         f"{type(backend).__name__} suggests a declaration for {missing} but has no "
         f"adapter registered for those value classes"
     )
-

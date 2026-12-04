@@ -15,13 +15,44 @@ declarations, whose ``branch`` names the kind; an addition reuses that node
 instead of guessing. Kinds this dialect cannot spell stay unsupported. A drop
 only needs the name and is always expressible.
 """
+
+from dataclasses import replace
 from typing import Any, Dict, Optional, Tuple
 
-from rhosocial.activerecord.backend.suggestion import TableConstraintChangeSuggestion
+from rhosocial.activerecord.backend.suggestion import (
+    TableConstraintChangeSuggestion,
+    suggestion_property_reports,
+)
 
 from ._change_points import declaration_params, projection
 
 __all__ = ["PostgresTableConstraintChangeSuggestionMixin"]
+
+#: The point fields this answer reads when it decides the change.
+_PROPERTIES = (
+    "table_name",
+    "old_constraint_declarations",
+    "new_constraint_declarations",
+)
+
+
+def _refuse(
+    point: TableConstraintChangeSuggestion,
+    reason: str,
+    alternatives: Tuple[str, ...] = (),
+    reasons: Optional[Dict[str, str]] = None,
+) -> TableConstraintChangeSuggestion:
+    """Keep the asked-for point and explain why no chain is produced."""
+    reason_map = {name: reason for name in _PROPERTIES}
+    if reasons:
+        reason_map.update(reasons)
+    return replace(
+        point,
+        operations=False,
+        alternatives=alternatives,
+        reason=reason,
+        property_reports=suggestion_property_reports(_PROPERTIES, (), reason_map),
+    )
 
 
 def _named(values: Tuple[Any, ...]) -> Optional[Dict[str, Any]]:
@@ -121,19 +152,31 @@ class PostgresTableConstraintChangeSuggestionMixin:
         )
 
         if not (self.supports_add_constraint() and self.supports_drop_constraint()):
-            return TableConstraintChangeSuggestion(operations=False)
+            return _refuse(
+                point,
+                "this server version does not expose both ALTER TABLE ADD "
+                "CONSTRAINT and DROP CONSTRAINT.",
+            )
 
         old = _named(point.old_constraints)
         new = _named(point.new_constraints)
         if old is None or new is None:
-            return TableConstraintChangeSuggestion(operations=False)
+            return _refuse(
+                point,
+                "PostgreSQL names a constraint in DROP CONSTRAINT; an unnamed "
+                "declaration cannot be identified without inventing a "
+                "server-generated name.",
+                ("name the constraint in its declaration",),
+            )
 
         removed = [
-            name for name, value in old.items()
+            name
+            for name, value in old.items()
             if name not in new or projection(value) != projection(new[name])
         ]
         added = [
-            name for name, value in new.items()
+            name
+            for name, value in new.items()
             if name not in old or projection(value) != projection(old[name])
         ]
         if not removed and not added:
@@ -145,8 +188,24 @@ class PostgresTableConstraintChangeSuggestionMixin:
             constraint = new_live.get(name)
             if constraint is None and isinstance(new[name], TableConstraint):
                 constraint = new[name]
-            if constraint is None or not _spellable_constraint(self, constraint):
-                return TableConstraintChangeSuggestion(operations=False)
+            if constraint is None:
+                return _refuse(
+                    point,
+                    "a frozen constraint projection cannot say whether its "
+                    "branch was PRIMARY KEY or UNIQUE, so no constraint kind "
+                    "is invented.",
+                    ("pass the live TableConstraint in new_constraint_declarations",),
+                )
+            if not _spellable_constraint(self, constraint):
+                return _refuse(
+                    point,
+                    "the declared constraint kind, or a trait PostgreSQL allows "
+                    "on it, cannot be spelled by ALTER TABLE ADD CONSTRAINT.",
+                    (
+                        "declare a constraint kind PostgreSQL can add: PRIMARY KEY, "
+                        "UNIQUE, CHECK, FOREIGN KEY, or a supported EXCLUDE",
+                    ),
+                )
             replacements[name] = constraint
 
         table = Table(self, point.table_name)

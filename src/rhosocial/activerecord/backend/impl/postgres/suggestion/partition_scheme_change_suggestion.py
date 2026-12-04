@@ -19,11 +19,13 @@ is ``False``). All three therefore answer ``False`` (explicitly unsupported);
 ``None`` is reserved for no change.
 """
 
+from dataclasses import replace
 from typing import Any, Dict, Optional, Tuple
 
 from rhosocial.activerecord.backend.suggestion import (
     PartitionRequest,
     PartitionSchemeChangeSuggestion,
+    suggestion_property_reports,
 )
 
 from ._change_points import declaration_params, frozen_params, projection
@@ -33,6 +35,30 @@ __all__ = ["PostgresPartitionSchemeChangeSuggestionMixin"]
 # A partition was declared but its projection lost a fact a real clause needs.
 # That is an explicit "unsupported", not the "no partitioning declared" None.
 _UNUSABLE = object()
+
+#: The point fields this answer reads when it decides the change.
+_PROPERTIES = (
+    "table_name",
+    "old_partition_declaration",
+    "new_partition_declaration",
+)
+
+
+def _refuse(
+    point: PartitionSchemeChangeSuggestion,
+    reason: str,
+    alternatives: Tuple[str, ...] = (),
+) -> PartitionSchemeChangeSuggestion:
+    """Keep the asked-for point and explain why no chain is produced."""
+    return replace(
+        point,
+        operations=False,
+        alternatives=alternatives,
+        reason=reason,
+        property_reports=suggestion_property_reports(
+            _PROPERTIES, (), {name: reason for name in _PROPERTIES}
+        ),
+    )
 
 
 def _partition_projection(value: Any) -> Optional[Tuple[Any, ...]]:
@@ -135,7 +161,15 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
         old = self._scheme_context(point.table_name, point.old_partition)
         new = self._scheme_context(point.table_name, point.new_partition)
         if old is _UNUSABLE or new is _UNUSABLE:
-            return PartitionSchemeChangeSuggestion(operations=False)
+            return _refuse(
+                point,
+                "the frozen partition projection lost the strategy or key "
+                "facts a real clause needs, so no strategy or key is invented.",
+                (
+                    "pass the live PartitionClause in old_partition_declaration / "
+                    "new_partition_declaration",
+                ),
+            )
         if old is None and new is None:
             return PartitionSchemeChangeSuggestion(operations=None)
 
@@ -151,14 +185,37 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
             # A scheme point carries no partition spec; if a maintenance answer
             # ever found one, that is a different decision and must not be
             # reported as the scheme change's action chain.
-            return PartitionSchemeChangeSuggestion(operations=False)
+            return _refuse(
+                point,
+                "the partition maintenance answer found a concrete partition "
+                "definition the scheme point does not carry; that is a "
+                "different decision.",
+            )
 
         if old is None or new is None:
             # Adopt: only a CREATE TABLE clause fragment. Abandon: only a data
             # destroying DROP TABLE. Neither is a safe executable statement.
-            return PartitionSchemeChangeSuggestion(operations=False)
+            if new is not None:
+                return _refuse(
+                    point,
+                    "adopting a partitioning scheme yields only a CREATE TABLE "
+                    "PARTITION BY fragment, not a standalone executable statement.",
+                    ("create the table with partitioning at CREATE TABLE time",),
+                )
+            return _refuse(
+                point,
+                "removing partitioning would yield a destructive DROP TABLE; "
+                "a data-preserving rebuild is an explicitly authorized plan, "
+                "not a suggestion chain.",
+                ("rebuild the table without partitioning and copy its rows",),
+            )
         if projection(point.old_partition) == projection(point.new_partition):
             return PartitionSchemeChangeSuggestion(operations=None)
         # Both sides declare partitioning but differ: PostgreSQL cannot ALTER a
         # parent's scheme in place. The table-alter answer is the honest False.
-        return PartitionSchemeChangeSuggestion(operations=answers["table_alter"].operations)
+        return _refuse(
+            point,
+            "PostgreSQL cannot change a parent's partitioning scheme in place; "
+            "switching schemes is a data-preserving rebuild.",
+            ("rebuild the table as a new partitioned table and copy its data",),
+        )

@@ -371,3 +371,68 @@ def test_the_version_decides_whether_returning_exists(version, has_returning, op
     else:
         # UPDATE and DELETE still have the write predicate to read by.
         assert plan.mechanism is ReturningMechanism.FOLLOW_UP
+
+
+# ---------------------------------------------------------------------------
+# Property reports: all six request attributes, and what a refusal explains
+# ---------------------------------------------------------------------------
+
+_REQUEST_PROPERTY_ORDER = [
+    "object_kind",
+    "primary_key",
+    "natural_key",
+    "caller_key",
+    "bulk",
+    "operation",
+]
+
+
+def test_every_answer_reports_all_six_request_properties():
+    answers = [
+        _suggest(_WITH_RETURNING),
+        _suggest(_WITH_RETURNING, bulk=True, operation=DMLOperation.DELETE),
+        _suggest(_PRE_RETURNING, natural_key=True),
+        _suggest(_PRE_RETURNING, caller_key=True, operation=DMLOperation.UPDATE),
+        _suggest(_PRE_RETURNING),
+        _suggest(_PRE_RETURNING, object_kind=ObjectKind.VIEW, operation=DMLOperation.UPDATE),
+    ]
+    for plan in answers:
+        assert [report.name for report in plan.property_reports] == _REQUEST_PROPERTY_ORDER
+
+
+def test_a_none_mechanism_names_the_reason_and_the_available_alternative():
+    """A view and a keyless old-server INSERT are refusals, not silent answers."""
+    view = _suggest(_WITH_RETURNING, object_kind=ObjectKind.VIEW)
+    assert view.mechanism is ReturningMechanism.NONE
+    assert view.reason
+    assert view.alternatives == ("write to a table instead of a view",)
+    assert all(report.honoured is False for report in view.property_reports)
+
+    keyless = _suggest(_PRE_RETURNING)
+    assert keyless.mechanism is ReturningMechanism.NONE
+    assert keyless.reason
+    assert keyless.alternatives
+    assert all(report.honoured is False for report in keyless.property_reports)
+
+
+def test_returning_honours_every_request_property():
+    plan = _suggest(_WITH_RETURNING, bulk=True)
+    assert plan.mechanism is ReturningMechanism.RETURNING
+    assert all(report.honoured for report in plan.property_reports)
+
+
+def test_a_single_follow_up_honours_every_request_property():
+    plan = _suggest(_PRE_RETURNING, natural_key=True)
+    assert plan.mechanism is ReturningMechanism.FOLLOW_UP
+    assert all(report.honoured for report in plan.property_reports)
+
+
+def test_a_bulk_follow_up_reports_the_row_scope_it_cannot_meet():
+    """One follow-up read returns one row, so a bulk write is not honoured."""
+    plan = _suggest(_PRE_RETURNING, natural_key=True, bulk=True)
+    assert plan.mechanism is ReturningMechanism.FOLLOW_UP
+
+    reports = {report.name: report for report in plan.property_reports}
+    assert reports["bulk"].honoured is False
+    assert reports["bulk"].reason
+    assert all(report.honoured for name, report in reports.items() if name != "bulk")

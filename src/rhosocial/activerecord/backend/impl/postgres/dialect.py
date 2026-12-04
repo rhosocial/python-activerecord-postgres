@@ -214,7 +214,6 @@ from .suggestion import (
     PostgresDMLReturningSuggestionMixin,
     PostgresStringConcatenationSuggestionMixin,
     PostgresGeneratedKeySuggestionMixin,
-    PostgresGeneratedValueSuggestionMixin,
     PostgresPartitionAddSuggestionMixin,
     PostgresPartitionSchemeChangeSuggestionMixin,
     PostgresPartitionBuildSuggestionMixin,
@@ -252,7 +251,6 @@ class PostgresDialect(
     PostgresTableConstraintChangeSuggestionMixin,
     PostgresTableIndexChangeSuggestionMixin,
     PostgresGeneratedKeySuggestionMixin,
-    PostgresGeneratedValueSuggestionMixin,
     PostgresStringConcatenationSuggestionMixin,
     PostgresPartitionSuggestionBase,
     # The bases below come in bundles: a backend mixin, then the core bundle
