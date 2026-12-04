@@ -3,7 +3,8 @@
 
 Runs fully OFFLINE: no server, no connection, no ``ctx.apply()``. As in the
 build example, we use a connection-free :class:`PostgresDialect` and real
-``PostgresPartitionPlan`` policy objects, then print the SQL each returned
+``PostgresPartitionPlan`` policy objects, turn the plan's fields into one
+:class:`PartitionRequest` per lifecycle verb, then print the SQL each returned
 expression renders via ``expr.to_sql()``. No SQL text is hand-written here.
 
 PostgreSQL lifecycle answers:
@@ -15,6 +16,7 @@ PostgreSQL lifecycle answers:
     answer is ``operations is False``.
 """
 
+from dataclasses import replace
 from datetime import date
 
 from rhosocial.activerecord.backend.expression.column_types.column import Column
@@ -31,6 +33,7 @@ from rhosocial.activerecord.backend.impl.postgres.partition import (
     PostgresPartitionPlan,
     RangePolicy,
 )
+from rhosocial.activerecord.backend.suggestion import PartitionRequest
 
 _CLAUSE_TYPES = {
     "RANGE": PartitionByRangeClause,
@@ -42,6 +45,22 @@ _CLAUSE_TYPES = {
 def _strategy(dialect, word, *columns):
     """A strategy clause carrying ``word`` over the given key columns."""
     return _CLAUSE_TYPES[word](dialect, [Column(dialect, name) for name in columns])
+
+
+def _specs(plan):
+    """The concrete partition specs a plan yields, as request definitions."""
+    return tuple(plan.iter_specs())
+
+
+def _drop_request(strategy, plan):
+    """A drop request: ``names`` names the leaf; definitions keep leaf/branch facts."""
+    specs = _specs(plan)
+    request = PartitionRequest.for_drop(
+        strategy,
+        table=plan.parent,
+        names=tuple(spec.name for spec in specs),
+    )
+    return replace(request, definitions=specs) if specs else request
 
 
 def render(label, suggestion):
@@ -70,7 +89,13 @@ def main():
     # 1) Add one partition: CREATE TABLE ... PARTITION OF ... FOR VALUES.
     render(
         "add RANGE leaf (orders_2024_01_01)",
-        dialect.suggest_partition_add(_strategy(dialect, "RANGE", "created_at"), orders),
+        dialect.suggest_partition_add(
+            PartitionRequest.for_add(
+                _strategy(dialect, "RANGE", "created_at"),
+                table=orders.parent,
+                definitions=_specs(orders),
+            )
+        ),
     )
 
     # HASH and LIST add use the same statement with different FOR VALUES forms.
@@ -82,7 +107,13 @@ def main():
     )
     render(
         "add HASH leaf (MODULUS/REMAINDER)",
-        dialect.suggest_partition_add(_strategy(dialect, "HASH", "tenant"), events),
+        dialect.suggest_partition_add(
+            PartitionRequest.for_add(
+                _strategy(dialect, "HASH", "tenant"),
+                table=events.parent,
+                definitions=_specs(events),
+            )
+        ),
     )
 
     tickets = PostgresPartitionPlan(
@@ -93,13 +124,21 @@ def main():
     )
     render(
         "add LIST leaf (FOR VALUES IN)",
-        dialect.suggest_partition_add(_strategy(dialect, "LIST", "status"), tickets),
+        dialect.suggest_partition_add(
+            PartitionRequest.for_add(
+                _strategy(dialect, "LIST", "status"),
+                table=tickets.parent,
+                definitions=_specs(tickets),
+            )
+        ),
     )
 
     # 2) Drop a leaf: detach concurrently first, then drop the now-standalone table.
     render(
         "drop RANGE leaf (detach -> drop)",
-        dialect.suggest_partition_drop(_strategy(dialect, "RANGE", "created_at"), orders),
+        dialect.suggest_partition_drop(
+            _drop_request(_strategy(dialect, "RANGE", "created_at"), orders)
+        ),
     )
 
     # A branch carrying subpartitions goes through one cascading DROP instead.
@@ -114,32 +153,61 @@ def main():
     )
     render(
         "drop subtree (cascading DROP)",
-        dialect.suggest_partition_drop(_strategy(dialect, "HASH", "tenant"), tree),
+        dialect.suggest_partition_drop(
+            _drop_request(_strategy(dialect, "HASH", "tenant"), tree)
+        ),
     )
 
     # 3) Retention: retire a dated RANGE partition by detaching then dropping it.
     render(
         "retire dated RANGE partition",
-        dialect.suggest_partition_retention(_strategy(dialect, "RANGE", "created_at"), orders),
+        dialect.suggest_partition_retention(
+            PartitionRequest.for_retention(
+                _strategy(dialect, "RANGE", "created_at"),
+                table=orders.parent,
+                definitions=_specs(orders),
+            )
+        ),
     )
     # Retention is a date-bound notion: LIST has no such mechanism.
     render(
         "retention on LIST (unsupported)",
-        dialect.suggest_partition_retention(_strategy(dialect, "LIST", "status"), tickets),
+        dialect.suggest_partition_retention(
+            PartitionRequest.for_retention(
+                _strategy(dialect, "LIST", "status"),
+                table=tickets.parent,
+                definitions=_specs(tickets),
+            )
+        ),
     )
 
     # 4) Mechanisms PostgreSQL does not provide.
     render(
         "ALTER partitioning scheme (unsupported)",
-        dialect.suggest_partition_table_alter(_strategy(dialect, "RANGE", "created_at"), orders),
+        dialect.suggest_partition_table_alter(
+            PartitionRequest.for_table_alter(
+                _strategy(dialect, "RANGE", "created_at"),
+                table=orders.parent,
+            )
+        ),
     )
     render(
         "split partition (unsupported)",
-        dialect.suggest_partition_split(_strategy(dialect, "RANGE", "created_at"), orders),
+        dialect.suggest_partition_split(
+            PartitionRequest.for_split(
+                _strategy(dialect, "RANGE", "created_at"),
+                table=orders.parent,
+            )
+        ),
     )
     render(
         "merge partitions (unsupported)",
-        dialect.suggest_partition_merge(_strategy(dialect, "RANGE", "created_at"), orders),
+        dialect.suggest_partition_merge(
+            PartitionRequest.for_merge(
+                _strategy(dialect, "RANGE", "created_at"),
+                table=orders.parent,
+            )
+        ),
     )
 
 

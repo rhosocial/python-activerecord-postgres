@@ -81,6 +81,7 @@ from rhosocial.activerecord.backend.expression.statements import (
 from rhosocial.activerecord.backend.impl.postgres.partition import (
     HashBranch, PostgresPartitionPlan, RangePolicy,
 )
+from rhosocial.activerecord.backend.suggestion import PartitionRequest
 
 start = datetime(2026, 1, 1, tzinfo=timezone.utc)
 plan = PostgresPartitionPlan(
@@ -104,10 +105,24 @@ specs = tuple(plan.iter_specs())                   # derived branch/leaf specs
 def _strategy(clause_type, column):
     return clause_type(dialect, [Column(dialect, column)])
 
-build = dialect.suggest_partition_build(_strategy(PartitionByRangeClause, "created_at"), plan)
-adds = dialect.suggest_partition_add(_strategy(PartitionByHashClause, "tenant_bucket"), plan)
+# Each suggestion takes one PartitionRequest: the plan fields become its
+# keys / table / definitions, and the lifecycle verb selects the constructor.
+build = dialect.suggest_partition_build(
+    PartitionRequest.for_build(
+        _strategy(PartitionByRangeClause, "created_at"), keys=plan.columns
+    )
+)
+adds = dialect.suggest_partition_add(
+    PartitionRequest.for_add(
+        _strategy(PartitionByHashClause, "tenant_bucket"),
+        table=plan.parent, definitions=specs,
+    )
+)
 retention = dialect.suggest_partition_retention(
-    _strategy(PartitionByRangeClause, "created_at"), plan
+    PartitionRequest.for_retention(
+        _strategy(PartitionByRangeClause, "created_at"),
+        table=plan.parent, definitions=specs,
+    )
 )
 ```
 

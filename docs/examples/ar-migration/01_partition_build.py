@@ -3,7 +3,8 @@
 
 Runs fully OFFLINE: no server, no connection, no ``ctx.apply()``. We construct a
 connection-free :class:`PostgresDialect` and a real :class:`PostgresPartitionPlan`
-(policy objects from ``partition/plan.py``, *not* a mapping), ask the dialect for
+(policy objects from ``partition/plan.py``, *not* a mapping), turn the plan's
+fields into one :class:`PartitionRequest` per lifecycle verb, ask the dialect for
 its partition suggestions, and print the SQL each returned expression renders
 via ``expr.to_sql()``. No SQL text is hand-written here.
 
@@ -33,6 +34,7 @@ from rhosocial.activerecord.backend.impl.postgres.partition import (
     PostgresPartitionPlan,
     RangePolicy,
 )
+from rhosocial.activerecord.backend.suggestion import PartitionRequest
 
 _CLAUSE_TYPES = {
     "RANGE": PartitionByRangeClause,
@@ -73,9 +75,15 @@ def main():
     )
 
     # 1) The parent's PARTITION BY clause — the entire "build" operation.
+    # A build request carries the strategy and the parent's key columns.
     render(
         "build RANGE parent (orders)",
-        dialect.suggest_partition_build(_strategy(dialect, "RANGE", "created_at"), orders),
+        dialect.suggest_partition_build(
+            PartitionRequest.for_build(
+                _strategy(dialect, "RANGE", "created_at"),
+                keys=orders.columns,
+            )
+        ),
     )
 
     # Same intent, different method/key: HASH over a tenant column.
@@ -87,7 +95,12 @@ def main():
     )
     render(
         "build HASH parent (events)",
-        dialect.suggest_partition_build(_strategy(dialect, "HASH", "tenant"), events),
+        dialect.suggest_partition_build(
+            PartitionRequest.for_build(
+                _strategy(dialect, "HASH", "tenant"),
+                keys=events.columns,
+            )
+        ),
     )
 
     # LIST over a status column.
@@ -99,19 +112,31 @@ def main():
     )
     render(
         "build LIST parent (tickets)",
-        dialect.suggest_partition_build(_strategy(dialect, "LIST", "status"), tickets),
+        dialect.suggest_partition_build(
+            PartitionRequest.for_build(
+                _strategy(dialect, "LIST", "status"),
+                keys=tickets.columns,
+            )
+        ),
     )
 
     # 2) A strategy PostgreSQL cannot spell (KEY) -> definite "no mechanism".
     render(
         "build with unsupported strategy KEY",
-        dialect.suggest_partition_build("KEY", orders),
+        dialect.suggest_partition_build(
+            PartitionRequest.for_build("KEY", keys=orders.columns)
+        ),
     )
 
     # 3) Removing the whole partitioned parent is one DROP TABLE.
     render(
         "drop whole parent table",
-        dialect.suggest_partition_table_drop(_strategy(dialect, "RANGE", "created_at"), orders),
+        dialect.suggest_partition_table_drop(
+            PartitionRequest.for_table_drop(
+                _strategy(dialect, "RANGE", "created_at"),
+                table=orders.parent,
+            )
+        ),
     )
 
 

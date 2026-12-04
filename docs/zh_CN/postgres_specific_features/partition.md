@@ -80,6 +80,7 @@ from rhosocial.activerecord.backend.expression.statements import (
 from rhosocial.activerecord.backend.impl.postgres.partition import (
     HashBranch, PostgresPartitionPlan, RangePolicy,
 )
+from rhosocial.activerecord.backend.suggestion import PartitionRequest
 
 start = datetime(2026, 1, 1, tzinfo=timezone.utc)
 plan = PostgresPartitionPlan(
@@ -102,10 +103,24 @@ specs = tuple(plan.iter_specs())                   # 推导出的分支/叶子 s
 def _strategy(clause_type, column):
     return clause_type(dialect, [Column(dialect, column)])
 
-build = dialect.suggest_partition_build(_strategy(PartitionByRangeClause, "created_at"), plan)
-adds = dialect.suggest_partition_add(_strategy(PartitionByHashClause, "tenant_bucket"), plan)
+# 每个建议只接收一个 PartitionRequest：计划字段映射为
+# keys / table / definitions，按生命周期动词选择对应构造器。
+build = dialect.suggest_partition_build(
+    PartitionRequest.for_build(
+        _strategy(PartitionByRangeClause, "created_at"), keys=plan.columns
+    )
+)
+adds = dialect.suggest_partition_add(
+    PartitionRequest.for_add(
+        _strategy(PartitionByHashClause, "tenant_bucket"),
+        table=plan.parent, definitions=specs,
+    )
+)
 retention = dialect.suggest_partition_retention(
-    _strategy(PartitionByRangeClause, "created_at"), plan
+    PartitionRequest.for_retention(
+        _strategy(PartitionByRangeClause, "created_at"),
+        table=plan.parent, definitions=specs,
+    )
 )
 ```
 
