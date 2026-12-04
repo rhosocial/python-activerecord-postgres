@@ -15,6 +15,7 @@ from rhosocial.activerecord.backend.suggestion.definitions import (
     DMLReturningRequest,
     DMLReturningSuggestion,
     FollowUpKeySource,
+    FollowUpLock,
     FollowUpTiming,
     ObjectKind,
     PrimaryKeyShape,
@@ -81,7 +82,7 @@ def _suggest(version, **kwargs):
     return _dialect(version).suggest_dml_returning(_request(**kwargs))
 
 
-def _assert_follow_up(plan, *, timing, key_source, consistency):
+def _assert_follow_up(plan, *, timing, key_source, consistency, lock):
     """A follow-up answer is executable: the recipe matches the top-level value."""
     assert plan.mechanism is ReturningMechanism.FOLLOW_UP
     assert plan.result is ReturningResult.ROW
@@ -96,6 +97,7 @@ def _assert_follow_up(plan, *, timing, key_source, consistency):
     assert plan.follow_up.columns is ReturningColumns.ANY
     assert plan.follow_up.scope is ReturningScope.SINGLE
     assert plan.follow_up.consistency is consistency
+    assert plan.follow_up.lock is lock
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +247,8 @@ def test_a_known_key_makes_an_insert_follow_up_possible_on_old_servers(
         plan,
         timing=FollowUpTiming.AFTER_WRITE,
         key_source=expected_key_source,
-        consistency=ReturningConsistency.SAME_SESSION,
+        consistency=ReturningConsistency.SAME_TRANSACTION,
+        lock=FollowUpLock.NONE,
     )
 
 
@@ -257,7 +260,8 @@ def test_insert_follow_up_keeps_the_single_scope_for_a_bulk_write():
         plan,
         timing=FollowUpTiming.AFTER_WRITE,
         key_source=FollowUpKeySource.NATURAL_KEY,
-        consistency=ReturningConsistency.SAME_SESSION,
+        consistency=ReturningConsistency.SAME_TRANSACTION,
+        lock=FollowUpLock.NONE,
     )
     assert plan.scope is ReturningScope.SINGLE
     assert plan.follow_up.scope is ReturningScope.SINGLE
@@ -303,7 +307,8 @@ def test_an_update_reads_the_row_back_after_the_write(
         plan,
         timing=FollowUpTiming.AFTER_WRITE,
         key_source=expected_key_source,
-        consistency=ReturningConsistency.SAME_SESSION,
+        consistency=ReturningConsistency.SAME_TRANSACTION,
+        lock=FollowUpLock.NONE,
     )
     assert plan.scope is ReturningScope.SINGLE
 
@@ -335,6 +340,7 @@ def test_a_delete_reads_the_row_before_it_disappears(
         timing=FollowUpTiming.BEFORE_WRITE,
         key_source=expected_key_source,
         consistency=ReturningConsistency.SAME_TRANSACTION,
+        lock=FollowUpLock.ROW,
     )
     assert plan.scope is ReturningScope.SINGLE
 

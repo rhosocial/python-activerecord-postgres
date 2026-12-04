@@ -59,11 +59,14 @@ that read runs:
   once the DELETE commits the row is gone, so a later read finds nothing.
 
 `FOLLOW_UP` is never a bare promise: it carries a `FollowUpReadPlan` with the
-`timing`, `key_source`, column scope and required consistency. A single-row
-follow-up uses `SINGLE` scope. An after-write read needs only
-`SAME_SESSION` (PostgreSQL sees its own writes on that connection); a
-before-write read needs `SAME_TRANSACTION`. Every other mechanism carries no
-plan. See the core
+`timing`, `key_source`, column scope, required consistency and whether the read
+takes a row lock. A single-row follow-up uses `SINGLE` scope and always runs in
+`SAME_TRANSACTION`: the read must share the write's transaction to see the
+version the write produced, and no weaker guarantee can promise "the row you
+wrote". A before-write read additionally takes a row lock (`lock=ROW`) so the
+captured row is the row the DELETE removes; an after-write read takes no lock
+(`lock=NONE`), because the write already holds the row until commit. Every
+other mechanism carries no plan. See the core
 [DML write-back](https://github.com/rhosocial/python-activerecord/blob/main/docs/en_US/backend/dml_returning.md)
 chapter for the full decision flow.
 

@@ -13,9 +13,11 @@ rows from a DELETE is only possible when the engine hands them back with the
 statement itself, i.e. through ``RETURNING``.
 
 ``FOLLOW_UP`` always carries a ``FollowUpReadPlan``: timing, key source, column
-scope and the consistency the read needs. An after-write read only needs the
-same session (PostgreSQL sees its own writes there); a before-write read must
-share the transaction so the row is still visible.
+scope, the consistency the read needs and whether it takes a row lock. A
+follow-up read shares the write's transaction, because only then does it see
+the version the write produced; no weaker guarantee can promise "the row you
+wrote". A before-write read additionally takes a row lock so the row it
+captures is the row the DELETE then removes.
 
 Every answer reports all six request properties. A mechanism that does return a
 row honours them; a refusal (``NONE``) names the reason and, where one exists,
@@ -33,6 +35,7 @@ from rhosocial.activerecord.backend.suggestion.definitions import (
     DMLReturningRequest,
     DMLReturningSuggestion,
     FollowUpKeySource,
+    FollowUpLock,
     FollowUpTiming,
     ObjectKind,
     ReturningColumns,
@@ -136,12 +139,14 @@ def _returning_plan(bulk: bool) -> DMLReturningSuggestion:
 def _follow_up_plan(
     key_source: FollowUpKeySource, *, timing: FollowUpTiming, bulk: bool
 ) -> DMLReturningSuggestion:
-    """A follow-up read is one row, keyed and timed by the write that needs it."""
-    consistency = (
-        ReturningConsistency.SAME_TRANSACTION
-        if timing is FollowUpTiming.BEFORE_WRITE
-        else ReturningConsistency.SAME_SESSION
-    )
+    """A follow-up read is one row, keyed and timed by the write that needs it.
+
+    Both timings share the write's transaction. A before-write read also takes
+    a row lock: without it another transaction could replace the row between
+    the read and the DELETE, and the captured row would not be the deleted one.
+    """
+    consistency = ReturningConsistency.SAME_TRANSACTION
+    lock = FollowUpLock.ROW if timing is FollowUpTiming.BEFORE_WRITE else FollowUpLock.NONE
     honoured = tuple(name for name in _REQUEST_PROPERTIES if not (bulk and name == "bulk"))
     reasons = (
         {"bulk": "a follow-up read returns one row; a bulk write needs one read per row."}
@@ -156,7 +161,7 @@ def _follow_up_plan(
         value_type=ReturningValueType.ANY,
         scope=ReturningScope.SINGLE,
         consistency=consistency,
-        follow_up=follow_up_read(key_source, timing=timing, consistency=consistency),
+        follow_up=follow_up_read(key_source, timing=timing, consistency=consistency, lock=lock),
         property_reports=_reports(honoured, reasons),
     )
 

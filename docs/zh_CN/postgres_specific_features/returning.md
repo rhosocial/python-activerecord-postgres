@@ -55,9 +55,11 @@ PostgreSQL 没有 `last_insert_id`，生成键只能由 `INSERT ... RETURNING` �
   DELETE 一旦提交该行就不存在了，之后再读什么也找不到。
 
 `FOLLOW_UP` 不是一句空话：它携带 `FollowUpReadPlan`，说明 `timing`、
-`key_source`、列范围与所需的一致性。单行回读使用 `SINGLE` scope。写入之后的
-回读只需 `SAME_SESSION`（PostgreSQL 在同一连接上能看到自己的写）；写入之前的
-回读需要 `SAME_TRANSACTION`。其它机制一律不带该计划。完整决策流程见核心文档
+`key_source`、列范围、所需的一致性以及是否加行锁。单行回读使用 `SINGLE`
+scope，且一律在 `SAME_TRANSACTION` 中执行：回读必须与写入共享同一事务，才能看到
+写入产生的那一版数据，更弱的保证无法承诺“你写入的那一行”。写入之前的回读还会加
+行锁（`lock=ROW`），保证捕获到的行就是 DELETE 要删除的那一行；写入之后的回读不加
+锁（`lock=NONE`），因为写入本身会持有该行直到提交。其它机制一律不带该计划。完整决策流程见核心文档
 [DML 写回](https://github.com/rhosocial/python-activerecord/blob/main/docs/zh_CN/backend/dml_returning.md)。
 
 ## 使用场景
