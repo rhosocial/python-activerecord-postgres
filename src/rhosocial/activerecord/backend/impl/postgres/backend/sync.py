@@ -691,29 +691,35 @@ class PostgresBackend(
         self.log(logging.DEBUG, f"Unexpected error: {error_msg}")
         raise error
 
-    @staticmethod
-    def _is_rollback_error(error: BaseException) -> bool:
-        """Return True when the error may have aborted a server transaction.
+    def _is_rollback_error(self, error: BaseException) -> bool:
+        """Return True when the backend must reset the transaction itself.
 
-        Only driver errors (the statement reached PostgreSQL) and transaction
-        errors need recovery. A framework error raised before any SQL, such as
-        a ``TypeConversionError`` or ``ValueError`` during parameter
-        preparation, leaves the transaction untouched.
+        Only a lost connection needs that: its transaction no longer exists on
+        the server, so the manager's open level has to be cleared before a
+        reconnect. A statement error -- a lock timeout, a deadlock, a
+        constraint violation, a read-only refusal -- leaves the server
+        transaction for its owner. PostgreSQL keeps it aborted until
+        ``ROLLBACK``; rolling it back here would silently discard the
+        caller's earlier writes and let the next statement run as if the
+        transaction had never failed. Framework errors raised before any SQL
+        leave the transaction untouched as well.
         """
         if isinstance(error, TransactionError):
             return True
         if isinstance(error, DatabaseError):
             return False
-        return isinstance(error, PsycopgError)
+        return self._is_connection_error(error)
 
     def _try_rollback_transaction(self, error: Optional[BaseException] = None) -> None:
         """Attempt to rollback transaction to recover from aborted state.
 
-        PostgreSQL requires explicit ROLLBACK after query errors in a transaction.
-        Only driver and transaction errors are recovered; framework errors raised
-        before SQL must not disturb the transaction. Outside a framework
-        transaction the connection runs in autocommit mode, so there is nothing
-        to roll back and a direct connection rollback is never attempted.
+        A lost connection's transaction cannot be resumed, so its manager
+        level is cleared before a reconnect. Statement errors are not recovered
+        here: the server transaction stays aborted until its owner issues
+        ROLLBACK. Framework errors raised before SQL must not disturb the
+        transaction. Outside a framework transaction the connection runs in
+        autocommit mode, so there is nothing to roll back and a direct
+        connection rollback is never attempted.
 
         A failed rollback is logged at ERROR and the original error keeps
         propagating.

@@ -18,6 +18,7 @@ from rhosocial.activerecord.backend.base import (  # noqa: E402
 )
 from rhosocial.activerecord.backend.errors import (  # noqa: E402
     DeadlockError,
+    LockError,
     OperationalError,
     TransactionError,
     TypeConversionError,
@@ -210,7 +211,7 @@ class TestSyncErrorPhaseContract:
         assert info.value is conversion_error
         assert manager.rollback_calls == 0
 
-    def test_driver_error_in_transaction_rolls_back_once(self, backend):
+    def test_connection_loss_in_transaction_rolls_back_once(self, backend):
         manager = _FakeTransactionManager(active=True)
         connection = _FakeConnection()
         backend._transaction_manager = manager
@@ -226,6 +227,25 @@ class TestSyncErrorPhaseContract:
         assert info.value.__cause__ is driver_error
         # The transaction manager rollback is the authoritative recovery path.
         assert manager.rollback_calls == 1
+
+    def test_statement_error_in_transaction_does_not_roll_back(self, backend):
+        """A statement error leaves the aborted transaction to its owner."""
+        manager = _FakeTransactionManager(active=True)
+        connection = _FakeConnection()
+        backend._transaction_manager = manager
+        backend._connection = connection
+        driver_error = psycopg_errors.LockNotAvailable(
+            "canceling statement due to lock timeout"
+        )
+
+        with pytest.raises(LockError) as info:
+            backend._handle_error(driver_error)
+
+        assert info.value.driver_code == "55P03"
+        # Rolling back here would discard the transaction's earlier writes
+        # and hide the 25P02 the server reports on the next statement.
+        assert manager.rollback_calls == 0
+        assert connection.rollback_calls == 0
 
     def test_driver_error_outside_transaction_does_not_roll_back(self, backend):
         manager = _FakeTransactionManager(active=False)
@@ -442,7 +462,7 @@ class TestAsyncErrorPhaseContract:
         assert manager.rollback_calls == 0
 
     @pytest.mark.asyncio
-    async def test_driver_error_in_transaction_rolls_back_once(self, async_backend):
+    async def test_connection_loss_in_transaction_rolls_back_once(self, async_backend):
         manager = _AsyncFakeTransactionManager(active=True)
         connection = _AsyncFakeConnection()
         async_backend._transaction_manager = manager
@@ -458,6 +478,24 @@ class TestAsyncErrorPhaseContract:
         assert info.value.__cause__ is driver_error
         # The transaction manager rollback is the authoritative recovery path.
         assert manager.rollback_calls == 1
+
+    @pytest.mark.asyncio
+    async def test_statement_error_in_transaction_does_not_roll_back(self, async_backend):
+        """A statement error leaves the aborted transaction to its owner."""
+        manager = _AsyncFakeTransactionManager(active=True)
+        connection = _AsyncFakeConnection()
+        async_backend._transaction_manager = manager
+        async_backend._connection = connection
+        driver_error = psycopg_errors.LockNotAvailable(
+            "canceling statement due to lock timeout"
+        )
+
+        with pytest.raises(LockError) as info:
+            await async_backend._handle_error(driver_error)
+
+        assert info.value.driver_code == "55P03"
+        assert manager.rollback_calls == 0
+        assert connection.rollback_calls == 0
 
     @pytest.mark.asyncio
     async def test_driver_error_outside_transaction_does_not_roll_back(self, async_backend):
