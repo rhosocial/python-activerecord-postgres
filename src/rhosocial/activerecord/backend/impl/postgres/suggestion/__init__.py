@@ -31,6 +31,7 @@ from .general_suggestions import (
 )
 from .dml_returning_suggestion import PostgresDMLReturningSuggestionMixin
 from .generated_key_suggestion import PostgresGeneratedKeySuggestionMixin
+from .batch_limits_suggestion import PG_MAX_PARAMS, PostgresBatchLimitsSuggestionMixin
 from .partition_add_suggestion import PostgresPartitionAddSuggestionMixin
 from .partition_build_suggestion import PostgresPartitionBuildSuggestionMixin
 from .partition_drop_suggestion import PostgresPartitionDropSuggestionMixin
@@ -45,6 +46,7 @@ from .table_constraint_change_suggestion import PostgresTableConstraintChangeSug
 from .table_index_change_suggestion import PostgresTableIndexChangeSuggestionMixin
 
 __all__ = [
+    "PG_MAX_PARAMS",
     "POSTGRES_DATA_TYPE_SUGGESTIONS",
     "POSTGRES_SPECIFIC_DATA_TYPE_SUGGESTIONS",
     "PostgresColumnReorderSuggestionMixin",
@@ -60,6 +62,7 @@ __all__ = [
     "PostgresStringConcatenationSuggestionMixin",
     "PostgresDMLReturningSuggestionMixin",
     "PostgresGeneratedKeySuggestionMixin",
+    "PostgresBatchLimitsSuggestionMixin",
     "PostgresPartitionSuggestionBase",
     "PostgresPartitionAddSuggestionMixin",
     "PostgresPartitionBuildSuggestionMixin",
