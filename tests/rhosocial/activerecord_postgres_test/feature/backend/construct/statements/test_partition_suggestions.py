@@ -6,6 +6,7 @@ concrete PostgresPartitionPlan / PartitionSpec, and the returned operations are
 real expression nodes that render through the dialect's own formatters.
 """
 
+from dataclasses import replace
 from datetime import date
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
@@ -35,6 +36,7 @@ from rhosocial.activerecord.backend.suggestion import (
     PartitionBuildSuggestion,
     PartitionDropSuggestion,
     PartitionMergeSuggestion,
+    PartitionRequest,
     PartitionRetentionSuggestion,
     PartitionSplitSuggestion,
     PartitionTableAlterSuggestion,
@@ -115,22 +117,69 @@ def _empty_plan():
     return PostgresPartitionPlan(parent="orders", method="RANGE", columns=("created_at",))
 
 
+def _plan_columns(plan):
+    columns = getattr(plan, "columns", ()) or ()
+    if isinstance(columns, str):
+        return (columns,)
+    return tuple(columns)
+
+
+def _plan_specs(plan):
+    iterator = getattr(plan, "iter_specs", None)
+    if iterator is None:
+        return ()
+    try:
+        return tuple(iterator())
+    except (TypeError, ValueError):
+        return ()
+
+
+def _request(intent, dialect, plan):
+    """Build the explicit ``PartitionRequest`` for ``intent`` from a plan double."""
+    word = plan if isinstance(plan, str) else getattr(plan, "method", None)
+    columns = _plan_columns(plan)
+    strategy = _strategy(dialect, word, *columns) if word in _CLAUSE_TYPES else word
+    table = getattr(plan, "parent", None)
+    definitions = _plan_specs(plan)
+    names = (definitions[0].name,) if definitions else ()
+    requested = REQUESTED_PROPERTIES[intent]
+    if intent == "build":
+        return PartitionRequest.for_build(
+            strategy, keys=columns, definitions=definitions, requested=requested
+        )
+    if intent == "add":
+        return PartitionRequest.for_add(
+            strategy, table=table, definitions=definitions, requested=requested
+        )
+    if intent == "drop":
+        request = PartitionRequest.for_drop(strategy, table=table, names=names, requested=requested)
+        # ``names`` names the leaf; definitions carry the spec facts (leaf vs branch).
+        return replace(request, definitions=definitions) if definitions else request
+    if intent == "split":
+        return PartitionRequest.for_split(strategy, table=table, requested=requested)
+    if intent == "merge":
+        return PartitionRequest.for_merge(strategy, table=table, requested=requested)
+    if intent == "retention":
+        return PartitionRequest.for_retention(
+            strategy, table=table, definitions=definitions, requested=requested
+        )
+    if intent == "table_alter":
+        return PartitionRequest.for_table_alter(strategy, table=table, requested=requested)
+    return PartitionRequest.for_table_drop(strategy, table=table, requested=requested)
+
+
 def test_dialect_satisfies_all_eight_protocols_and_returns_right_dataclass():
     dialect = _dialect()
     plan = _range_plan()
     for name, protocol, dataclass in CASES:
         assert isinstance(dialect, protocol), name
-        suggestion = getattr(dialect, "suggest_partition_" + name)(
-            _strategy(dialect, "RANGE", "created_at"), plan
-        )
+        suggestion = getattr(dialect, "suggest_partition_" + name)(_request(name, dialect, plan))
         assert isinstance(suggestion, dataclass), name
 
 
 def test_build_renders_partition_by_clause_for_supported_method():
     dialect = _dialect()
-    suggestion = dialect.suggest_partition_build(
-        _strategy(dialect, "RANGE", "created_at"), _range_plan()
-    )
+    suggestion = dialect.suggest_partition_build(_request("build", dialect, _range_plan()))
     assert isinstance(suggestion.operations, tuple) and len(suggestion.operations) == 1
     clause = suggestion.operations[0]
     assert isinstance(clause, PartitionClause)
@@ -140,13 +189,14 @@ def test_build_renders_partition_by_clause_for_supported_method():
 
 
 def test_build_refuses_non_partition_strategy():
-    assert _dialect().suggest_partition_build("KEY", _range_plan()).operations is False
+    dialect = _dialect()
+    assert dialect.suggest_partition_build(_request("build", dialect, "KEY")).operations is False
 
 
 def test_table_drop_renders_drop_table():
     dialect = _dialect()
     suggestion = dialect.suggest_partition_table_drop(
-        _strategy(dialect, "RANGE", "created_at"), _range_plan()
+        _request("table_drop", dialect, _range_plan())
     )
     assert isinstance(suggestion.operations, tuple) and len(suggestion.operations) == 1
     statement = suggestion.operations[0]
@@ -165,19 +215,11 @@ def test_no_mechanism_points_are_false():
     dialect = _dialect()
     plan = _range_plan()
     assert (
-        dialect.suggest_partition_table_alter(
-            _strategy(dialect, "RANGE", "created_at"), plan
-        ).operations
+        dialect.suggest_partition_table_alter(_request("table_alter", dialect, plan)).operations
         is False
     )
-    assert (
-        dialect.suggest_partition_split(_strategy(dialect, "RANGE", "created_at"), plan).operations
-        is False
-    )
-    assert (
-        dialect.suggest_partition_merge(_strategy(dialect, "RANGE", "created_at"), plan).operations
-        is False
-    )
+    assert dialect.suggest_partition_split(_request("split", dialect, plan)).operations is False
+    assert dialect.suggest_partition_merge(_request("merge", dialect, plan)).operations is False
 
 
 def test_merge_capability_and_suggestion_are_always_false():
@@ -187,20 +229,12 @@ def test_merge_capability_and_suggestion_are_always_false():
     unset = PostgresDialect()
     assert unset.version_or_none is None
     assert unset.supports_merge_partition() is False
-    assert (
-        unset.suggest_partition_merge(_strategy(unset, "RANGE", "created_at"), plan).operations
-        is False
-    )
+    assert unset.suggest_partition_merge(_request("merge", unset, plan)).operations is False
 
     for version in ((13, 0, 0), (14, 0, 0), (14, 1, 0), (17, 0, 0), (18, 0, 0)):
         dialect = PostgresDialect(version=version)
         assert dialect.supports_merge_partition() is False
-        assert (
-            dialect.suggest_partition_merge(
-                _strategy(dialect, "RANGE", "created_at"), plan
-            ).operations
-            is False
-        )
+        assert dialect.suggest_partition_merge(_request("merge", dialect, plan)).operations is False
 
 
 def test_split_capability_and_suggestion_are_always_false():
@@ -210,27 +244,17 @@ def test_split_capability_and_suggestion_are_always_false():
     unset = PostgresDialect()
     assert unset.version_or_none is None
     assert unset.supports_split_partition() is False
-    assert (
-        unset.suggest_partition_split(_strategy(unset, "RANGE", "created_at"), plan).operations
-        is False
-    )
+    assert unset.suggest_partition_split(_request("split", unset, plan)).operations is False
 
     for version in ((14, 0, 0), (16, 4, 0), (17, 0, 0), (18, 0, 0)):
         dialect = PostgresDialect(version=version)
         assert dialect.supports_split_partition() is False
-        assert (
-            dialect.suggest_partition_split(
-                _strategy(dialect, "RANGE", "created_at"), plan
-            ).operations
-            is False
-        )
+        assert dialect.suggest_partition_split(_request("split", dialect, plan)).operations is False
 
 
 def test_add_renders_create_table_partition_of():
     dialect = _dialect()
-    suggestion = dialect.suggest_partition_add(
-        _strategy(dialect, "RANGE", "created_at"), _range_plan()
-    )
+    suggestion = dialect.suggest_partition_add(_request("add", dialect, _range_plan()))
     assert isinstance(suggestion.operations, tuple) and len(suggestion.operations) == 1
     statement = suggestion.operations[0]
     assert isinstance(statement, PostgresCreatePartitionStatement)
@@ -248,9 +272,7 @@ def test_add_hash_and_list_plans_render_for_values():
         columns="tenant",
         policy=HashPolicy(modulus=4, remainders=(0,)),
     )
-    statement = dialect.suggest_partition_add(
-        _strategy(dialect, "HASH", "tenant"), hash_plan
-    ).operations[0]
+    statement = dialect.suggest_partition_add(_request("add", dialect, hash_plan)).operations[0]
     assert isinstance(statement, PostgresCreatePartitionStatement)
     assert "MODULUS 4, REMAINDER 0" in statement.to_sql()[0]
 
@@ -260,18 +282,14 @@ def test_add_hash_and_list_plans_render_for_values():
         columns="status",
         policy=ListPolicy(groups=(("open",),)),
     )
-    statement = dialect.suggest_partition_add(
-        _strategy(dialect, "LIST", "status"), list_plan
-    ).operations[0]
+    statement = dialect.suggest_partition_add(_request("add", dialect, list_plan)).operations[0]
     assert isinstance(statement, PostgresCreatePartitionStatement)
     assert "FOR VALUES IN" in statement.to_sql()[0]
 
 
 def test_drop_leaf_is_detach_then_drop_chain():
     dialect = _dialect()
-    suggestion = dialect.suggest_partition_drop(
-        _strategy(dialect, "RANGE", "created_at"), _range_plan()
-    )
+    suggestion = dialect.suggest_partition_drop(_request("drop", dialect, _range_plan()))
     assert isinstance(suggestion.operations, tuple) and len(suggestion.operations) == 2
     detach, drop = suggestion.operations
     assert isinstance(detach, PostgresDetachPartitionStatement)
@@ -293,7 +311,7 @@ def test_drop_subtree_is_cascading_drop():
         ),
     )
     dialect = _dialect()
-    suggestion = dialect.suggest_partition_drop(_strategy(dialect, "HASH", "tenant"), plan)
+    suggestion = dialect.suggest_partition_drop(_request("drop", dialect, plan))
     assert isinstance(suggestion.operations, tuple) and len(suggestion.operations) == 1
     statement = suggestion.operations[0]
     assert isinstance(statement, DropTableStatement) and statement.cascade is True
@@ -302,9 +320,7 @@ def test_drop_subtree_is_cascading_drop():
 
 def test_retention_needs_dated_range_plan():
     dialect = _dialect()
-    suggestion = dialect.suggest_partition_retention(
-        _strategy(dialect, "RANGE", "created_at"), _range_plan()
-    )
+    suggestion = dialect.suggest_partition_retention(_request("retention", dialect, _range_plan()))
     assert isinstance(suggestion.operations, tuple) and len(suggestion.operations) == 2
     assert isinstance(suggestion.operations[0], PostgresDetachPartitionStatement)
     assert isinstance(suggestion.operations[1], DropTableStatement)
@@ -316,9 +332,7 @@ def test_retention_needs_dated_range_plan():
         policy=ListPolicy(groups=(("open",),)),
     )
     assert (
-        dialect.suggest_partition_retention(
-            _strategy(dialect, "LIST", "status"), list_plan
-        ).operations
+        dialect.suggest_partition_retention(_request("retention", dialect, list_plan)).operations
         is False
     )
 
@@ -328,7 +342,7 @@ def test_all_returned_operations_are_real_expressions():
     dialect = _dialect()
     for name, _protocol, _dataclass in CASES:
         operations = getattr(dialect, "suggest_partition_" + name)(
-            _strategy(dialect, "RANGE", "created_at"), plan
+            _request(name, dialect, plan)
         ).operations
         if isinstance(operations, tuple):
             assert operations
@@ -340,7 +354,6 @@ def test_all_returned_operations_are_real_expressions():
 def test_refusals_carry_a_reason_and_cover_requested_properties():
     """Every explicit False explains itself and reports exactly what it read."""
     dialect = _dialect()
-    strategy = _strategy(dialect, "RANGE", "created_at")
     list_plan = PostgresPartitionPlan(
         parent="tickets",
         method="LIST",
@@ -348,14 +361,23 @@ def test_refusals_carry_a_reason_and_cover_requested_properties():
         policy=ListPolicy(groups=(("open",),)),
     )
     refusals = [
-        ("build", dialect.suggest_partition_build("KEY", _range_plan())),
-        ("add", dialect.suggest_partition_add(strategy, _empty_plan())),
-        ("drop", dialect.suggest_partition_drop(strategy, _empty_plan())),
-        ("split", dialect.suggest_partition_split(strategy, _range_plan())),
-        ("merge", dialect.suggest_partition_merge(strategy, _range_plan())),
-        ("retention", dialect.suggest_partition_retention(strategy, list_plan)),
-        ("table_alter", dialect.suggest_partition_table_alter(strategy, _range_plan())),
-        ("table_drop", dialect.suggest_partition_table_drop(strategy, object())),
+        ("build", dialect.suggest_partition_build(_request("build", dialect, "KEY"))),
+        ("add", dialect.suggest_partition_add(_request("add", dialect, _empty_plan()))),
+        ("drop", dialect.suggest_partition_drop(_request("drop", dialect, _empty_plan()))),
+        ("split", dialect.suggest_partition_split(_request("split", dialect, _range_plan()))),
+        ("merge", dialect.suggest_partition_merge(_request("merge", dialect, _range_plan()))),
+        (
+            "retention",
+            dialect.suggest_partition_retention(_request("retention", dialect, list_plan)),
+        ),
+        (
+            "table_alter",
+            dialect.suggest_partition_table_alter(_request("table_alter", dialect, _range_plan())),
+        ),
+        (
+            "table_drop",
+            dialect.suggest_partition_table_drop(_request("table_drop", dialect, object())),
+        ),
     ]
     for name, suggestion in refusals:
         assert suggestion.operations is False, name
@@ -366,9 +388,8 @@ def test_refusals_carry_a_reason_and_cover_requested_properties():
 def test_successful_answers_cover_requested_properties():
     dialect = _dialect()
     plan = _range_plan()
-    strategy = _strategy(dialect, "RANGE", "created_at")
     for name in ("build", "add", "drop", "retention", "table_drop"):
-        suggestion = getattr(dialect, "suggest_partition_" + name)(strategy, plan)
+        suggestion = getattr(dialect, "suggest_partition_" + name)(_request(name, dialect, plan))
         assert suggestion.operations is not False, name
         _assert_property_reports(suggestion, name)
 
@@ -377,8 +398,7 @@ def test_split_and_merge_name_their_real_alternative_mechanism():
     """A refusal that has a real mechanism names it; the rest do not invent one."""
     dialect = _dialect()
     plan = _range_plan()
-    strategy = _strategy(dialect, "RANGE", "created_at")
     for name in ("split", "merge"):
-        suggestion = getattr(dialect, "suggest_partition_" + name)(strategy, plan)
+        suggestion = getattr(dialect, "suggest_partition_" + name)(_request(name, dialect, plan))
         assert suggestion.alternatives, name
-    assert dialect.suggest_partition_build("KEY", plan).alternatives == ()
+    assert dialect.suggest_partition_build(_request("build", dialect, "KEY")).alternatives == ()

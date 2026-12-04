@@ -18,10 +18,13 @@ PostgreSQL cannot ALTER a parent's scheme in place (the ``table_alter`` answer
 is ``False``). All three therefore answer ``False`` (explicitly unsupported);
 ``None`` is reserved for no change.
 """
-from types import SimpleNamespace
+
 from typing import Any, Dict, Optional, Tuple
 
-from rhosocial.activerecord.backend.suggestion import PartitionSchemeChangeSuggestion
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionRequest,
+    PartitionSchemeChangeSuggestion,
+)
 
 from ._change_points import declaration_params, frozen_params, projection
 
@@ -56,13 +59,13 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
     """Answer a partition-scheme change without offering destructive or fragmentary DDL."""
 
     def _scheme_context(self, table_name: str, value: Any) -> Any:
-        """Build ``(strategy, plan)`` for the existing partition suggest methods.
+        """Build the ``PartitionRequest`` for the existing partition suggest methods.
 
-        The plan is deliberately minimal: the point states the parent table and
-        the partition keys, but no partition name, bounds or schema. Its empty
-        ``iter_specs`` is what makes the spec-based answers honestly decline.
-        ``None`` means no partition was declared; ``_UNUSABLE`` means one was
-        declared but its projection lost a fact the clause would need.
+        The request is deliberately minimal: the point states the parent table and
+        the partition keys, but no partition name, bounds or concrete definitions.
+        Its empty ``definitions`` is what makes the spec-based answers honestly
+        decline. ``None`` means no partition was declared; ``_UNUSABLE`` means one
+        was declared but its projection lost a fact the clause would need.
         """
         if value is None:
             return None
@@ -90,33 +93,26 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
             return _UNUSABLE
 
         from rhosocial.activerecord.backend.expression.column_types import Column
+
         from ....expression.statements import PartitionClause
 
         strategy = PartitionClause(self, word, [Column(self, name) for name in columns])
-        plan = SimpleNamespace(
-            parent=table_name,
-            schema=None,
-            columns=tuple(columns),
-            method=word,
-            iter_specs=lambda: iter(()),
-        )
-        return strategy, plan
+        return PartitionRequest.for_table_alter(strategy, table=table_name)
 
-    def _scheme_answers(self, context: Any) -> Dict[str, Any]:
+    def _scheme_answers(self, request: PartitionRequest) -> Dict[str, Any]:
         """Ask the maintenance and table-alter protocols; never restate their DDL.
 
         ``build`` and ``table_drop`` are deliberately absent: the former returns
         a CREATE TABLE clause fragment, the latter a destructive DROP TABLE.
         Neither belongs in an executable suggestion chain.
         """
-        strategy, plan = context
         return {
-            "table_alter": self.suggest_partition_table_alter(strategy, plan),
-            "add": self.suggest_partition_add(strategy, plan),
-            "drop": self.suggest_partition_drop(strategy, plan),
-            "split": self.suggest_partition_split(strategy, plan),
-            "merge": self.suggest_partition_merge(strategy, plan),
-            "retention": self.suggest_partition_retention(strategy, plan),
+            "table_alter": self.suggest_partition_table_alter(request),
+            "add": self.suggest_partition_add(request),
+            "drop": self.suggest_partition_drop(request),
+            "split": self.suggest_partition_split(request),
+            "merge": self.suggest_partition_merge(request),
+            "retention": self.suggest_partition_retention(request),
         }
 
     def suggest_partition_scheme_change(

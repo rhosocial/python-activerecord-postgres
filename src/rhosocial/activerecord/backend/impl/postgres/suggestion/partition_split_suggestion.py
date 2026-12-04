@@ -15,17 +15,13 @@ The engine-neutral answer is therefore the explicit "no such mechanism"
 (``False``), not "no action needed" (``None``).
 """
 
-from typing import TYPE_CHECKING
-
 from rhosocial.activerecord.backend.suggestion import (
+    PartitionRequest,
     PartitionSplitSuggestion,
     partition_property_reports,
 )
 
 from ._common import PostgresPartitionSuggestionBase
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ....expression.statements import PartitionByClause
 
 __all__ = ["PostgresPartitionSplitSuggestionMixin"]
 
@@ -33,9 +29,7 @@ __all__ = ["PostgresPartitionSplitSuggestionMixin"]
 class PostgresPartitionSplitSuggestionMixin(PostgresPartitionSuggestionBase):
     """Report community PostgreSQL's lack of a partition split statement."""
 
-    def suggest_partition_split(
-        self, strategy: "PartitionByClause", plan: object
-    ) -> PartitionSplitSuggestion:
+    def suggest_partition_split(self, request: PartitionRequest) -> PartitionSplitSuggestion:
         """Report that community PostgreSQL has no ``SPLIT PARTITION`` DDL.
 
         The ``ALTER TABLE`` reference exposes only ATTACH PARTITION and DETACH
@@ -43,21 +37,23 @@ class PostgresPartitionSplitSuggestionMixin(PostgresPartitionSuggestionBase):
         a detached source plus attached replacement partitions. The answer is
         the explicit "no such mechanism" on every server version.
         """
+        reason = (
+            "community PostgreSQL has no SPLIT PARTITION statement on any "
+            "version; the ALTER TABLE reference offers only ATTACH PARTITION "
+            "and DETACH PARTITION for partition maintenance."
+        )
+        reasons = {
+            "table": "no split statement consumes the table name.",
+            "source": "no split statement consumes the source partition.",
+            "target": "no split statement consumes the target partitions.",
+        }
         return PartitionSplitSuggestion(
             False,
             alternatives=("detach the source partition and attach replacement partitions",),
-            reason=(
-                "community PostgreSQL has no SPLIT PARTITION statement on any "
-                "version; the ALTER TABLE reference offers only ATTACH PARTITION "
-                "and DETACH PARTITION for partition maintenance."
-            ),
+            reason=reason,
             property_reports=partition_property_reports(
-                ("table", "source", "target"),
+                request.requested,
                 (),
-                {
-                    "table": "no split statement consumes the table name.",
-                    "source": "no split statement consumes the source partition.",
-                    "target": "no split statement consumes the target partitions.",
-                },
+                {prop: reasons.get(prop, reason) for prop in request.requested},
             ),
         )

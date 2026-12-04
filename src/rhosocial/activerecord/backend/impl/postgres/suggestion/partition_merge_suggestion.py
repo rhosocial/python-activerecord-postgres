@@ -13,17 +13,13 @@ The engine-neutral answer is therefore the explicit "no such mechanism"
 (``False``), not "no action needed" (``None``).
 """
 
-from typing import TYPE_CHECKING
-
 from rhosocial.activerecord.backend.suggestion import (
     PartitionMergeSuggestion,
+    PartitionRequest,
     partition_property_reports,
 )
 
 from ._common import PostgresPartitionSuggestionBase
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ....expression.statements import PartitionByClause
 
 __all__ = ["PostgresPartitionMergeSuggestionMixin"]
 
@@ -31,9 +27,7 @@ __all__ = ["PostgresPartitionMergeSuggestionMixin"]
 class PostgresPartitionMergeSuggestionMixin(PostgresPartitionSuggestionBase):
     """Report community PostgreSQL's lack of a partition merge statement."""
 
-    def suggest_partition_merge(
-        self, strategy: "PartitionByClause", plan: object
-    ) -> PartitionMergeSuggestion:
+    def suggest_partition_merge(self, request: PartitionRequest) -> PartitionMergeSuggestion:
         """Report that community PostgreSQL has no ``MERGE PARTITIONS`` DDL.
 
         The ``ALTER TABLE`` reference exposes only ATTACH PARTITION and DETACH
@@ -41,22 +35,24 @@ class PostgresPartitionMergeSuggestionMixin(PostgresPartitionSuggestionBase):
         detached sources plus an attached replacement partition. The answer is
         the explicit "no such mechanism" on every server version.
         """
+        reason = (
+            "community PostgreSQL has no MERGE PARTITIONS statement on any "
+            "version; the ALTER TABLE reference offers only ATTACH PARTITION "
+            "and DETACH PARTITION for partition maintenance."
+        )
+        reasons = {
+            "strategy": (
+                "no merge statement consumes the partitioning strategy; "
+                "the replacement partition is built with attach DDL."
+            ),
+        }
         return PartitionMergeSuggestion(
             False,
             alternatives=("detach the source partitions and attach one replacement partition",),
-            reason=(
-                "community PostgreSQL has no MERGE PARTITIONS statement on any "
-                "version; the ALTER TABLE reference offers only ATTACH PARTITION "
-                "and DETACH PARTITION for partition maintenance."
-            ),
+            reason=reason,
             property_reports=partition_property_reports(
-                ("strategy",),
+                request.requested,
                 (),
-                {
-                    "strategy": (
-                        "no merge statement consumes the partitioning strategy; "
-                        "the replacement partition is built with attach DDL."
-                    ),
-                },
+                {prop: reasons.get(prop, reason) for prop in request.requested},
             ),
         )

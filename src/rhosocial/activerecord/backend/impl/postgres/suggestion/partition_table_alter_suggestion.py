@@ -7,17 +7,13 @@ DDL expression statements. The honest answer is the explicit "no such mechanism"
 state.
 """
 
-from typing import TYPE_CHECKING
-
 from rhosocial.activerecord.backend.suggestion import (
+    PartitionRequest,
     PartitionTableAlterSuggestion,
     partition_property_reports,
 )
 
 from ._common import PostgresPartitionSuggestionBase
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ....expression.statements import PartitionByClause
 
 __all__ = ["PostgresPartitionTableAlterSuggestionMixin"]
 
@@ -26,7 +22,7 @@ class PostgresPartitionTableAlterSuggestionMixin(PostgresPartitionSuggestionBase
     """Answer PostgreSQL's lack of in-place partition scheme alter explicitly."""
 
     def suggest_partition_table_alter(
-        self, strategy: "PartitionByClause", plan: object
+        self, request: PartitionRequest
     ) -> PartitionTableAlterSuggestion:
         """PostgreSQL cannot ALTER a table's partitioning scheme in place.
 
@@ -34,26 +30,27 @@ class PostgresPartitionTableAlterSuggestionMixin(PostgresPartitionSuggestionBase
         not one of the modelled DDL expression statements, so the honest answer
         is the explicit "no such mechanism" state.
         """
+        reason = (
+            "PostgreSQL cannot change a table's partitioning scheme in place; "
+            "that requires a rebuild (new table + copy + swap), which is not "
+            "a modelled ALTER statement."
+        )
+        reasons = {
+            "table": (
+                "an in-place ALTER cannot apply a new partitioning scheme " "to the existing table."
+            ),
+            "strategy": (
+                "the partitioning strategy is fixed at CREATE TABLE time "
+                "and cannot be changed by ALTER."
+            ),
+        }
         return PartitionTableAlterSuggestion(
             False,
             alternatives=("rebuild the table as a new partitioned table and copy its data",),
-            reason=(
-                "PostgreSQL cannot change a table's partitioning scheme in place; "
-                "that requires a rebuild (new table + copy + swap), which is not "
-                "a modelled ALTER statement."
-            ),
+            reason=reason,
             property_reports=partition_property_reports(
-                ("table", "strategy"),
+                request.requested,
                 (),
-                {
-                    "table": (
-                        "an in-place ALTER cannot apply a new partitioning scheme "
-                        "to the existing table."
-                    ),
-                    "strategy": (
-                        "the partitioning strategy is fixed at CREATE TABLE time "
-                        "and cannot be changed by ALTER."
-                    ),
-                },
+                {prop: reasons.get(prop, reason) for prop in request.requested},
             ),
         )

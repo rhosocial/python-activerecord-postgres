@@ -21,13 +21,12 @@ from rhosocial.activerecord.backend.expression.statements import (
     IndexDefinition,
     PartitionClause,
 )
-from rhosocial.activerecord.backend.expression.types import DataType
 from rhosocial.activerecord.backend.expression.statements.ddl_alter import (
+    AddIndexAction,
     AddTableConstraintAction,
     AlterTableStatement,
     DropIndexAction,
     DropTableConstraintAction,
-    AddIndexAction,
 )
 from rhosocial.activerecord.backend.expression.statements.ddl_index import (
     CreateIndexStatement,
@@ -42,9 +41,11 @@ from rhosocial.activerecord.backend.expression.statements.ddl_table import (
     TablePrimaryKeyConstraint,
     TableUniqueConstraint,
 )
+from rhosocial.activerecord.backend.expression.types import DataType
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
 from rhosocial.activerecord.backend.suggestion import (
     ColumnReorderSuggestion,
+    PartitionRequest,
     PartitionSchemeChangeSuggestion,
     TableConstraintChangeSuggestion,
     TableIndexChangeSuggestion,
@@ -722,10 +723,9 @@ def test_scheme_with_unsupported_method_or_no_keys_is_false():
 def test_community_postgres_has_no_merge_or_split_partition(version):
     """Pin the corrected fact at every version, including the unset version."""
     dialect = _dialect(version) if version else PostgresDialect()
-    plan = object()
     strategy = _partition(dialect)
-    assert dialect.suggest_partition_merge(strategy, plan).operations is False
-    assert dialect.suggest_partition_split(strategy, plan).operations is False
+    assert dialect.suggest_partition_merge(PartitionRequest.for_merge(strategy)).operations is False
+    assert dialect.suggest_partition_split(PartitionRequest.for_split(strategy)).operations is False
     point = PartitionSchemeChangeSuggestion(
         table_name="events",
         old_partition=_freeze(_partition(dialect, "HASH", "id")),
@@ -771,8 +771,8 @@ def test_scheme_adopt_and_abandon_stay_false_with_live_declarations(which):
 def test_merge_and_split_always_false_even_with_enriched_scheme(version):
     dialect = _dialect(version) if version else PostgresDialect()
     strategy = _partition(dialect)
-    assert dialect.suggest_partition_merge(strategy, object()).operations is False
-    assert dialect.suggest_partition_split(strategy, object()).operations is False
+    assert dialect.suggest_partition_merge(PartitionRequest.for_merge(strategy)).operations is False
+    assert dialect.suggest_partition_split(PartitionRequest.for_split(strategy)).operations is False
     point = PartitionSchemeChangeSuggestion(
         table_name="events",
         old_partition=_freeze(strategy),

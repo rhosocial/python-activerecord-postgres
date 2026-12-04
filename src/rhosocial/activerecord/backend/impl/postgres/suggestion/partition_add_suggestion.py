@@ -6,17 +6,13 @@ concrete spec (name, parent, bounds) and a supported strategy are required;
 without them the answer is the explicit "unsupported" state.
 """
 
-from typing import TYPE_CHECKING
-
 from rhosocial.activerecord.backend.suggestion import (
     PartitionAddSuggestion,
+    PartitionRequest,
     partition_property_reports,
 )
 
 from ._common import PostgresPartitionSuggestionBase
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ....expression.statements import PartitionByClause
 
 __all__ = ["PostgresPartitionAddSuggestionMixin"]
 
@@ -24,16 +20,14 @@ __all__ = ["PostgresPartitionAddSuggestionMixin"]
 class PostgresPartitionAddSuggestionMixin(PostgresPartitionSuggestionBase):
     """Add a partition with ``CREATE TABLE ... PARTITION OF ... FOR VALUES``."""
 
-    def suggest_partition_add(
-        self, strategy: "PartitionByClause", plan: object
-    ) -> PartitionAddSuggestion:
+    def suggest_partition_add(self, request: PartitionRequest) -> PartitionAddSuggestion:
         """Add a partition with ``CREATE TABLE ... PARTITION OF ... FOR VALUES``."""
         from ..expression.statements.ddl.partition import PostgresCreatePartitionStatement
 
-        word = self._suggestion_strategy(strategy, plan)
-        spec = self._suggestion_spec(plan)
+        word = self._suggestion_strategy(request.strategy, None)
+        spec = request.definitions[0] if request.definitions else None
+        parent = getattr(spec, "parent", None) or getattr(request.table, "name", request.table)
         if spec is None or word is None:
-            parent = self._suggestion_parent(plan)
             if spec is None:
                 reason = (
                     "the plan yields no concrete partition definition, so there "
@@ -44,22 +38,17 @@ class PostgresPartitionAddSuggestionMixin(PostgresPartitionSuggestionBase):
                     "PostgreSQL can create partitions only under a RANGE, LIST "
                     "or HASH parent; the requested strategy has no mechanism."
                 )
-            return PartitionAddSuggestion(
-                False,
-                reason=reason,
-                property_reports=partition_property_reports(
-                    ("table", "definitions"),
-                    ("table",) if parent else (),
-                    {
-                        "table": "the plan names no parent table for the new partition.",
-                        "definitions": (
-                            "the plan yields no concrete partition definition to attach."
-                        ),
-                    },
-                ),
+            reasons = {
+                "table": "the plan names no parent table for the new partition.",
+                "definitions": ("the plan yields no concrete partition definition to attach."),
+            }
+            reports = partition_property_reports(
+                request.requested,
+                ("table",) if parent else (),
+                {name: reasons.get(name, reason) for name in request.requested},
             )
+            return PartitionAddSuggestion(False, reason=reason, property_reports=reports)
         name = getattr(spec, "name", None)
-        parent = getattr(spec, "parent", None) or self._suggestion_parent(plan)
         bounds = dict(getattr(spec, "bounds", None) or {})
         if not name or not parent or not bounds:
             if not name:
@@ -73,34 +62,30 @@ class PostgresPartitionAddSuggestionMixin(PostgresPartitionSuggestionBase):
                 honoured.append("table")
             if name and bounds:
                 honoured.append("definitions")
-            return PartitionAddSuggestion(
-                False,
-                reason=reason,
-                property_reports=partition_property_reports(
-                    ("table", "definitions"),
-                    honoured,
-                    {
-                        "table": "either the spec or the plan must name the parent table.",
-                        "definitions": (
-                            "a concrete definition needs both a name and FOR VALUES bounds."
-                        ),
-                    },
-                ),
+            reasons = {
+                "table": "either the spec or the plan must name the parent table.",
+                "definitions": ("a concrete definition needs both a name and FOR VALUES bounds."),
+            }
+            reports = partition_property_reports(
+                request.requested,
+                honoured,
+                {name: reasons.get(name, reason) for name in request.requested},
             )
+            return PartitionAddSuggestion(False, reason=reason, property_reports=reports)
         statement = PostgresCreatePartitionStatement(
             self,
             partition_name=name,
             parent_table=parent,
             partition_type=word,
             partition_values=bounds,
-            schema=self._suggestion_schema(plan),
-            parent_schema=self._suggestion_schema(plan),
+            schema=getattr(request.table, "schema_name", None),
+            parent_schema=getattr(request.table, "schema_name", None),
             partition_clause=self._suggestion_child_clause(spec),
         )
         return PartitionAddSuggestion(
             (statement,),
             property_reports=partition_property_reports(
-                ("table", "definitions"),
+                request.requested,
                 ("table", "definitions"),
             ),
         )
