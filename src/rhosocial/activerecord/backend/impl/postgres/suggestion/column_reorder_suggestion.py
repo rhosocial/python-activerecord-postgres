@@ -6,12 +6,14 @@ The ``ALTER TABLE`` reference has no column-position clause: there is no
 in-place primitives are ``RENAME COLUMN`` and ``ALTER COLUMN ... TYPE``; changing
 a column's *position* is a table rebuild (new table, copy, swap). The honest
 answer is therefore the explicit "unsupported" state for every point, and the
-refusal states the rebuild as the alternative.
+refusal names the ``REBUILD`` fallback kind while its reason spells the rebuild
+out.
 """
 
 from dataclasses import replace
 
 from rhosocial.activerecord.backend.suggestion import (
+    ChangePointFallback,
     ColumnReorderSuggestion,
     suggestion_property_reports,
 )
@@ -39,7 +41,8 @@ class PostgresColumnReorderSuggestionMixin:
         reason = (
             "PostgreSQL has no column-position clause: RENAME COLUMN and "
             "SET DATA TYPE cannot change a column's ordinal position, so moving "
-            "a column requires a table rebuild."
+            "a column requires a table rebuild -- rebuild the table with the "
+            "wanted column order."
         )
         reasons = {
             "table_name": "an in-place statement cannot reorder this table's columns.",
@@ -50,7 +53,7 @@ class PostgresColumnReorderSuggestionMixin:
         return replace(
             point,
             operations=False,
-            alternatives=("rebuild the table with the wanted column order",),
+            alternatives=(ChangePointFallback.REBUILD,),
             reason=reason,
             property_reports=suggestion_property_reports(_PROPERTIES, (), reasons),
         )

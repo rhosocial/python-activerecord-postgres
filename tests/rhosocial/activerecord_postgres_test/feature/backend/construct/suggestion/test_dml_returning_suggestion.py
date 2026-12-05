@@ -12,6 +12,7 @@ import pytest
 
 from rhosocial.activerecord.backend.suggestion.definitions import (
     DMLOperation,
+    DMLReturningFallback,
     DMLReturningRequest,
     DMLReturningSuggestion,
     FollowUpKeySource,
@@ -392,13 +393,19 @@ def test_a_none_mechanism_names_the_reason_and_the_available_alternative():
     view = _suggest(_WITH_RETURNING, object_kind=ObjectKind.VIEW)
     assert view.mechanism is ReturningMechanism.NONE
     assert view.reason
-    assert view.alternatives == ("write to a table instead of a view",)
+    assert view.alternatives == (DMLReturningFallback.WRITABLE_OBJECT,)
+    assert "write to a table instead of a view" in view.reason
     assert all(report.honoured is False for report in view.property_reports)
 
     keyless = _suggest(_PRE_RETURNING)
     assert keyless.mechanism is ReturningMechanism.NONE
     assert keyless.reason
-    assert keyless.alternatives
+    assert keyless.alternatives == (
+        DMLReturningFallback.NEWER_VERSION,
+        DMLReturningFallback.SUPPLY_KEY,
+    )
+    assert "use PostgreSQL 8.2 or later so RETURNING can hand the row back" in keyless.reason
+    assert "supply natural_key or caller_key so a follow-up read can find the row" in keyless.reason
     assert all(report.honoured is False for report in keyless.property_reports)
 
 

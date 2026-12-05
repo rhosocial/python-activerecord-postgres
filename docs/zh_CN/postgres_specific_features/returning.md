@@ -55,6 +55,11 @@ PostgreSQL 没有 `last_insert_id`，生成键只能由 `INSERT ... RETURNING` �
 - DELETE **在写入之前**读取：按 `PRIMARY_KEY` 或 `WRITE_PREDICATE` 读取 ——
   DELETE 一旦提交该行就不存在了，之后再读什么也找不到。
 
+拒绝同样不是沉默的：`NONE` 会给出理由，并给出能产生结果的
+`DMLReturningFallback` 兜底类型 —— 目标是视图时为 `WRITABLE_OBJECT`，8.2 之前的
+服务器为 `NEWER_VERSION`，请求未携带任何键时为 `SUPPLY_KEY`；具体措辞仍留在
+`reason` 中。
+
 `FOLLOW_UP` 不是一句空话：它携带 `FollowUpReadPlan`，说明 `timing`、
 `key_source` 以及是否加行锁。单行回读使用 `SINGLE` scope，并与写入共享同一事务：
 回读必须看到写入产生的那一版数据，更弱的保证无法承诺“你写入的那一行”。写入之前的

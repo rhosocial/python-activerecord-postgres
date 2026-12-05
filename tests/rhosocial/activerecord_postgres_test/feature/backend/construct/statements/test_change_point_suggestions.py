@@ -44,6 +44,7 @@ from rhosocial.activerecord.backend.expression.statements.ddl_table import (
 from rhosocial.activerecord.backend.expression.types import DataType
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
 from rhosocial.activerecord.backend.suggestion import (
+    ChangePointFallback,
     ColumnReorderSuggestion,
     PartitionRequest,
     PartitionSchemeChangeSuggestion,
@@ -133,6 +134,8 @@ def test_column_reorder_is_explicitly_unsupported_with_documented_reason():
     answer = dialect.suggest_column_reorder(point)
     assert answer.operations is False
     assert answer.state == "unaddressable"
+    assert answer.alternatives == (ChangePointFallback.REBUILD,)
+    assert "rebuild the table with the wanted column order" in answer.reason
     doc = dialect.suggest_column_reorder.__doc__
     assert "RENAME COLUMN" in doc and "SET DATA TYPE" in doc and "rebuild" in doc
 
@@ -214,7 +217,10 @@ def test_constraint_change_without_a_name_is_false():
     point = TableConstraintChangeSuggestion(
         table_name="events", old_constraints=(_freeze(unnamed),), new_constraints=()
     )
-    assert dialect.suggest_table_constraint_change(point).operations is False
+    answer = dialect.suggest_table_constraint_change(point)
+    assert answer.operations is False
+    assert answer.alternatives == (ChangePointFallback.SUPPLY_FIELD,)
+    assert "name the constraint in its declaration" in answer.reason
 
 
 # ---- constraints recovered from the enriched live declarations
@@ -286,6 +292,8 @@ def test_constraint_add_from_frozen_projection_without_declaration_stays_false()
     answer = dialect.suggest_table_constraint_change(point)
     assert answer.operations is False
     assert answer.state == "unaddressable"
+    assert answer.alternatives == (ChangePointFallback.SUPPLY_DECLARATION,)
+    assert "pass the live TableConstraint in new_constraint_declarations" in answer.reason
 
 
 def test_constraint_add_with_unspellable_branch_from_declaration_is_false():
@@ -306,6 +314,8 @@ def test_constraint_add_with_unspellable_branch_from_declaration_is_false():
     answer = dialect.suggest_table_constraint_change(point)
     assert answer.operations is False
     assert answer.state == "unaddressable"
+    assert answer.alternatives == (ChangePointFallback.OTHER_CLAUSE,)
+    assert "declare a constraint kind PostgreSQL can add" in answer.reason
 
 
 def test_constraint_add_with_not_valid_trait_gate():
@@ -490,7 +500,10 @@ def test_index_change_with_frozen_expression_column_or_predicate_is_false():
         point = TableIndexChangeSuggestion(
             table_name="events", old_indexes=(), new_indexes=(_freeze(index),)
         )
-        assert dialect.suggest_table_index_change(point).operations is False
+        answer = dialect.suggest_table_index_change(point)
+        assert answer.operations is False
+        assert answer.alternatives == (ChangePointFallback.SUPPLY_DECLARATION,)
+        assert "pass the live IndexDefinition in new_index_declarations" in answer.reason
 
 
 def test_index_change_reuses_live_expression_nodes():
@@ -510,7 +523,10 @@ def test_drop_index_concurrently_is_gated_by_version():
     point = TableIndexChangeSuggestion(
         table_name="events", old_indexes=(_freeze(index),), new_indexes=()
     )
-    assert _dialect((17, 0, 0)).suggest_table_index_change(point).operations is False
+    answer = _dialect((17, 0, 0)).suggest_table_index_change(point)
+    assert answer.operations is False
+    assert answer.alternatives == (ChangePointFallback.OTHER_CLAUSE,)
+    assert "omit the CONCURRENTLY qualifier in the declaration" in answer.reason
     operations = _dialect((18, 0, 0)).suggest_table_index_change(point).operations
     assert _sql(operations) == ['DROP INDEX CONCURRENTLY "idx_created"']
 
@@ -626,14 +642,22 @@ def test_drop_index_concurrently_from_enriched_declaration_is_version_gated():
 
 
 @pytest.mark.parametrize(
-    ("version", "option"),
+    ("version", "option", "prose"),
     [
-        ((9, 4, 0), {"if_not_exists": True}),
-        ((10, 0, 0), {"include_columns": ["b"]}),
-        ((10, 0, 0), {"concurrent": True}),
+        (
+            (9, 4, 0),
+            {"if_not_exists": True},
+            "omit the IF NOT EXISTS qualifier in the declaration",
+        ),
+        ((10, 0, 0), {"include_columns": ["b"]}, "omit INCLUDE from the declaration"),
+        (
+            (10, 0, 0),
+            {"concurrent": True},
+            "omit the CONCURRENTLY qualifier in the declaration",
+        ),
     ],
 )
-def test_index_unsupported_options_from_declaration_stay_false(version, option):
+def test_index_unsupported_options_from_declaration_stay_false(version, option, prose):
     dialect = _dialect(version)
     live = IndexDefinition(dialect, "idx_opt", ["a"], **option)
     point = TableIndexChangeSuggestion(
@@ -645,6 +669,8 @@ def test_index_unsupported_options_from_declaration_stay_false(version, option):
     answer = dialect.suggest_table_index_change(point)
     assert answer.operations is False
     assert answer.state == "unaddressable"
+    assert answer.alternatives == (ChangePointFallback.OTHER_CLAUSE,)
+    assert prose in answer.reason
 
 
 def test_index_change_with_no_difference_and_declarations_is_absent():
@@ -674,6 +700,8 @@ def test_scheme_adoption_is_explicitly_unsupported_not_a_clause_fragment():
     answer = dialect.suggest_partition_scheme_change(point)
     assert answer.operations is False
     assert answer.state == "unaddressable"
+    assert answer.alternatives == (ChangePointFallback.MIGRATION,)
+    assert "create the table with partitioning at CREATE TABLE time" in answer.reason
     doc = dialect.suggest_partition_scheme_change.__doc__
     assert "CREATE TABLE" in doc and "standalone" in doc
 
@@ -686,6 +714,8 @@ def test_scheme_removal_is_explicitly_unsupported_not_a_drop_table():
     answer = dialect.suggest_partition_scheme_change(point)
     assert answer.operations is False
     assert answer.state == "unaddressable"
+    assert answer.alternatives == (ChangePointFallback.REBUILD,)
+    assert "rebuild the table without partitioning and copy its rows" in answer.reason
     doc = dialect.suggest_partition_scheme_change.__doc__
     for word in ("data-preserving rebuild", "CREATE TABLE", "copy", "swap", "authorized"):
         assert word in doc
@@ -701,6 +731,8 @@ def test_scheme_switch_is_false_because_postgres_cannot_alter_partitioning():
     answer = dialect.suggest_partition_scheme_change(point)
     assert answer.operations is False
     assert answer.state == "unaddressable"
+    assert answer.alternatives == (ChangePointFallback.REBUILD,)
+    assert "rebuild the table as a new partitioned table and copy its data" in answer.reason
 
 
 def test_scheme_with_no_change_is_absent():
@@ -723,6 +755,20 @@ def test_scheme_with_unsupported_method_or_no_keys_is_false():
             table_name="events", new_partition=_freeze(clause)
         )
         assert dialect.suggest_partition_scheme_change(point).operations is False
+
+
+def test_scheme_projection_that_lost_its_key_facts_asks_for_the_live_clause():
+    """A projection without keys cannot be guessed: supply the declaration."""
+    dialect = _dialect()
+    no_keys = ("params", (("keys", ()), ("method", "HASH")))
+    point = PartitionSchemeChangeSuggestion(table_name="events", new_partition=_freeze(no_keys))
+    answer = dialect.suggest_partition_scheme_change(point)
+    assert answer.operations is False
+    assert answer.alternatives == (ChangePointFallback.SUPPLY_DECLARATION,)
+    assert (
+        "pass the live PartitionClause in old_partition_declaration / "
+        "new_partition_declaration" in answer.reason
+    )
 
 
 @pytest.mark.parametrize("version", [None, (14, 0, 0), (17, 0, 0), (18, 0, 0)])
@@ -855,6 +901,10 @@ def test_every_refusal_names_a_reason_and_reports_the_fields_it_reads():
         assert answer.table_name == point.table_name
         assert answer.reason
         assert answer.alternatives
+        # The fallback is a closed vocabulary; the words live in the reason.
+        assert all(
+            isinstance(alternative, ChangePointFallback) for alternative in answer.alternatives
+        )
         assert [report.name for report in answer.property_reports] == list(
             _REFUSAL_PROPERTIES[type(point)]
         )

@@ -20,6 +20,7 @@ from dataclasses import replace
 from typing import Any, Dict, Optional, Tuple
 
 from rhosocial.activerecord.backend.suggestion import (
+    ChangePointFallback,
     TableConstraintChangeSuggestion,
     suggestion_property_reports,
 )
@@ -35,11 +36,20 @@ _PROPERTIES = (
     "new_constraint_declarations",
 )
 
+#: Name the constraint a ``DROP CONSTRAINT`` statement has to carry.
+_NAMED_CONSTRAINT_ALTERNATIVE = (ChangePointFallback.SUPPLY_FIELD,)
+
+#: Supply the live node: a frozen projection cannot say what its branch was.
+_LIVE_DECLARATION_ALTERNATIVE = (ChangePointFallback.SUPPLY_DECLARATION,)
+
+#: Declare a kind this dialect can spell with ``ADD CONSTRAINT``.
+_SPELLABLE_KIND_ALTERNATIVE = (ChangePointFallback.OTHER_CLAUSE,)
+
 
 def _refuse(
     point: TableConstraintChangeSuggestion,
     reason: str,
-    alternatives: Tuple[str, ...] = (),
+    alternatives: Tuple[ChangePointFallback, ...] = (),
     reasons: Optional[Dict[str, str]] = None,
 ) -> TableConstraintChangeSuggestion:
     """Keep the asked-for point and explain why no chain is produced."""
@@ -165,8 +175,9 @@ class PostgresTableConstraintChangeSuggestionMixin:
                 point,
                 "PostgreSQL names a constraint in DROP CONSTRAINT; an unnamed "
                 "declaration cannot be identified without inventing a "
-                "server-generated name.",
-                ("name the constraint in its declaration",),
+                "server-generated name, so name the constraint in its "
+                "declaration.",
+                _NAMED_CONSTRAINT_ALTERNATIVE,
             )
 
         removed = [
@@ -193,18 +204,18 @@ class PostgresTableConstraintChangeSuggestionMixin:
                     point,
                     "a frozen constraint projection cannot say whether its "
                     "branch was PRIMARY KEY or UNIQUE, so no constraint kind "
-                    "is invented.",
-                    ("pass the live TableConstraint in new_constraint_declarations",),
+                    "is invented; pass the live TableConstraint in "
+                    "new_constraint_declarations.",
+                    _LIVE_DECLARATION_ALTERNATIVE,
                 )
             if not _spellable_constraint(self, constraint):
                 return _refuse(
                     point,
                     "the declared constraint kind, or a trait PostgreSQL allows "
-                    "on it, cannot be spelled by ALTER TABLE ADD CONSTRAINT.",
-                    (
-                        "declare a constraint kind PostgreSQL can add: PRIMARY KEY, "
-                        "UNIQUE, CHECK, FOREIGN KEY, or a supported EXCLUDE",
-                    ),
+                    "on it, cannot be spelled by ALTER TABLE ADD CONSTRAINT; "
+                    "declare a constraint kind PostgreSQL can add: PRIMARY "
+                    "KEY, UNIQUE, CHECK, FOREIGN KEY, or a supported EXCLUDE.",
+                    _SPELLABLE_KIND_ALTERNATIVE,
                 )
             replacements[name] = constraint
 

@@ -23,6 +23,7 @@ from dataclasses import replace
 from typing import Any, Dict, Optional, Tuple
 
 from rhosocial.activerecord.backend.suggestion import (
+    ChangePointFallback,
     PartitionRequest,
     PartitionSchemeChangeSuggestion,
     PartitionStrategy,
@@ -48,7 +49,7 @@ _PROPERTIES = (
 def _refuse(
     point: PartitionSchemeChangeSuggestion,
     reason: str,
-    alternatives: Tuple[str, ...] = (),
+    alternatives: Tuple[ChangePointFallback, ...] = (),
 ) -> PartitionSchemeChangeSuggestion:
     """Keep the asked-for point and explain why no chain is produced."""
     return replace(
@@ -167,11 +168,10 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
             return _refuse(
                 point,
                 "the frozen partition projection lost the strategy or key "
-                "facts a real clause needs, so no strategy or key is invented.",
-                (
-                    "pass the live PartitionClause in old_partition_declaration / "
-                    "new_partition_declaration",
-                ),
+                "facts a real clause needs, so no strategy or key is invented; "
+                "pass the live PartitionClause in "
+                "old_partition_declaration / new_partition_declaration.",
+                (ChangePointFallback.SUPPLY_DECLARATION,),
             )
         if old is None and new is None:
             return PartitionSchemeChangeSuggestion(operations=None)
@@ -202,15 +202,18 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
                 return _refuse(
                     point,
                     "adopting a partitioning scheme yields only a CREATE TABLE "
-                    "PARTITION BY fragment, not a standalone executable statement.",
-                    ("create the table with partitioning at CREATE TABLE time",),
+                    "PARTITION BY fragment, not a standalone executable "
+                    "statement; create the table with partitioning at CREATE "
+                    "TABLE time.",
+                    (ChangePointFallback.MIGRATION,),
                 )
             return _refuse(
                 point,
                 "removing partitioning would yield a destructive DROP TABLE; "
                 "a data-preserving rebuild is an explicitly authorized plan, "
-                "not a suggestion chain.",
-                ("rebuild the table without partitioning and copy its rows",),
+                "not a suggestion chain; rebuild the table without "
+                "partitioning and copy its rows.",
+                (ChangePointFallback.REBUILD,),
             )
         if projection(point.old_partition) == projection(point.new_partition):
             return PartitionSchemeChangeSuggestion(operations=None)
@@ -219,6 +222,7 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
         return _refuse(
             point,
             "PostgreSQL cannot change a parent's partitioning scheme in place; "
-            "switching schemes is a data-preserving rebuild.",
-            ("rebuild the table as a new partitioned table and copy its data",),
+            "switching schemes is a data-preserving rebuild -- rebuild the "
+            "table as a new partitioned table and copy its data.",
+            (ChangePointFallback.REBUILD,),
         )

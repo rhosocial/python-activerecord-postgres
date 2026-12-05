@@ -59,6 +59,11 @@ when that read runs:
 - DELETE reads **before the write**, by `PRIMARY_KEY` or `WRITE_PREDICATE` —
   once the DELETE commits the row is gone, so a later read finds nothing.
 
+A refusal is never silent either: `NONE` names the reason and the
+`DMLReturningFallback` kind that would produce a result — `WRITABLE_OBJECT` for
+a view, `NEWER_VERSION` for a pre-8.2 server, `SUPPLY_KEY` for a request that
+carries no key — while the words themselves stay in the `reason`.
+
 `FOLLOW_UP` is never a bare promise: it carries a `FollowUpReadPlan` with the
 `timing`, the `key_source` and whether the read takes a row lock. A single-row
 follow-up uses `SINGLE` scope and shares the write's transaction: the read must

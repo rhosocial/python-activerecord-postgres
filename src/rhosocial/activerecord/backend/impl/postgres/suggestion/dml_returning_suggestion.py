@@ -22,8 +22,9 @@ removes.
 
 Every answer reports all six request properties. A mechanism that does return a
 row honours them; a refusal (``NONE``) names the reason and, where one exists,
-the alternative that would produce a result. A bulk follow-up read is reported
-as not honoured because one read returns one row.
+the ``DMLReturningFallback`` kind that would produce a result -- the words
+themselves stay in the reason. A bulk follow-up read is reported as not
+honoured because one read returns one row.
 
 The mechanism is a value, not SQL: this module reads only the request and the
 dialect's own version, and renders nothing.
@@ -33,6 +34,7 @@ from typing import Any, Iterable, Mapping, Optional, Tuple
 
 from rhosocial.activerecord.backend.suggestion.definitions import (
     DMLOperation,
+    DMLReturningFallback,
     DMLReturningRequest,
     DMLReturningSuggestion,
     FollowUpKeySource,
@@ -72,8 +74,8 @@ _NOT_WRITABLE = DMLReturningSuggestion(
     result=ReturningResult.NONE,
     columns=ReturningColumns.NONE,
     scope=ReturningScope.NONE,
-    alternatives=("write to a table instead of a view",),
-    reason="PostgreSQL does not assume a view is writable.",
+    alternatives=(DMLReturningFallback.WRITABLE_OBJECT,),
+    reason="PostgreSQL does not assume a view is writable: write to a table instead of a view.",
     property_reports=_reports(
         (),
         {
@@ -95,12 +97,14 @@ _NO_RETURN = DMLReturningSuggestion(
     columns=ReturningColumns.NONE,
     scope=ReturningScope.NONE,
     alternatives=(
-        "use PostgreSQL 8.2 or later so RETURNING can hand the row back",
-        "supply natural_key or caller_key so a follow-up read can find the row",
+        DMLReturningFallback.NEWER_VERSION,
+        DMLReturningFallback.SUPPLY_KEY,
     ),
     reason=(
         "this PostgreSQL version has no RETURNING and the request supplies no "
-        "key a follow-up read could use, so no identity comes back."
+        "key a follow-up read could use, so no identity comes back; use "
+        "PostgreSQL 8.2 or later so RETURNING can hand the row back, or supply "
+        "natural_key or caller_key so a follow-up read can find the row."
     ),
     property_reports=_reports(
         (),
