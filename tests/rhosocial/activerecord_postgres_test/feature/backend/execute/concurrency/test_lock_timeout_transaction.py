@@ -33,11 +33,9 @@ from rhosocial.activerecord.backend.suggestion import (
     FollowUpLock,
     FollowUpTiming,
     ReturningColumns,
-    ReturningConsistency,
     ReturningMechanism,
     ReturningResult,
     ReturningScope,
-    ReturningValueType,
     follow_up_read,
 )
 from rhosocial.activerecord.field import IntegerPKMixin
@@ -85,13 +83,10 @@ def _follow_up_plan() -> DMLReturningSuggestion:
         mechanism=ReturningMechanism.FOLLOW_UP,
         result=ReturningResult.ROW,
         columns=ReturningColumns.ANY,
-        value_type=ReturningValueType.ANY,
         scope=ReturningScope.SINGLE,
-        consistency=ReturningConsistency.SAME_TRANSACTION,
         follow_up=follow_up_read(
             FollowUpKeySource.PRIMARY_KEY,
             timing=FollowUpTiming.BEFORE_WRITE,
-            consistency=ReturningConsistency.SAME_TRANSACTION,
             lock=FollowUpLock.ROW,
         ),
     )

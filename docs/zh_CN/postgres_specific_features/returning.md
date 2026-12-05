@@ -41,11 +41,12 @@ PostgreSQL 没有 `last_insert_id`，生成键只能由 `INSERT ... RETURNING` �
 拿不到。方言的 `suggest_dml_returning` 按操作回答，由对应的
 `supports_returning_insert/update/delete` 能力探测把关（自 8.2 起三者都可用）：
 
-- INSERT、UPDATE、DELETE 在对应探测为真时回答 `RETURNING`；
+- INSERT、UPDATE、DELETE 在对应探测为真时回答即时行（`mechanism=IMMEDIATE`、
+  `result=ROW`、`columns=ANY`）；
 - 单行写入的 `scope=SINGLE`；
 - 批量写入的 `scope=PER_ROW`：每个写入行返回一行，因此每个模型都能回填。
 
-没有 `RETURNING` 时回答 `FOLLOW_UP`，而操作决定这次回读发生在何时：
+没有即时行时回答 `FOLLOW_UP`，而操作决定这次回读发生在何时：
 
 - INSERT **在写入之后**读取：调用方自带键时按 `PRIMARY_KEY` 读取，否则自然键按
   `NATURAL_KEY` 读取；两者都没有时为 `NONE`（无法标识该行）；
@@ -55,11 +56,11 @@ PostgreSQL 没有 `last_insert_id`，生成键只能由 `INSERT ... RETURNING` �
   DELETE 一旦提交该行就不存在了，之后再读什么也找不到。
 
 `FOLLOW_UP` 不是一句空话：它携带 `FollowUpReadPlan`，说明 `timing`、
-`key_source`、列范围、所需的一致性以及是否加行锁。单行回读使用 `SINGLE`
-scope，且一律在 `SAME_TRANSACTION` 中执行：回读必须与写入共享同一事务，才能看到
-写入产生的那一版数据，更弱的保证无法承诺“你写入的那一行”。写入之前的回读还会加
-行锁（`lock=ROW`），保证捕获到的行就是 DELETE 要删除的那一行；写入之后的回读不加
-锁（`lock=NONE`），因为写入本身会持有该行直到提交。其它机制一律不带该计划。完整决策流程见核心文档
+`key_source` 以及是否加行锁。单行回读使用 `SINGLE` scope，并与写入共享同一事务：
+回读必须看到写入产生的那一版数据，更弱的保证无法承诺“你写入的那一行”。写入之前的
+回读还会加行锁（`lock=ROW`），保证捕获到的行就是 DELETE 要删除的那一行；写入之后的
+回读不加锁（`lock=NONE`），因为写入本身会持有该行直到提交。其它机制一律不带该计划。
+完整决策流程见核心文档
 [DML 写回](https://github.com/rhosocial/python-activerecord/blob/main/docs/zh_CN/backend/dml_returning.md)。
 
 ## 使用场景

@@ -2,9 +2,10 @@
 """PostgreSQL's answer to how a write hands the affected record back.
 
 PostgreSQL has no ``last_insert_id``: a generated key is read either out of the
-written row (``RETURNING``, 8.2+) or not at all. The suggestion therefore never
-answers with ``LAST_INSERT_ID``; without ``RETURNING`` the caller either has a
-key it can re-read by (natural or caller-supplied) or gets no identity back.
+written row (the immediate row answer, ``RETURNING``, 8.2+) or not at all. The
+suggestion therefore never answers with an immediate scalar identity; without
+the immediate row the caller either has a key it can re-read by (natural or
+caller-supplied) or gets no identity back.
 
 The answer is operation-aware. INSERT and UPDATE read the row back after the
 write, by the key or the write predicate. DELETE cannot: once the row is gone a
@@ -12,12 +13,12 @@ later read finds nothing, so the follow-up must run before the write. Returning
 rows from a DELETE is only possible when the engine hands them back with the
 statement itself, i.e. through ``RETURNING``.
 
-``FOLLOW_UP`` always carries a ``FollowUpReadPlan``: timing, key source, column
-scope, the consistency the read needs and whether it takes a row lock. A
-follow-up read shares the write's transaction, because only then does it see
-the version the write produced; no weaker guarantee can promise "the row you
-wrote". A before-write read additionally takes a row lock so the row it
-captures is the row the DELETE then removes.
+``FOLLOW_UP`` always carries a ``FollowUpReadPlan``: timing, key source and
+whether the read takes a row lock. A follow-up read shares the write's
+transaction, because only then does it see the version the write produced; no
+weaker guarantee can promise "the row you wrote". A before-write read
+additionally takes a row lock so the row it captures is the row the DELETE then
+removes.
 
 Every answer reports all six request properties. A mechanism that does return a
 row honours them; a refusal (``NONE``) names the reason and, where one exists,
@@ -39,11 +40,9 @@ from rhosocial.activerecord.backend.suggestion.definitions import (
     FollowUpTiming,
     ObjectKind,
     ReturningColumns,
-    ReturningConsistency,
     ReturningMechanism,
     ReturningResult,
     ReturningScope,
-    ReturningValueType,
     follow_up_read,
     suggestion_property_reports,
 )
@@ -72,9 +71,7 @@ _NOT_WRITABLE = DMLReturningSuggestion(
     mechanism=ReturningMechanism.NONE,
     result=ReturningResult.NONE,
     columns=ReturningColumns.NONE,
-    value_type=ReturningValueType.NONE,
     scope=ReturningScope.NONE,
-    consistency=ReturningConsistency.NONE,
     alternatives=("write to a table instead of a view",),
     reason="PostgreSQL does not assume a view is writable.",
     property_reports=_reports(
@@ -96,9 +93,7 @@ _NO_RETURN = DMLReturningSuggestion(
     mechanism=ReturningMechanism.NONE,
     result=ReturningResult.NONE,
     columns=ReturningColumns.NONE,
-    value_type=ReturningValueType.NONE,
     scope=ReturningScope.NONE,
-    consistency=ReturningConsistency.NONE,
     alternatives=(
         "use PostgreSQL 8.2 or later so RETURNING can hand the row back",
         "supply natural_key or caller_key so a follow-up read can find the row",
@@ -123,15 +118,13 @@ _NO_RETURN = DMLReturningSuggestion(
 
 
 def _returning_plan(bulk: bool) -> DMLReturningSuggestion:
-    """``RETURNING`` is per row on PostgreSQL, so a bulk write answers every row."""
+    """The immediate row answer: ``RETURNING`` is per row on PostgreSQL."""
     return DMLReturningSuggestion(
         writable=True,
-        mechanism=ReturningMechanism.RETURNING,
+        mechanism=ReturningMechanism.IMMEDIATE,
         result=ReturningResult.ROW,
         columns=ReturningColumns.ANY,
-        value_type=ReturningValueType.ANY,
         scope=ReturningScope.PER_ROW if bulk else ReturningScope.SINGLE,
-        consistency=ReturningConsistency.NONE,
         property_reports=_reports(_REQUEST_PROPERTIES),
     )
 
@@ -145,7 +138,6 @@ def _follow_up_plan(
     a row lock: without it another transaction could replace the row between
     the read and the DELETE, and the captured row would not be the deleted one.
     """
-    consistency = ReturningConsistency.SAME_TRANSACTION
     lock = FollowUpLock.ROW if timing is FollowUpTiming.BEFORE_WRITE else FollowUpLock.NONE
     honoured = tuple(name for name in _REQUEST_PROPERTIES if not (bulk and name == "bulk"))
     reasons = (
@@ -158,10 +150,8 @@ def _follow_up_plan(
         mechanism=ReturningMechanism.FOLLOW_UP,
         result=ReturningResult.ROW,
         columns=ReturningColumns.ANY,
-        value_type=ReturningValueType.ANY,
         scope=ReturningScope.SINGLE,
-        consistency=consistency,
-        follow_up=follow_up_read(key_source, timing=timing, consistency=consistency, lock=lock),
+        follow_up=follow_up_read(key_source, timing=timing, lock=lock),
         property_reports=_reports(honoured, reasons),
     )
 

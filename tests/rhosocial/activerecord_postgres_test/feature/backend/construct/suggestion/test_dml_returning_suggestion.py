@@ -3,7 +3,7 @@
 
 No server is needed: the suggestion reads only the version and the frozen
 request. The cases pin the facts that separate PostgreSQL from the
-``last_insert_id`` backends -- there is no identity shortcut here, a pre-8.2
+scalar-identity backends -- there is no identity shortcut here, a pre-8.2
 server can only re-read by a key the caller already knows, and a DELETE has to
 be read before it runs because the row disappears afterwards.
 """
@@ -20,11 +20,9 @@ from rhosocial.activerecord.backend.suggestion.definitions import (
     ObjectKind,
     PrimaryKeyShape,
     ReturningColumns,
-    ReturningConsistency,
     ReturningMechanism,
     ReturningResult,
     ReturningScope,
-    ReturningValueType,
 )
 from rhosocial.activerecord.backend.suggestion.protocols import (
     DMLReturningSuggestionSupport,
@@ -82,21 +80,16 @@ def _suggest(version, **kwargs):
     return _dialect(version).suggest_dml_returning(_request(**kwargs))
 
 
-def _assert_follow_up(plan, *, timing, key_source, consistency, lock):
+def _assert_follow_up(plan, *, timing, key_source, lock):
     """A follow-up answer is executable: the recipe matches the top-level value."""
     assert plan.mechanism is ReturningMechanism.FOLLOW_UP
     assert plan.result is ReturningResult.ROW
     assert plan.columns is ReturningColumns.ANY
-    assert plan.value_type is ReturningValueType.ANY
     assert plan.scope is ReturningScope.SINGLE
-    assert plan.consistency is consistency
 
     assert plan.follow_up is not None
     assert plan.follow_up.timing is timing
     assert plan.follow_up.key_source is key_source
-    assert plan.follow_up.columns is ReturningColumns.ANY
-    assert plan.follow_up.scope is ReturningScope.SINGLE
-    assert plan.follow_up.consistency is consistency
     assert plan.follow_up.lock is lock
 
 
@@ -142,9 +135,7 @@ def test_a_view_is_never_writable(version, operation):
     assert plan.mechanism is ReturningMechanism.NONE
     assert plan.result is ReturningResult.NONE
     assert plan.columns is ReturningColumns.NONE
-    assert plan.value_type is ReturningValueType.NONE
     assert plan.scope is ReturningScope.NONE
-    assert plan.consistency is ReturningConsistency.NONE
     assert plan.follow_up is None
 
 
@@ -158,12 +149,10 @@ def test_returning_answers_a_single_write_with_the_whole_row(operation):
     plan = _suggest(_WITH_RETURNING, operation=operation)
 
     assert plan.writable is True
-    assert plan.mechanism is ReturningMechanism.RETURNING
+    assert plan.mechanism is ReturningMechanism.IMMEDIATE
     assert plan.result is ReturningResult.ROW
     assert plan.columns is ReturningColumns.ANY
-    assert plan.value_type is ReturningValueType.ANY
     assert plan.scope is ReturningScope.SINGLE
-    assert plan.consistency is ReturningConsistency.NONE
     assert plan.follow_up is None
 
 
@@ -171,9 +160,8 @@ def test_returning_answers_a_single_write_with_the_whole_row(operation):
 def test_returning_answers_every_row_of_a_bulk_write(operation):
     plan = _suggest(_WITH_RETURNING, bulk=True, operation=operation)
 
-    assert plan.mechanism is ReturningMechanism.RETURNING
+    assert plan.mechanism is ReturningMechanism.IMMEDIATE
     assert plan.scope is ReturningScope.PER_ROW
-    assert plan.consistency is ReturningConsistency.NONE
     assert plan.follow_up is None
 
 
@@ -193,7 +181,7 @@ def test_returning_does_not_depend_on_the_primary_key_or_the_known_key(
         operation=operation,
     )
 
-    assert plan.mechanism is ReturningMechanism.RETURNING
+    assert plan.mechanism is ReturningMechanism.IMMEDIATE
     assert plan.result is ReturningResult.ROW
     assert plan.scope is ReturningScope.SINGLE
     assert plan.follow_up is None
@@ -206,10 +194,10 @@ def test_returning_does_not_depend_on_the_primary_key_or_the_known_key(
 
 @pytest.mark.parametrize("primary_key", _PK_SHAPES)
 def test_a_table_without_a_known_key_returns_nothing_on_old_servers(primary_key):
-    """There is no last_insert_id on PostgreSQL, even for a generated integer key.
+    """There is no scalar identity answer on PostgreSQL, even for a generated integer key.
 
-    A single integer identity is exactly the shape that would qualify for
-    ``LAST_INSERT_ID`` elsewhere; here the only honest answer is "writable, but
+    A single integer identity is exactly the shape that would qualify for an
+    immediate scalar identity elsewhere; here the only honest answer is "writable, but
     no identity comes back".
     """
     plan = _suggest(_PRE_RETURNING, primary_key=primary_key)
@@ -218,9 +206,7 @@ def test_a_table_without_a_known_key_returns_nothing_on_old_servers(primary_key)
     assert plan.mechanism is ReturningMechanism.NONE
     assert plan.result is ReturningResult.NONE
     assert plan.columns is ReturningColumns.NONE
-    assert plan.value_type is ReturningValueType.NONE
     assert plan.scope is ReturningScope.NONE
-    assert plan.consistency is ReturningConsistency.NONE
     assert plan.follow_up is None
 
 
@@ -247,7 +233,6 @@ def test_a_known_key_makes_an_insert_follow_up_possible_on_old_servers(
         plan,
         timing=FollowUpTiming.AFTER_WRITE,
         key_source=expected_key_source,
-        consistency=ReturningConsistency.SAME_TRANSACTION,
         lock=FollowUpLock.NONE,
     )
 
@@ -260,11 +245,9 @@ def test_insert_follow_up_keeps_the_single_scope_for_a_bulk_write():
         plan,
         timing=FollowUpTiming.AFTER_WRITE,
         key_source=FollowUpKeySource.NATURAL_KEY,
-        consistency=ReturningConsistency.SAME_TRANSACTION,
         lock=FollowUpLock.NONE,
     )
     assert plan.scope is ReturningScope.SINGLE
-    assert plan.follow_up.scope is ReturningScope.SINGLE
 
 
 def test_a_bulk_insert_without_a_known_key_returns_nothing_on_old_servers():
@@ -307,7 +290,6 @@ def test_an_update_reads_the_row_back_after_the_write(
         plan,
         timing=FollowUpTiming.AFTER_WRITE,
         key_source=expected_key_source,
-        consistency=ReturningConsistency.SAME_TRANSACTION,
         lock=FollowUpLock.NONE,
     )
     assert plan.scope is ReturningScope.SINGLE
@@ -339,7 +321,6 @@ def test_a_delete_reads_the_row_before_it_disappears(
         plan,
         timing=FollowUpTiming.BEFORE_WRITE,
         key_source=expected_key_source,
-        consistency=ReturningConsistency.SAME_TRANSACTION,
         lock=FollowUpLock.ROW,
     )
     assert plan.scope is ReturningScope.SINGLE
@@ -364,7 +345,7 @@ def test_the_version_decides_whether_returning_exists(version, has_returning, op
     plan = _suggest(version, operation=operation)
 
     if has_returning:
-        assert plan.mechanism is ReturningMechanism.RETURNING
+        assert plan.mechanism is ReturningMechanism.IMMEDIATE
         assert plan.scope is ReturningScope.SINGLE
         assert plan.follow_up is None
         return
@@ -423,7 +404,7 @@ def test_a_none_mechanism_names_the_reason_and_the_available_alternative():
 
 def test_returning_honours_every_request_property():
     plan = _suggest(_WITH_RETURNING, bulk=True)
-    assert plan.mechanism is ReturningMechanism.RETURNING
+    assert plan.mechanism is ReturningMechanism.IMMEDIATE
     assert all(report.honoured for report in plan.property_reports)
 
 

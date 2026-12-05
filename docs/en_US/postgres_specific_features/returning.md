@@ -42,13 +42,14 @@ RETURNING` or not at all. The dialect's `suggest_dml_returning` answers per
 operation, gated by the matching `supports_returning_insert/update/delete`
 probe (all three exist from 8.2):
 
-- INSERT, UPDATE and DELETE answer `RETURNING` when their probe is true;
+- INSERT, UPDATE and DELETE answer an immediate row (`mechanism=IMMEDIATE`,
+  `result=ROW`, `columns=ANY`) when their probe is true;
 - a single-row write gets `scope=SINGLE`;
 - a bulk write gets `scope=PER_ROW` — one row is returned per written row, so
   every model can be backfilled.
 
-Without `RETURNING`, the answer is `FOLLOW_UP`, and the operation decides when
-that read runs:
+Without the immediate row, the answer is `FOLLOW_UP`, and the operation decides
+when that read runs:
 
 - INSERT reads **after the write**; a caller-supplied key reads by
   `PRIMARY_KEY`, otherwise a natural key reads by `NATURAL_KEY`, and with
@@ -59,11 +60,10 @@ that read runs:
   once the DELETE commits the row is gone, so a later read finds nothing.
 
 `FOLLOW_UP` is never a bare promise: it carries a `FollowUpReadPlan` with the
-`timing`, `key_source`, column scope, required consistency and whether the read
-takes a row lock. A single-row follow-up uses `SINGLE` scope and always runs in
-`SAME_TRANSACTION`: the read must share the write's transaction to see the
-version the write produced, and no weaker guarantee can promise "the row you
-wrote". A before-write read additionally takes a row lock (`lock=ROW`) so the
+`timing`, the `key_source` and whether the read takes a row lock. A single-row
+follow-up uses `SINGLE` scope and shares the write's transaction: the read must
+see the version the write produced, and no weaker guarantee can promise "the row
+you wrote". A before-write read additionally takes a row lock (`lock=ROW`) so the
 captured row is the row the DELETE removes; an after-write read takes no lock
 (`lock=NONE`), because the write already holds the row until commit. Every
 other mechanism carries no plan. See the core
