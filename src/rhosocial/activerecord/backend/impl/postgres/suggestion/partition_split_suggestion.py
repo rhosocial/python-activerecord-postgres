@@ -16,6 +16,8 @@ The engine-neutral answer is therefore the explicit "no such mechanism"
 """
 
 from rhosocial.activerecord.backend.suggestion import (
+    PartitionFallback,
+    PartitionProperty,
     PartitionRequest,
     PartitionSplitSuggestion,
     partition_property_reports,
@@ -35,21 +37,24 @@ class PostgresPartitionSplitSuggestionMixin(PostgresPartitionSuggestionBase):
         The ``ALTER TABLE`` reference exposes only ATTACH PARTITION and DETACH
         PARTITION for partition maintenance, so a split has to be performed as
         a detached source plus attached replacement partitions. The answer is
-        the explicit "no such mechanism" on every server version.
+        the explicit "no such mechanism" on every server version; the
+        fallback kind names that mechanism, the reason spells it out.
         """
         reason = (
             "community PostgreSQL has no SPLIT PARTITION statement on any "
             "version; the ALTER TABLE reference offers only ATTACH PARTITION "
-            "and DETACH PARTITION for partition maintenance."
+            "and DETACH PARTITION for partition maintenance, so a split is "
+            "performed by detaching the source partition and attaching the "
+            "replacement partitions."
         )
         reasons = {
-            "table": "no split statement consumes the table name.",
-            "source": "no split statement consumes the source partition.",
-            "target": "no split statement consumes the target partitions.",
+            PartitionProperty.TABLE: "no split statement consumes the table name.",
+            PartitionProperty.SOURCE: "no split statement consumes the source partition.",
+            PartitionProperty.TARGET: "no split statement consumes the target partitions.",
         }
         return PartitionSplitSuggestion(
             False,
-            alternatives=("detach the source partition and attach replacement partitions",),
+            alternatives=(PartitionFallback.DETACH_ATTACH,),
             reason=reason,
             property_reports=partition_property_reports(
                 request.requested,

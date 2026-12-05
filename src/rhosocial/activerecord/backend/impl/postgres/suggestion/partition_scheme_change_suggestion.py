@@ -25,6 +25,7 @@ from typing import Any, Dict, Optional, Tuple
 from rhosocial.activerecord.backend.suggestion import (
     PartitionRequest,
     PartitionSchemeChangeSuggestion,
+    PartitionStrategy,
     suggestion_property_reports,
 )
 
@@ -118,11 +119,13 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
         if not columns:
             return _UNUSABLE
 
-        from rhosocial.activerecord.backend.expression.column_types import Column
-
-        from ....expression.statements import PartitionClause
-
-        strategy = PartitionClause(self, word, [Column(self, name) for name in columns])
+        # Keep the declared word, even when it is outside RANGE/LIST/HASH: the
+        # partition answers own that decision. A word the vocabulary does not
+        # name travels as itself; the named ones travel as the member.
+        try:
+            strategy = PartitionStrategy(word)
+        except ValueError:
+            strategy = word
         return PartitionRequest.for_table_alter(strategy, table=table_name)
 
     def _scheme_answers(self, request: PartitionRequest) -> Dict[str, Any]:

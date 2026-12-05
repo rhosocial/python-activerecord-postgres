@@ -4,10 +4,18 @@
 No server is required. Each method is exercised on a real PostgresDialect with a
 concrete PostgresPartitionPlan / PartitionSpec, and the returned operations are
 real expression nodes that render through the dialect's own formatters.
+
+The closed vocabularies are exercised as enums: the request carries
+``PartitionStrategy`` / ``PartitionProperty`` / ``PartitionSubpartition`` members
+and a refusal names its mechanism with a ``PartitionFallback`` member. The words
+they carry are unchanged, so an artifact written before the enums still round
+trips.
 """
 
 from dataclasses import replace
 from datetime import date
+
+import pytest
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
 from rhosocial.activerecord.backend.expression.column_types.column import Column
@@ -15,7 +23,6 @@ from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import (
     DropTableStatement,
     PartitionByHashClause,
-    PartitionByListClause,
     PartitionByRangeClause,
     PartitionClause,
 )
@@ -35,10 +42,14 @@ from rhosocial.activerecord.backend.suggestion import (
     PartitionAddSuggestion,
     PartitionBuildSuggestion,
     PartitionDropSuggestion,
+    PartitionFallback,
     PartitionMergeSuggestion,
+    PartitionProperty,
     PartitionRequest,
     PartitionRetentionSuggestion,
     PartitionSplitSuggestion,
+    PartitionStrategy,
+    PartitionSubpartition,
     PartitionTableAlterSuggestion,
     PartitionTableDropSuggestion,
 )
@@ -64,16 +75,22 @@ CASES = [
     ("retention", PartitionRetentionSuggestionSupport, PartitionRetentionSuggestion),
 ]
 
-#: The plan facts each answer actually consumes, in request order.
+#: The plan facts each answer actually consumes, in request order. The
+#: properties are enum members; the words they carry are the contract.
 REQUESTED_PROPERTIES = {
-    "build": ("strategy", "keys", "definitions"),
-    "add": ("table", "definitions"),
-    "drop": ("table", "names"),
-    "split": ("table", "source", "target"),
-    "retention": ("strategy", "cutoff", "definitions", "table"),
-    "table_alter": ("table", "strategy"),
-    "table_drop": ("table",),
-    "merge": ("strategy",),
+    "build": (PartitionProperty.STRATEGY, PartitionProperty.KEYS, PartitionProperty.DEFINITIONS),
+    "add": (PartitionProperty.TABLE, PartitionProperty.DEFINITIONS),
+    "drop": (PartitionProperty.TABLE, PartitionProperty.NAMES),
+    "split": (PartitionProperty.TABLE, PartitionProperty.SOURCE, PartitionProperty.TARGET),
+    "retention": (
+        PartitionProperty.STRATEGY,
+        PartitionProperty.CUTOFF,
+        PartitionProperty.DEFINITIONS,
+        PartitionProperty.TABLE,
+    ),
+    "table_alter": (PartitionProperty.TABLE, PartitionProperty.STRATEGY),
+    "table_drop": (PartitionProperty.TABLE,),
+    "merge": (PartitionProperty.STRATEGY,),
 }
 
 
@@ -86,20 +103,8 @@ def _assert_property_reports(suggestion, name):
             assert report.reason, (name, report.name)
 
 
-_CLAUSE_TYPES = {
-    "RANGE": PartitionByRangeClause,
-    "LIST": PartitionByListClause,
-    "HASH": PartitionByHashClause,
-}
-
-
 def _dialect():
     return PostgresDialect(version=(14, 0, 0))
-
-
-def _strategy(dialect, word, *columns):
-    """A strategy clause carrying ``word`` over the given key columns."""
-    return _CLAUSE_TYPES[word](dialect, [Column(dialect, name) for name in columns])
 
 
 def _range_plan():
@@ -114,7 +119,7 @@ def _range_plan():
 
 def _empty_plan():
     """A valid plan that generates no concrete partition spec."""
-    return PostgresPartitionPlan(parent="orders", method="RANGE", columns=("created_at",))
+    return PostgresPartitionPlan(parent="orders", method="RANGE", columns=("created_at"))
 
 
 def _plan_columns(plan):
@@ -134,38 +139,45 @@ def _plan_specs(plan):
         return ()
 
 
-def _request(intent, dialect, plan):
+def _request(intent, dialect, plan, subpartition=None):
     """Build the explicit ``PartitionRequest`` for ``intent`` from a plan double."""
     word = plan if isinstance(plan, str) else getattr(plan, "method", None)
-    columns = _plan_columns(plan)
-    strategy = _strategy(dialect, word, *columns) if word in _CLAUSE_TYPES else word
     table = getattr(plan, "parent", None)
     definitions = _plan_specs(plan)
     names = (definitions[0].name,) if definitions else ()
     requested = REQUESTED_PROPERTIES[intent]
+    # A word the vocabulary names travels as its member; a word it does not
+    # (or no word at all, from a bare object) travels as itself -- the answer
+    # owns that decision.
+    try:
+        strategy = PartitionStrategy(word)
+    except ValueError:
+        strategy = word
     if intent == "build":
-        return PartitionRequest.for_build(
-            strategy, keys=columns, definitions=definitions, requested=requested
+        request = PartitionRequest.for_build(
+            strategy, keys=_plan_columns(plan), definitions=definitions, requested=requested
         )
-    if intent == "add":
-        return PartitionRequest.for_add(
+    elif intent == "add":
+        request = PartitionRequest.for_add(
             strategy, table=table, definitions=definitions, requested=requested
         )
-    if intent == "drop":
+    elif intent == "drop":
         request = PartitionRequest.for_drop(strategy, table=table, names=names, requested=requested)
         # ``names`` names the leaf; definitions carry the spec facts (leaf vs branch).
-        return replace(request, definitions=definitions) if definitions else request
-    if intent == "split":
-        return PartitionRequest.for_split(strategy, table=table, requested=requested)
-    if intent == "merge":
-        return PartitionRequest.for_merge(strategy, table=table, requested=requested)
-    if intent == "retention":
-        return PartitionRequest.for_retention(
+        request = replace(request, definitions=definitions) if definitions else request
+    elif intent == "split":
+        request = PartitionRequest.for_split(strategy, table=table, requested=requested)
+    elif intent == "merge":
+        request = PartitionRequest.for_merge(strategy, table=table, requested=requested)
+    elif intent == "retention":
+        request = PartitionRequest.for_retention(
             strategy, table=table, definitions=definitions, requested=requested
         )
-    if intent == "table_alter":
-        return PartitionRequest.for_table_alter(strategy, table=table, requested=requested)
-    return PartitionRequest.for_table_drop(strategy, table=table, requested=requested)
+    elif intent == "table_alter":
+        request = PartitionRequest.for_table_alter(strategy, table=table, requested=requested)
+    else:
+        request = PartitionRequest.for_table_drop(strategy, table=table, requested=requested)
+    return replace(request, subpartition=subpartition) if subpartition is not None else request
 
 
 def test_dialect_satisfies_all_eight_protocols_and_returns_right_dataclass():
@@ -175,6 +187,18 @@ def test_dialect_satisfies_all_eight_protocols_and_returns_right_dataclass():
         assert isinstance(dialect, protocol), name
         suggestion = getattr(dialect, "suggest_partition_" + name)(_request(name, dialect, plan))
         assert isinstance(suggestion, dataclass), name
+
+
+def test_request_carries_enum_vocabulary_members():
+    """The request speaks the closed vocabularies, not bare words."""
+    request = PartitionRequest.for_build(PartitionStrategy.RANGE, keys=("created_at",))
+    assert request.strategy is PartitionStrategy.RANGE
+    assert all(
+        isinstance(prop, PartitionProperty) for prop in request.requested
+    )
+    # A member equals the word it carries, so a historical spelling still reads.
+    assert request.strategy == "RANGE"
+    assert PartitionProperty.KEYS == "keys"
 
 
 def test_build_renders_partition_by_clause_for_supported_method():
@@ -191,6 +215,37 @@ def test_build_renders_partition_by_clause_for_supported_method():
 def test_build_refuses_non_partition_strategy():
     dialect = _dialect()
     assert dialect.suggest_partition_build(_request("build", dialect, "KEY")).operations is False
+
+
+def test_build_reports_subpartition_as_the_child_level_mechanism():
+    """A nested declaration rides on the children, never on the parent clause.
+
+    PostgreSQL has no ``SUBPARTITION BY`` word, so the build answer returns the
+    parent clause and reports where the nested ``PARTITION BY`` is expressed --
+    on each child partition's own CREATE TABLE statement (the add answer).
+    """
+    dialect = _dialect()
+    request = replace(
+        _request("build", dialect, _range_plan()),
+        requested=(
+            PartitionProperty.STRATEGY,
+            PartitionProperty.KEYS,
+            PartitionProperty.SUBPARTITION,
+        ),
+        subpartition=PartitionSubpartition(
+            strategy=PartitionStrategy.HASH, keys=("tenant_bucket",), count=4
+        ),
+    )
+    suggestion = dialect.suggest_partition_build(request)
+    # The parent declaration itself is still actionable.
+    assert isinstance(suggestion.operations, tuple) and len(suggestion.operations) == 1
+    by_name = {report.name: report for report in suggestion.property_reports}
+    sub_report = by_name[PartitionProperty.SUBPARTITION]
+    assert sub_report.honoured is False
+    assert "SUBPARTITION BY" in sub_report.reason
+    assert "PARTITION OF" in sub_report.reason
+    # No clause was faked onto the parent.
+    assert suggestion.operations[0].method == "RANGE"
 
 
 def test_table_drop_renders_drop_table():
@@ -285,6 +340,158 @@ def test_add_hash_and_list_plans_render_for_values():
     statement = dialect.suggest_partition_add(_request("add", dialect, list_plan)).operations[0]
     assert isinstance(statement, PostgresCreatePartitionStatement)
     assert "FOR VALUES IN" in statement.to_sql()[0]
+
+
+def test_add_renders_nested_subpartition_clause():
+    """A typed subpartition declaration lands on the child as PARTITION BY.
+
+    The mechanism is PostgreSQL's own: a child partition that is itself
+    partitioned declares its nested strategy on its CREATE TABLE statement.
+    """
+    dialect = _dialect()
+    plan = PostgresPartitionPlan(
+        parent="events",
+        method="HASH",
+        columns="tenant",
+        policy=HashPolicy(modulus=2, remainders=(0,)),
+    )
+    request = _request(
+        "add",
+        dialect,
+        plan,
+        subpartition=PartitionSubpartition(
+            strategy=PartitionStrategy.HASH, keys=("tenant",), count=2
+        ),
+    )
+    suggestion = dialect.suggest_partition_add(request)
+    assert isinstance(suggestion.operations, tuple) and len(suggestion.operations) == 1
+    statement = suggestion.operations[0]
+    assert isinstance(statement, PostgresCreatePartitionStatement)
+    assert isinstance(statement.partition_clause, PartitionByHashClause)
+    sql, params = statement.to_sql()
+    assert sql == (
+        'CREATE TABLE "events_p0" PARTITION OF "events" '
+        'FOR VALUES WITH (MODULUS 2, REMAINDER 0) '
+        'PARTITION BY HASH ("tenant")'
+    )
+    assert params == ()
+
+
+def test_add_renders_nested_subpartition_with_multi_column_range_keys():
+    """A nested RANGE clause renders every key column in order."""
+    dialect = _dialect()
+    plan = _range_plan()
+    request = _request(
+        "add",
+        dialect,
+        plan,
+        subpartition=PartitionSubpartition(
+            strategy=PartitionStrategy.RANGE, keys=("tenant_id", "created_at")
+        ),
+    )
+    statement = dialect.suggest_partition_add(request).operations[0]
+    sql, params = statement.to_sql()
+    assert 'PARTITION BY RANGE ("tenant_id", "created_at")' in sql
+    # The nested clause renders after the branch's own FOR VALUES bounds.
+    assert sql.index("FOR VALUES FROM") < sql.index("PARTITION BY RANGE")
+    assert params == ()
+
+
+def test_add_nested_subpartition_refuses_unsupported_strategy():
+    """No PostgreSQL word spells the requested nested strategy: refuse, do not fake."""
+    dialect = _dialect()
+    request = _request(
+        "add",
+        dialect,
+        _range_plan(),
+        subpartition=PartitionSubpartition(strategy=PartitionStrategy.KEY, keys=("id",)),
+    )
+    suggestion = dialect.suggest_partition_add(request)
+    assert suggestion.operations is False
+    assert suggestion.alternatives == (PartitionFallback.REBUILD,)
+    assert suggestion.reason
+    _assert_property_reports(suggestion, "add")
+    by_name = {report.name: report for report in suggestion.property_reports}
+    assert by_name[PartitionProperty.DEFINITIONS].honoured is True
+
+
+def test_add_nested_subpartition_refuses_without_keys():
+    """A nested PARTITION BY clause needs at least one key expression."""
+    dialect = _dialect()
+    request = _request(
+        "add",
+        dialect,
+        _range_plan(),
+        subpartition=PartitionSubpartition(strategy=PartitionStrategy.HASH),
+    )
+    suggestion = dialect.suggest_partition_add(request)
+    assert suggestion.operations is False
+    assert suggestion.alternatives == (PartitionFallback.SUPPLY_FIELD,)
+    assert "key" in suggestion.reason
+    _assert_property_reports(suggestion, "add")
+
+
+def test_add_request_subpartition_wins_over_the_plan_spec_child_fields():
+    """The typed declaration is the request's own vocabulary and takes over."""
+    dialect = _dialect()
+    plan = PostgresPartitionPlan(
+        parent="events",
+        method="HASH",
+        columns="tenant",
+        policy=HashPolicy(modulus=2, remainders=(0,)),
+    )
+    request = _request(
+        "add",
+        dialect,
+        plan,
+        subpartition=PartitionSubpartition(
+            strategy=PartitionStrategy.LIST, keys=("region",)
+        ),
+    )
+    statement = dialect.suggest_partition_add(request).operations[0]
+    sql, _ = statement.to_sql()
+    assert 'PARTITION BY LIST ("region")' in sql
+
+
+def test_add_plan_spec_child_fields_still_render_nested_clause():
+    """The plan-driven path keeps its own (duck-typed) child facts."""
+    dialect = _dialect()
+    plan = PostgresPartitionPlan(
+        parent="events",
+        method="HASH",
+        columns="tenant",
+        modulus=2,
+        branches=(
+            HashBranch(
+                0,
+                child=RangePolicy(
+                    columns=("created_at",),
+                    bounds=((date(2024, 1, 1), date(2024, 2, 1)),),
+                ),
+            ),
+        ),
+    )
+    request = _request("add", dialect, plan)
+    statement = dialect.suggest_partition_add(request).operations[0]
+    assert isinstance(statement.partition_clause, PartitionByRangeClause)
+    sql, _ = statement.to_sql()
+    assert 'PARTITION BY RANGE ("created_at")' in sql
+
+
+def test_nested_list_subpartition_rejects_multi_column_keys_at_render():
+    """A two-key nested LIST clause builds but the dialect refuses to render it."""
+    dialect = _dialect()
+    request = _request(
+        "add",
+        dialect,
+        _range_plan(),
+        subpartition=PartitionSubpartition(
+            strategy=PartitionStrategy.LIST, keys=("region", "status")
+        ),
+    )
+    statement = dialect.suggest_partition_add(request).operations[0]
+    with pytest.raises(ValueError, match="exactly one key expression"):
+        statement.to_sql()
 
 
 def test_drop_leaf_is_detach_then_drop_chain():
@@ -394,11 +601,20 @@ def test_successful_answers_cover_requested_properties():
         _assert_property_reports(suggestion, name)
 
 
-def test_split_and_merge_name_their_real_alternative_mechanism():
-    """A refusal that has a real mechanism names it; the rest do not invent one."""
+def test_refusals_name_their_real_fallback_mechanism():
+    """A refusal that has a real mechanism names its kind; the rest do not."""
     dialect = _dialect()
     plan = _range_plan()
-    for name in ("split", "merge"):
+    fallbacks = {
+        "split": (PartitionFallback.DETACH_ATTACH,),
+        "merge": (PartitionFallback.DETACH_ATTACH,),
+        "table_alter": (PartitionFallback.REBUILD,),
+    }
+    for name, alternative in fallbacks.items():
         suggestion = getattr(dialect, "suggest_partition_" + name)(_request(name, dialect, plan))
-        assert suggestion.alternatives, name
+        assert suggestion.operations is False, name
+        assert suggestion.alternatives == alternative, name
+        # The prose that used to live in the alternative is kept in the reason.
+        assert suggestion.reason.strip(), name
     assert dialect.suggest_partition_build(_request("build", dialect, "KEY")).alternatives == ()
+    assert dialect.suggest_partition_add(_request("add", dialect, _empty_plan())).alternatives == ()

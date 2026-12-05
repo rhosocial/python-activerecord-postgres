@@ -14,7 +14,9 @@ The engine-neutral answer is therefore the explicit "no such mechanism"
 """
 
 from rhosocial.activerecord.backend.suggestion import (
+    PartitionFallback,
     PartitionMergeSuggestion,
+    PartitionProperty,
     PartitionRequest,
     partition_property_reports,
 )
@@ -33,22 +35,25 @@ class PostgresPartitionMergeSuggestionMixin(PostgresPartitionSuggestionBase):
         The ``ALTER TABLE`` reference exposes only ATTACH PARTITION and DETACH
         PARTITION for partition maintenance, so a merge has to be performed as
         detached sources plus an attached replacement partition. The answer is
-        the explicit "no such mechanism" on every server version.
+        the explicit "no such mechanism" on every server version; the fallback
+        kind names that mechanism, the reason spells it out.
         """
         reason = (
             "community PostgreSQL has no MERGE PARTITIONS statement on any "
             "version; the ALTER TABLE reference offers only ATTACH PARTITION "
-            "and DETACH PARTITION for partition maintenance."
+            "and DETACH PARTITION for partition maintenance, so a merge is "
+            "performed by detaching the source partitions and attaching one "
+            "replacement partition."
         )
         reasons = {
-            "strategy": (
+            PartitionProperty.STRATEGY: (
                 "no merge statement consumes the partitioning strategy; "
                 "the replacement partition is built with attach DDL."
             ),
         }
         return PartitionMergeSuggestion(
             False,
-            alternatives=("detach the source partitions and attach one replacement partition",),
+            alternatives=(PartitionFallback.DETACH_ATTACH,),
             reason=reason,
             property_reports=partition_property_reports(
                 request.requested,

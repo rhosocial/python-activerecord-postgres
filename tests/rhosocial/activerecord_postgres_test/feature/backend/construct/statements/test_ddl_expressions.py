@@ -486,6 +486,53 @@ class TestPartitionedTableCreation:
         with pytest.raises(ValueError, match="exactly one key expression"):
             expr.to_sql()
 
+    @pytest.mark.parametrize(
+        ("clause_type", "method", "bounds"),
+        [
+            (PartitionByRangeClause, "RANGE", {"from": "2026-01-01", "to": "2027-01-01"}),
+            (PartitionByListClause, "LIST", {"values": ["eu"]}),
+            (PartitionByHashClause, "HASH", {"modulus": 2, "remainder": 0}),
+        ],
+    )
+    def test_multi_column_keys_rendering_by_strategy(self, dialect, clause_type, method, bounds):
+        """Multi-column partition keys: RANGE and HASH render both columns.
+
+        A clause renders every key it carries in order, whether the clause
+        stands alone, rides a CREATE TABLE or is the nested clause of a child
+        partition. PostgreSQL's LIST grammar accepts exactly one key
+        expression, so the two-key LIST case is the refusal, not a rendering.
+        """
+        expected = 'PARTITION BY %s ("tenant_id", "created_at")' % method
+        keys = [Column(dialect, "tenant_id"), Column(dialect, "created_at")]
+        if method == "LIST":
+            with pytest.raises(ValueError, match="exactly one key expression"):
+                clause_type(dialect=dialect, keys=keys).to_sql()
+            return
+        sql, params = clause_type(dialect=dialect, keys=keys).to_sql()
+        assert sql == " " + expected
+        assert params == ()
+
+        # The same keys render on a CREATE TABLE and on a nested child clause.
+        table_sql, table_params = CreateTableStatement(
+            dialect=dialect,
+            table=Table(dialect, "tenanted_events"),
+            columns=[ColumnDefinition(dialect, "tenant_id", BigIntType(dialect=dialect))],
+            partition=clause_type(dialect=dialect, keys=keys),
+        ).to_sql()
+        assert expected in table_sql
+        assert table_params == ()
+
+        child_sql, child_params = PostgresCreatePartitionStatement(
+            dialect,
+            "tenanted_events_p0",
+            "tenanted_events",
+            method,
+            bounds,
+            partition_clause=clause_type(dialect=dialect, keys=keys),
+        ).to_sql()
+        assert expected in child_sql
+        assert child_params == ()
+
 
 class TestPartitionValue:
     """Test safe PostgreSQL partition bound value formatting."""

@@ -56,6 +56,47 @@ leaf = PostgresCreatePartitionStatement(
 )
 ```
 
+There is no `SUBPARTITION BY` word: the nested declaration is a `PARTITION BY`
+clause on the child's own statement, which is exactly what
+`supports_subpartitioning()` answers True for. The suggestion layer carries the
+intent as a typed `PartitionSubpartition` (`strategy`, `keys`, `count`,
+`definitions`) on the request, and `suggest_partition_add` renders it as the
+child's nested clause:
+
+```python
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionProperty, PartitionRequest, PartitionStrategy, PartitionSubpartition,
+)
+
+# The parent declaration is the whole of the build answer: the nested clause
+# cannot ride the parent, so build reports where it is expressed instead.
+build = dialect.suggest_partition_build(
+    PartitionRequest.for_build(
+        PartitionStrategy.HASH, keys=("tenant_bucket",),
+        subpartition=PartitionSubpartition(strategy=PartitionStrategy.RANGE,
+                                           keys=("created_at",)),
+    )
+)
+
+# Each child partition is created already partitioned. ``for_add`` has no
+# subpartition keyword yet, so the request is built directly.
+add = dialect.suggest_partition_add(
+    PartitionRequest(
+        strategy=PartitionStrategy.HASH,
+        requested=(PartitionProperty.TABLE, PartitionProperty.DEFINITIONS),
+        table="logs", definitions=specs,
+        subpartition=PartitionSubpartition(strategy=PartitionStrategy.RANGE,
+                                           keys=("created_at",)),
+    )
+)
+```
+
+When the requested nested strategy is outside RANGE/LIST/HASH, or the
+declaration carries no key, no clause can be built: the answer is an explicit
+`False` whose `alternatives` names the fallback kind (`REBUILD` for a
+replacement strategy, `SUPPLY_FIELD` for a missing key) rather than a faked
+clause.
+
 A parent primary key must contain every level's partition key. With a HASH
 parent on `tenant_bucket` and RANGE children on `created_at`, the parent key is
 `(id, tenant_bucket, created_at)`; PostgreSQL rejects a child that is itself
@@ -74,14 +115,12 @@ decisions stay with the application.
 
 ```python
 from datetime import datetime, timezone
-from rhosocial.activerecord.backend.expression.column_types.column import Column
-from rhosocial.activerecord.backend.expression.statements import (
-    PartitionByHashClause, PartitionByRangeClause,
-)
 from rhosocial.activerecord.backend.impl.postgres.partition import (
     HashBranch, PostgresPartitionPlan, RangePolicy,
 )
-from rhosocial.activerecord.backend.suggestion import PartitionRequest
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionRequest, PartitionStrategy,
+)
 
 start = datetime(2026, 1, 1, tzinfo=timezone.utc)
 plan = PostgresPartitionPlan(
@@ -100,28 +139,20 @@ plan = PostgresPartitionPlan(
 
 specs = tuple(plan.iter_specs())                   # derived branch/leaf specs
 
-# A strategy is a clause expression: the class names the word, the keys name
-# the partition columns.
-def _strategy(clause_type, column):
-    return clause_type(dialect, [Column(dialect, column)])
-
-# Each suggestion takes one PartitionRequest: the plan fields become its
-# keys / table / definitions, and the lifecycle verb selects the constructor.
+# Each suggestion takes one PartitionRequest: the strategy is a vocabulary
+# member (PartitionStrategy), the plan fields become its keys / table /
+# definitions, and the lifecycle verb selects the constructor.
 build = dialect.suggest_partition_build(
-    PartitionRequest.for_build(
-        _strategy(PartitionByRangeClause, "created_at"), keys=plan.columns
-    )
+    PartitionRequest.for_build(PartitionStrategy.HASH, keys=plan.columns)
 )
 adds = dialect.suggest_partition_add(
     PartitionRequest.for_add(
-        _strategy(PartitionByHashClause, "tenant_bucket"),
-        table=plan.parent, definitions=specs,
+        PartitionStrategy.HASH, table=plan.parent, definitions=specs
     )
 )
 retention = dialect.suggest_partition_retention(
     PartitionRequest.for_retention(
-        _strategy(PartitionByRangeClause, "created_at"),
-        table=plan.parent, definitions=specs,
+        PartitionStrategy.RANGE, table=plan.parent, definitions=specs
     )
 )
 ```

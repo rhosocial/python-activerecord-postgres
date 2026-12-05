@@ -47,6 +47,7 @@ from rhosocial.activerecord.backend.suggestion import (
     ColumnReorderSuggestion,
     PartitionRequest,
     PartitionSchemeChangeSuggestion,
+    PartitionStrategy,
     TableConstraintChangeSuggestion,
     TableIndexChangeSuggestion,
 )
@@ -94,6 +95,11 @@ def _index(dialect, name="idx_created", column="created_at", **kwargs):
 
 def _partition(dialect, word="HASH", column="id"):
     return PartitionClause(dialect, word, [Column(dialect, column)])
+
+
+def _strategy(word):
+    """A partition strategy as the request vocabulary carries it."""
+    return PartitionStrategy(word)
 
 
 def _sql(operations):
@@ -723,7 +729,7 @@ def test_scheme_with_unsupported_method_or_no_keys_is_false():
 def test_community_postgres_has_no_merge_or_split_partition(version):
     """Pin the corrected fact at every version, including the unset version."""
     dialect = _dialect(version) if version else PostgresDialect()
-    strategy = _partition(dialect)
+    strategy = _strategy("HASH")
     assert dialect.suggest_partition_merge(PartitionRequest.for_merge(strategy)).operations is False
     assert dialect.suggest_partition_split(PartitionRequest.for_split(strategy)).operations is False
     point = PartitionSchemeChangeSuggestion(
@@ -770,7 +776,7 @@ def test_scheme_adopt_and_abandon_stay_false_with_live_declarations(which):
 @pytest.mark.parametrize("version", [None, (14, 0, 0), (17, 0, 0), (18, 0, 0)])
 def test_merge_and_split_always_false_even_with_enriched_scheme(version):
     dialect = _dialect(version) if version else PostgresDialect()
-    strategy = _partition(dialect)
+    strategy = _strategy("HASH")
     assert dialect.suggest_partition_merge(PartitionRequest.for_merge(strategy)).operations is False
     assert dialect.suggest_partition_split(PartitionRequest.for_split(strategy)).operations is False
     point = PartitionSchemeChangeSuggestion(

@@ -9,8 +9,10 @@ have a mechanism here; LIST and HASH partitions are explicitly unsupported.
 from datetime import date, datetime
 
 from rhosocial.activerecord.backend.suggestion import (
+    PartitionProperty,
     PartitionRequest,
     PartitionRetentionSuggestion,
+    PartitionStrategy,
     partition_property_reports,
 )
 
@@ -32,26 +34,26 @@ class PostgresPartitionRetentionSuggestionMixin(PostgresPartitionSuggestionBase)
         partitions are explicitly unsupported.
         """
         word = self._suggestion_strategy(request.strategy, None)
-        if word != "RANGE":
+        if word != PartitionStrategy.RANGE.value:
             parent = getattr(request.table, "name", request.table)
             reason = (
                 "retention is date-bound and implemented only for RANGE "
                 "partitions; LIST and HASH partitions carry no dated cutoff."
             )
             reasons = {
-                "strategy": "retention has a mechanism only for RANGE partitioning.",
-                "cutoff": "no date cutoff can be evaluated without a RANGE partition.",
-                "definitions": (
+                PartitionProperty.STRATEGY: "retention has a mechanism only for RANGE partitioning.",
+                PartitionProperty.CUTOFF: "no date cutoff can be evaluated without a RANGE partition.",
+                PartitionProperty.DEFINITIONS: (
                     "retention does not consume concrete definitions outside a RANGE strategy."
                 ),
-                "table": "the plan names no partitioned parent table.",
+                PartitionProperty.TABLE: "the plan names no partitioned parent table.",
             }
             return PartitionRetentionSuggestion(
                 False,
                 reason=reason,
                 property_reports=partition_property_reports(
                     request.requested,
-                    ("table",) if parent else (),
+                    (PartitionProperty.TABLE,) if parent else (),
                     {prop: reasons.get(prop, reason) for prop in request.requested},
                 ),
             )
@@ -63,16 +65,17 @@ class PostgresPartitionRetentionSuggestionMixin(PostgresPartitionSuggestionBase)
                 "dated partition to retire."
             )
             reasons = {
-                "cutoff": "no concrete partition spec supplies a date bound.",
-                "definitions": "the plan yields no concrete partition definition.",
-                "table": "the plan names no partitioned parent table.",
+                PartitionProperty.CUTOFF: "no concrete partition spec supplies a date bound.",
+                PartitionProperty.DEFINITIONS: "the plan yields no concrete partition definition.",
+                PartitionProperty.TABLE: "the plan names no partitioned parent table.",
             }
             return PartitionRetentionSuggestion(
                 False,
                 reason=reason,
                 property_reports=partition_property_reports(
                     request.requested,
-                    ("strategy", "table") if parent else ("strategy",),
+                    (PartitionProperty.STRATEGY, PartitionProperty.TABLE) if parent
+                    else (PartitionProperty.STRATEGY,),
                     {prop: reasons.get(prop, reason) for prop in request.requested},
                 ),
             )
@@ -81,16 +84,16 @@ class PostgresPartitionRetentionSuggestionMixin(PostgresPartitionSuggestionBase)
             bound = (getattr(spec, "bounds", None) or {}).get("to")
         if not isinstance(bound, (date, datetime)):
             parent = getattr(spec, "parent", None) or getattr(request.table, "name", request.table)
-            honoured = ["strategy", "definitions"]
+            honoured = [PartitionProperty.STRATEGY, PartitionProperty.DEFINITIONS]
             if parent:
-                honoured.append("table")
+                honoured.append(PartitionProperty.TABLE)
             reason = (
                 "the concrete partition carries no date/datetime upper bound, "
                 "so it cannot be compared against a retention cutoff."
             )
             reasons = {
-                "cutoff": "the concrete partition's upper bound is not a date.",
-                "table": "neither the spec nor the plan names a parent table.",
+                PartitionProperty.CUTOFF: "the concrete partition's upper bound is not a date.",
+                PartitionProperty.TABLE: "neither the spec nor the plan names a parent table.",
             }
             return PartitionRetentionSuggestion(
                 False,
@@ -108,11 +111,15 @@ class PostgresPartitionRetentionSuggestionMixin(PostgresPartitionSuggestionBase)
                 reason = "the concrete partition spec carries no name."
             else:
                 reason = "neither the spec nor the plan names a parent table."
-            honoured = ["strategy", "cutoff", "definitions"]
+            honoured = [
+                PartitionProperty.STRATEGY,
+                PartitionProperty.CUTOFF,
+                PartitionProperty.DEFINITIONS,
+            ]
             if parent:
-                honoured.append("table")
+                honoured.append(PartitionProperty.TABLE)
             reasons = {
-                "table": "either the spec or the plan must name the parent table.",
+                PartitionProperty.TABLE: "either the spec or the plan must name the parent table.",
             }
             return PartitionRetentionSuggestion(
                 False,
@@ -127,6 +134,11 @@ class PostgresPartitionRetentionSuggestionMixin(PostgresPartitionSuggestionBase)
             self._suggestion_drop_chain(name, parent, getattr(request.table, "schema_name", None)),
             property_reports=partition_property_reports(
                 request.requested,
-                ("strategy", "cutoff", "definitions", "table"),
+                (
+                    PartitionProperty.STRATEGY,
+                    PartitionProperty.CUTOFF,
+                    PartitionProperty.DEFINITIONS,
+                    PartitionProperty.TABLE,
+                ),
             ),
         )
