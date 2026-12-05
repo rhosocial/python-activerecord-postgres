@@ -79,12 +79,10 @@ build = dialect.suggest_partition_build(
     )
 )
 
-# 每个一级子分区在创建时即带上二级分区。``for_add`` 尚无 subpartition 关键字，
-# 故直接构造请求。
+# 每个一级子分区在创建时即带上二级分区：``for_add`` 用 subpartition 声明承载嵌套分区。
 add = dialect.suggest_partition_add(
-    PartitionRequest(
-        strategy=PartitionStrategy.HASH,
-        requested=(PartitionProperty.TABLE, PartitionProperty.DEFINITIONS),
+    PartitionRequest.for_add(
+        PartitionStrategy.HASH,
         table="logs", definitions=specs,
         subpartition=PartitionSubpartition(strategy=PartitionStrategy.RANGE,
                                            keys=("created_at",)),

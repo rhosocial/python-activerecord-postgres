@@ -78,12 +78,11 @@ build = dialect.suggest_partition_build(
     )
 )
 
-# Each child partition is created already partitioned. ``for_add`` has no
-# subpartition keyword yet, so the request is built directly.
+# Each child partition is created already partitioned: ``for_add`` carries the
+# nested partitioning as the subpartition declaration.
 add = dialect.suggest_partition_add(
-    PartitionRequest(
-        strategy=PartitionStrategy.HASH,
-        requested=(PartitionProperty.TABLE, PartitionProperty.DEFINITIONS),
+    PartitionRequest.for_add(
+        PartitionStrategy.HASH,
         table="logs", definitions=specs,
         subpartition=PartitionSubpartition(strategy=PartitionStrategy.RANGE,
                                            keys=("created_at",)),
