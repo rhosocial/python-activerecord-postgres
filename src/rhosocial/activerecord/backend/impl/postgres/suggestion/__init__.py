@@ -24,7 +24,9 @@ from .data_type_suggestions import (
 from .specific_column_type_suggestion import PostgresSpecificColumnTypeSuggestionMixin
 from .specific_data_adapter_suggestion import PostgresSpecificDataAdapterSuggestionMixin
 from .specific_data_type_suggestion import PostgresSpecificDataTypeSuggestionMixin
+from .explain_format_suggestion import PostgresExplainFormatSuggestionMixin
 from .function_suggestion import PostgresFunctionSuggestionMixin
+from .index_type_suggestion import PostgresIndexTypeSuggestionMixin
 from .general_suggestions import (
     PostgresCreateTableLayoutSuggestionMixin,
     PostgresStringConcatenationSuggestionMixin,
@@ -57,7 +59,9 @@ __all__ = [
     "PostgresSpecificColumnTypeSuggestionMixin",
     "PostgresSpecificDataAdapterSuggestionMixin",
     "PostgresSpecificDataTypeSuggestionMixin",
+    "PostgresExplainFormatSuggestionMixin",
     "PostgresFunctionSuggestionMixin",
+    "PostgresIndexTypeSuggestionMixin",
     "PostgresCreateTableLayoutSuggestionMixin",
     "PostgresStringConcatenationSuggestionMixin",
     "PostgresDMLReturningSuggestionMixin",
