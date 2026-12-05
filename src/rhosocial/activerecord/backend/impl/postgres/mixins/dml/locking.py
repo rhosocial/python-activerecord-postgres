@@ -53,6 +53,18 @@ class PostgresLockingMixin:
         """FOR UPDATE SKIP LOCKED is native feature, PG 9.5+."""
         return self.version_at_least((9, 5, 0))
 
+    def supports_for_update_of(self) -> bool:
+        """PostgreSQL's ``OF`` names tables and aliases, not columns.
+
+        The framework API passes a column list, which PostgreSQL's
+        ``FOR UPDATE OF`` cannot express: the clause names the table (or its
+        alias) whose rows are locked, and a column name there is rejected by
+        the server. Answering ``False`` keeps the shared renderer and
+        ``for_update()`` from emitting ``OF "column"``; use a table/alias
+        when locking a specific relation.
+        """
+        return False
+
     def format_for_update_clause(self, expr) -> Tuple[str, tuple]:
         """Format PostgreSQL-specific FOR UPDATE expr.
 
@@ -64,20 +76,21 @@ class PostgresLockingMixin:
 
         Returns:
             Tuple of (SQL string, parameters tuple)
+
+        Raises:
+            UnsupportedFeatureError: If the lock strength or an option is
+                unavailable, or if ``of_columns`` is set: PostgreSQL's ``OF``
+                names tables/aliases, not the column list this API passes.
         """
         from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
         from rhosocial.activerecord.backend.expression import LockStrength
-
-        all_params = []
 
         strength = expr.strength
 
         # Check version support for lock strength
         if strength == LockStrength.UPDATE:
             if not self.supports_lock_strength_for_update():
-                raise UnsupportedFeatureError(
-                    self.name, "FOR UPDATE (unsupported lock strength)"
-                )
+                raise UnsupportedFeatureError(self.name, "FOR UPDATE (unsupported lock strength)")
         elif strength == LockStrength.NO_KEY_UPDATE:
             if not self.supports_lock_strength_no_key_update():
                 raise UnsupportedFeatureError(
@@ -85,14 +98,10 @@ class PostgresLockingMixin:
                 )
         elif strength == LockStrength.SHARE:
             if not self.supports_lock_strength_share():
-                raise UnsupportedFeatureError(
-                    self.name, "FOR SHARE (requires PostgreSQL 9.0+)"
-                )
+                raise UnsupportedFeatureError(self.name, "FOR SHARE (requires PostgreSQL 9.0+)")
         elif strength == LockStrength.KEY_SHARE:
             if not self.supports_lock_strength_key_share():
-                raise UnsupportedFeatureError(
-                    self.name, "FOR KEY SHARE (requires PostgreSQL 9.3+)"
-                )
+                raise UnsupportedFeatureError(self.name, "FOR KEY SHARE (requires PostgreSQL 9.3+)")
         else:
             raise UnsupportedFeatureError(
                 self.name, f"{strength.value} (unsupported lock strength)"
@@ -104,19 +113,11 @@ class PostgresLockingMixin:
         # which the server rejects (#14 C).
         sql_parts = [strength.phrase]
 
-        # Handle OF columns if specified
+        # The OF clause takes table/alias names in PostgreSQL, while this API
+        # passes a column list. Rendering it as ``OF "column"`` produces SQL the
+        # server rejects, so refuse here rather than send it.
         if expr.of_columns:
-            of_parts = []
-            for col in expr.of_columns:
-                if isinstance(col, str):
-                    of_parts.append(self.format_identifier(col))
-                else:
-                    # BaseExpression
-                    col_sql, col_params = col.to_sql()
-                    of_parts.append(col_sql)
-                    all_params.extend(col_params)
-            if of_parts:
-                sql_parts.append(f"OF {', '.join(of_parts)}")
+            raise UnsupportedFeatureError(self.name, "FOR UPDATE OF")
 
         # Handle NOWAIT/SKIP LOCKED options
         if expr.nowait:
@@ -125,9 +126,7 @@ class PostgresLockingMixin:
             sql_parts.append("NOWAIT")
         elif expr.skip_locked:
             if not self.supports_for_update_skip_locked():
-                raise UnsupportedFeatureError(
-                    self.name, "SKIP LOCKED (requires PostgreSQL 9.5+)"
-                )
+                raise UnsupportedFeatureError(self.name, "SKIP LOCKED (requires PostgreSQL 9.5+)")
             sql_parts.append("SKIP LOCKED")
 
-        return " ".join(sql_parts), tuple(all_params)
+        return " ".join(sql_parts), ()
