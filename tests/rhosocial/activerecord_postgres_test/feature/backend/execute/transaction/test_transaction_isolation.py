@@ -8,7 +8,10 @@ import pytest
 import pytest_asyncio
 from decimal import Decimal
 
-from rhosocial.activerecord.backend.errors import IsolationLevelError
+from rhosocial.activerecord.backend.errors import (
+    IsolationLevelError,
+    UnsupportedIsolationLevelError,
+)
 from rhosocial.activerecord.backend.transaction import IsolationLevel
 
 
@@ -118,6 +121,24 @@ class TestSyncTransactionIsolation:
         with postgres_backend.transaction():
             level = tx_manager.get_current_isolation_level()
             assert level == IsolationLevel.REPEATABLE_READ
+
+
+class TestIsolationLevelCapabilityGate:
+    """The manager applies the dialect's answer instead of downgrading it."""
+
+    def test_manager_accepts_a_supported_level(self, postgres_backend):
+        """A level PostgreSQL can spell is stored as requested."""
+        tx_manager = postgres_backend.transaction_manager
+        tx_manager.isolation_level = IsolationLevel.REPEATABLE_READ
+        assert tx_manager.isolation_level is IsolationLevel.REPEATABLE_READ
+
+    def test_manager_refuses_snapshot_and_keeps_the_previous_level(self, postgres_backend):
+        """SNAPSHOT is refused, and the level in force is left unchanged."""
+        tx_manager = postgres_backend.transaction_manager
+        tx_manager.isolation_level = IsolationLevel.READ_COMMITTED
+        with pytest.raises(UnsupportedIsolationLevelError):
+            tx_manager.isolation_level = IsolationLevel.SNAPSHOT
+        assert tx_manager.isolation_level is IsolationLevel.READ_COMMITTED
 
 
 class TestAsyncTransactionIsolation:

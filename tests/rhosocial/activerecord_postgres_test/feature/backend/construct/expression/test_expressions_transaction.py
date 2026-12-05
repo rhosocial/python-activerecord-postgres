@@ -205,6 +205,26 @@ class TestPostgreSQLTransactionCapabilities:
         """Test PostgreSQL supports transaction mode."""
         assert postgres_dialect.supports_transaction_mode() == True  # noqa: E712
 
+    def test_supports_the_sql_standard_isolation_levels(self, postgres_dialect):
+        """Test PostgreSQL can spell the four levels the SQL standard names."""
+        assert postgres_dialect.supports_isolation_level_read_uncommitted() is True
+        assert postgres_dialect.supports_isolation_level_read_committed() is True
+        assert postgres_dialect.supports_isolation_level_repeatable_read() is True
+        assert postgres_dialect.supports_isolation_level_serializable() is True
+
+    def test_refuses_snapshot_isolation_level(self, postgres_dialect):
+        """Test SNAPSHOT is refused: PostgreSQL's grammar has no such keyword."""
+        assert postgres_dialect.supports_isolation_level_snapshot() is False
+
+    def test_suggestion_lists_the_four_requestable_levels(self, postgres_dialect):
+        """Test the derived collection is exactly the four spellable levels."""
+        assert postgres_dialect.suggest_isolation_levels().levels == (
+            IsolationLevel.READ_UNCOMMITTED,
+            IsolationLevel.READ_COMMITTED,
+            IsolationLevel.REPEATABLE_READ,
+            IsolationLevel.SERIALIZABLE,
+        )
+
     def test_supports_isolation_level_in_begin(self, postgres_dialect):
         """Test PostgreSQL supports isolation level in BEGIN."""
         assert postgres_dialect.supports_isolation_level_in_begin() == True  # noqa: E712
