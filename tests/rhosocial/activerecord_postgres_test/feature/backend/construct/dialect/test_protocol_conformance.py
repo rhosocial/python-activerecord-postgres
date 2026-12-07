@@ -767,8 +767,6 @@ class TestExpressionDialectSeparation:
 
 
 class _PartitionCapabilitySurface(
-    postgres_mixins.PostgresPartitionMaintenanceMixin,
-    postgres_mixins.PostgresSubpartitionMaintenanceMixin,
     postgres_mixins.PostgresPartitionMixin,
 ):
     """The declaration and maintenance providers that answer PostgresPartitionSupport."""

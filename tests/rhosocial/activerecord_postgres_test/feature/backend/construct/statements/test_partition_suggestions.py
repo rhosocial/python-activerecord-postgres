@@ -396,7 +396,7 @@ def test_unspellable_operations_refuse_with_operation_alternatives(dialect, oper
 
 
 def test_concurrent_detach_on_an_old_server_is_refused(dialect, monkeypatch):
-    monkeypatch.setattr(dialect, "supports_concurrent_detach", lambda: False)
+    monkeypatch.setattr(dialect, "supports_detach_partition_concurrently", lambda: False)
     monkeypatch.setattr(dialect, "version", (13, 0, 0))
     request = _request(dialect, PartitionOperation.DETACH, concurrently=True)
     answer = dialect.suggest_partition_detach(request)

@@ -104,8 +104,6 @@ from .mixins import (
     PostgresHstoreMixin,
     # Native feature mixins, including the per-operation maintenance providers.
     PostgresPartitionMixin,
-    PostgresPartitionMaintenanceMixin,
-    PostgresSubpartitionMaintenanceMixin,
     PostgresPropertyGraphQueryMixin,
     PostgresIndexMixin,
     PostgresVacuumMixin,
@@ -438,10 +436,7 @@ class PostgresDialect(
     TableMixin,
     PostgresConstraintMixin,
     ConstraintMixin,
-    # Maintenance providers before the declaration mixin and the core bundle:
-    # the per-operation switches must resolve to this backend's probes.
-    PostgresPartitionMaintenanceMixin,
-    PostgresSubpartitionMaintenanceMixin,
+    # PostgresPartitionMixin composes both maintenance providers itself.
     PostgresPartitionMixin,
     PartitionMixin,
     PostgresIntrospectionCapabilityMixin,

@@ -13,6 +13,9 @@ from rhosocial.activerecord.backend.expression.bases import BaseExpression
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import PartitionClause
 
+from .partition_maintenance import PostgresPartitionMaintenanceMixin
+from .subpartition_maintenance import PostgresSubpartitionMaintenanceMixin
+
 if TYPE_CHECKING:
     from ...expression.statements.ddl import (
         PostgresPartitionValue,
@@ -35,7 +38,10 @@ def _inline_partition_string(value: str) -> str:
     return f"'{escaped}'"
 
 
-class PostgresPartitionMixin:
+class PostgresPartitionMixin(
+    PostgresPartitionMaintenanceMixin,
+    PostgresSubpartitionMaintenanceMixin,
+):
     """PostgreSQL partitioning enhancements implementation.
 
     All features are native, using version number for detection.
@@ -477,7 +483,7 @@ class PostgresPartitionMixin:
         parent_schema = expr.parent_schema if expr.parent_schema is not None else expr.schema
         parts.append(self._format_partition_table_ref(parent_schema, expr.parent_table))
 
-        if expr.concurrently and not self.supports_concurrent_detach():
+        if expr.concurrently and not self.supports_detach_partition_concurrently():
             raise ValueError("DETACH CONCURRENTLY requires PostgreSQL 14+")
         parts.append("DETACH PARTITION")
 

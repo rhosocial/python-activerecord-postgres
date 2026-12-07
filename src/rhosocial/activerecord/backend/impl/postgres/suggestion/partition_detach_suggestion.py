@@ -45,7 +45,7 @@ class PostgresPartitionDetachSuggestionMixin(PostgresPartitionSuggestionBase):
                 honoured=tuple(honoured),
                 reasons={PartitionProperty.NAMES: "the server reports no detach support"},
             )
-        concurrently = bool(request.concurrently) and bool(self.supports_concurrent_detach())
+        concurrently = bool(request.concurrently) and bool(self.supports_detach_partition_concurrently())
         if request.concurrently and not concurrently:
             return _refused(
                 request,

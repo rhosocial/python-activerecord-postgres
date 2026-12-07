@@ -76,7 +76,7 @@ class PostgresPartitionSupport(PartitionSupport, Protocol):
         """
         ...
 
-    def supports_concurrent_detach(self) -> bool:
+    def supports_detach_partition_concurrently(self) -> bool:
         """Whether CONCURRENTLY DETACH PARTITION is supported.
 
         Native feature, PostgreSQL 14+.
@@ -84,7 +84,7 @@ class PostgresPartitionSupport(PartitionSupport, Protocol):
         """
         ...
 
-    def supports_concurrent_attach(self) -> bool:
+    def supports_attach_partition_concurrently(self) -> bool:
         """Whether CONCURRENTLY ATTACH PARTITION is exposed.
 
         This implementation always reports False.

@@ -257,7 +257,7 @@ class PostgresPartitionSuggestionBase:
 
         table = Table(self, name, schema_name=schema)
         drop = DropTableStatement(self, table, if_exists=True)
-        if not self.supports_concurrent_detach():
+        if not self.supports_detach_partition_concurrently():
             return (drop,)
         detach = PostgresDetachPartitionStatement(
             self,

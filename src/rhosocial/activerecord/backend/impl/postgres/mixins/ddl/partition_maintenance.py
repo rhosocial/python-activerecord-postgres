@@ -38,11 +38,11 @@ class PostgresPartitionMaintenanceMixin:
         """``ALTER TABLE ... ATTACH PARTITION``, PG 10+."""
         return self.supports_table_partitioning()
 
-    def supports_concurrent_detach(self) -> bool:
+    def supports_detach_partition_concurrently(self) -> bool:
         """``DETACH PARTITION CONCURRENTLY`` arrived in PG 14."""
         return self.version_at_least((14, 0, 0))
 
-    def supports_concurrent_attach(self) -> bool:
+    def supports_attach_partition_concurrently(self) -> bool:
         """This implementation never exposes concurrent ATTACH PARTITION."""
         return False
 

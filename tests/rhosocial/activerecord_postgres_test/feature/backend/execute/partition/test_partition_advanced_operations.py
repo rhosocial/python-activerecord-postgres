@@ -504,7 +504,7 @@ class TestAdvancedPartitionOperations:
     ):
         """DETACH CONCURRENTLY should execute on PG 14+ outside restricted transactions."""
         dialect = postgres_backend.dialect
-        if not dialect.supports_concurrent_detach():
+        if not dialect.supports_detach_partition_concurrently():
             pytest.skip("DETACH CONCURRENTLY requires PostgreSQL 14+")
         sql, params = PostgresDetachPartitionStatement(
             dialect=dialect,

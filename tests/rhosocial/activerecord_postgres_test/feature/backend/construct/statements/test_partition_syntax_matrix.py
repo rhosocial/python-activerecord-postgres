@@ -171,7 +171,7 @@ def test_clause_statements_render(partition_syntax_case):
         )
         with pytest.raises(UnsupportedFeatureError):
             statement.to_sql()
-        assert dialect.supports_concurrent_attach() is False
+        assert dialect.supports_attach_partition_concurrently() is False
 
 
 def test_protocol_conformance(partition_syntax_case):
@@ -185,7 +185,7 @@ def test_protocol_conformance(partition_syntax_case):
     assert dialect.supports_attach_partition()
     assert dialect.supports_detach_partition()
 
-    expected_detach = dialect.supports_concurrent_detach()
+    expected_detach = dialect.supports_detach_partition_concurrently()
     assert expected_detach is True
-    assert dialect.supports_concurrent_attach() is False
+    assert dialect.supports_attach_partition_concurrently() is False
     assert dialect.supports_reorganize_partition() is False
