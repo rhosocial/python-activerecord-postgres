@@ -95,14 +95,12 @@ def get_postgres_protocols():
     from typing import runtime_checkable  # noqa: F401
 
     protocols = [
-        suggestion_protocols.PartitionBuildSuggestionSupport,
-        suggestion_protocols.PartitionTableDropSuggestionSupport,
-        suggestion_protocols.PartitionTableAlterSuggestionSupport,
-        suggestion_protocols.PartitionAddSuggestionSupport,
-        suggestion_protocols.PartitionDropSuggestionSupport,
-        suggestion_protocols.PartitionSplitSuggestionSupport,
-        suggestion_protocols.PartitionMergeSuggestionSupport,
-        suggestion_protocols.PartitionRetentionSuggestionSupport,
+        # Partition suggestion protocols are one-per-operation and are checked
+        # against the dialect's actual surface in the partition suggestion
+        # contract test, not pinned here as a legacy list. The capability
+        # protocols are composed by the dialect through the core mixins.
+        dialect_protocols.PartitionMaintenanceSupport,
+        dialect_protocols.SubpartitionMaintenanceSupport,
         # Migration change-point answers from core's change planner.
         suggestion_protocols.ColumnReorderSuggestionSupport,
         suggestion_protocols.TableConstraintChangeSuggestionSupport,
@@ -766,13 +764,23 @@ class TestExpressionDialectSeparation:
 # ============================================================================
 
 # Map from PostgreSQL-specific Protocol to corresponding Mixin class
+
+
+class _PartitionCapabilitySurface(
+    postgres_mixins.PostgresPartitionMaintenanceMixin,
+    postgres_mixins.PostgresSubpartitionMaintenanceMixin,
+    postgres_mixins.PostgresPartitionMixin,
+):
+    """The declaration and maintenance providers that answer PostgresPartitionSupport."""
+
+
 POSTGRES_PROTOCOL_MIXIN_PAIRS = [
     # Core protocols
     (postgres_protocols.PostgresExtensionSupport, postgres_mixins.PostgresExtensionMixin),
     (postgres_protocols.PostgresMaterializedViewSupport, postgres_mixins.PostgresMaterializedViewMixin),
     (postgres_protocols.PostgresTableSupport, postgres_mixins.PostgresTableMixin),
     # DDL protocols
-    (postgres_protocols.PostgresPartitionSupport, postgres_mixins.PostgresPartitionMixin),
+    (postgres_protocols.PostgresPartitionSupport, _PartitionCapabilitySurface),
     (postgres_protocols.PostgresIndexSupport, postgres_mixins.PostgresIndexMixin),
     (postgres_protocols.PostgresTriggerSupport, postgres_mixins.PostgresTriggerMixin),
     (postgres_protocols.PostgresCommentSupport, postgres_mixins.PostgresCommentMixin),

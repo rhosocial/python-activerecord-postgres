@@ -102,8 +102,10 @@ from .mixins import (
     PostgresPgJsonSchemaMixin,
     PostgreTimescaleDBMixin,
     PostgresHstoreMixin,
-    # Native feature mixins
+    # Native feature mixins, including the per-operation maintenance providers.
     PostgresPartitionMixin,
+    PostgresPartitionMaintenanceMixin,
+    PostgresSubpartitionMaintenanceMixin,
     PostgresPropertyGraphQueryMixin,
     PostgresIndexMixin,
     PostgresVacuumMixin,
@@ -208,25 +210,39 @@ from .mixins import (
     PostgresLiteralValueMixin,
 )
 from .suggestion import (
+    PostgresBatchLimitsSuggestionMixin,
     PostgresColumnReorderSuggestionMixin,
     PostgresCreateTableLayoutSuggestionMixin,
+    PostgresCreateTableSuggestionMixin,
     PostgresDataTypeSuggestionsMixin,
     PostgresDMLReturningSuggestionMixin,
+    PostgresDropTableSuggestionMixin,
     PostgresExplainFormatSuggestionMixin,
-    PostgresStringConcatenationSuggestionMixin,
     PostgresGeneratedKeySuggestionMixin,
     PostgresIndexTypeSuggestionMixin,
-    PostgresBatchLimitsSuggestionMixin,
     PostgresPartitionAddSuggestionMixin,
-    PostgresPartitionSchemeChangeSuggestionMixin,
+    PostgresPartitionAnalyzeSuggestionMixin,
+    PostgresPartitionAttachSuggestionMixin,
     PostgresPartitionBuildSuggestionMixin,
+    PostgresPartitionCheckSuggestionMixin,
+    PostgresPartitionCoalesceSuggestionMixin,
+    PostgresPartitionDetachSuggestionMixin,
     PostgresPartitionDropSuggestionMixin,
+    PostgresPartitionExchangeSuggestionMixin,
     PostgresPartitionMergeSuggestionMixin,
+    PostgresPartitionMoveSuggestionMixin,
+    PostgresPartitionOptimizeSuggestionMixin,
+    PostgresPartitionRebuildSuggestionMixin,
+    PostgresPartitionRemovePartitioningSuggestionMixin,
+    PostgresPartitionRepairSuggestionMixin,
     PostgresPartitionRetentionSuggestionMixin,
+    PostgresPartitionSchemeChangeSuggestionMixin,
     PostgresPartitionSplitSuggestionMixin,
-    PostgresPartitionSuggestionBase,
-    PostgresPartitionTableAlterSuggestionMixin,
+    PostgresPartitionSubAddSuggestionMixin,
+    PostgresPartitionSubDropSuggestionMixin,
     PostgresPartitionTableDropSuggestionMixin,
+    PostgresPartitionTruncateSuggestionMixin,
+    PostgresStringConcatenationSuggestionMixin,
     PostgresTableConstraintChangeSuggestionMixin,
     PostgresTableIndexChangeSuggestionMixin,
 )
@@ -235,22 +251,40 @@ from .reserved_words import POSTGRESQL_RESERVED_WORDS
 
 
 class PostgresDialect(
-    # Backend suggestions first: no core mixin may shadow their answers. The
-    # eight partition answer mixins are one per protocol; their shared helper
-    # base is listed once, last among the suggestions, so C3 stays unambiguous.
+    # Backend suggestions first: no core mixin may shadow their answers. Each
+    # partition operation PostgreSQL answers has its own mixin and method; the
+    # five it does not answer are structurally absent. Their shared plan-reading
+    # base is inherited by each mixin, so it needs no separate slot here.
+    PostgresCreateTableSuggestionMixin,
+    PostgresDropTableSuggestionMixin,
+    PostgresPartitionBuildSuggestionMixin,
+    PostgresPartitionAddSuggestionMixin,
+    PostgresPartitionSubAddSuggestionMixin,
+    PostgresPartitionDropSuggestionMixin,
+    PostgresPartitionSubDropSuggestionMixin,
+    PostgresPartitionTruncateSuggestionMixin,
+    PostgresPartitionDetachSuggestionMixin,
+    PostgresPartitionAttachSuggestionMixin,
+    PostgresPartitionRetentionSuggestionMixin,
+    PostgresPartitionTableDropSuggestionMixin,
+    # Operations with no PostgreSQL statement still answer explicitly: the
+    # refusal names the operations the caller can ask for instead.
+    PostgresPartitionExchangeSuggestionMixin,
+    PostgresPartitionSplitSuggestionMixin,
+    PostgresPartitionMergeSuggestionMixin,
+    PostgresPartitionCoalesceSuggestionMixin,
+    PostgresPartitionRemovePartitioningSuggestionMixin,
+    PostgresPartitionMoveSuggestionMixin,
+    PostgresPartitionAnalyzeSuggestionMixin,
+    PostgresPartitionCheckSuggestionMixin,
+    PostgresPartitionOptimizeSuggestionMixin,
+    PostgresPartitionRebuildSuggestionMixin,
+    PostgresPartitionRepairSuggestionMixin,
     PostgresCreateTableLayoutSuggestionMixin,
     PostgresDMLReturningSuggestionMixin,
     PostgresExplainFormatSuggestionMixin,
     PostgresIndexTypeSuggestionMixin,
-    PostgresPartitionBuildSuggestionMixin,
-    PostgresPartitionTableDropSuggestionMixin,
-    PostgresPartitionTableAlterSuggestionMixin,
-    PostgresPartitionAddSuggestionMixin,
-    PostgresPartitionDropSuggestionMixin,
-    PostgresPartitionSplitSuggestionMixin,
-    PostgresPartitionMergeSuggestionMixin,
-    PostgresPartitionRetentionSuggestionMixin,
-    # Migration change points: the scheme answer delegates to the eight above.
+    # Migration change points: the scheme answer delegates above where needed.
     PostgresPartitionSchemeChangeSuggestionMixin,
     PostgresColumnReorderSuggestionMixin,
     PostgresTableConstraintChangeSuggestionMixin,
@@ -258,7 +292,6 @@ class PostgresDialect(
     PostgresGeneratedKeySuggestionMixin,
     PostgresStringConcatenationSuggestionMixin,
     PostgresBatchLimitsSuggestionMixin,
-    PostgresPartitionSuggestionBase,
     # The bases below come in bundles: a backend mixin, then the core bundle
     # it stands in for. The backend's answer has to come first -- a mixin
     # placed after the class it overrides never wins -- so a new mixin goes
@@ -405,6 +438,10 @@ class PostgresDialect(
     TableMixin,
     PostgresConstraintMixin,
     ConstraintMixin,
+    # Maintenance providers before the declaration mixin and the core bundle:
+    # the per-operation switches must resolve to this backend's probes.
+    PostgresPartitionMaintenanceMixin,
+    PostgresSubpartitionMaintenanceMixin,
     PostgresPartitionMixin,
     PartitionMixin,
     PostgresIntrospectionCapabilityMixin,

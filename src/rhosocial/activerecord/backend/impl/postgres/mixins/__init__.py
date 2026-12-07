@@ -27,6 +27,8 @@ from .literal import PostgresLiteralValueMixin
 
 # DDL mixins
 from .ddl.partition import PostgresPartitionMixin
+from .ddl.partition_maintenance import PostgresPartitionMaintenanceMixin
+from .ddl.subpartition_maintenance import PostgresSubpartitionMaintenanceMixin
 from .ddl.index import PostgresIndexMixin
 from .ddl.trigger import PostgresTriggerMixin
 from .ddl.comment import PostgresCommentMixin
@@ -161,6 +163,8 @@ __all__ = [
     "PostgresLiteralValueMixin",
     # DDL mixins
     "PostgresPartitionMixin",
+    "PostgresPartitionMaintenanceMixin",
+    "PostgresSubpartitionMaintenanceMixin",
     "PostgresIndexMixin",
     "PostgresTriggerMixin",
     "PostgresCommentMixin",

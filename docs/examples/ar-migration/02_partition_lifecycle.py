@@ -183,9 +183,9 @@ def main():
 
     # 4) Mechanisms PostgreSQL does not provide.
     render(
-        "ALTER partitioning scheme (unsupported)",
-        dialect.suggest_partition_table_alter(
-            PartitionRequest.for_table_alter(
+        "REMOVE PARTITIONING (unsupported)",
+        dialect.suggest_partition_remove_partitioning(
+            PartitionRequest.for_remove_partitioning(
                 _strategy(dialect, "RANGE", "created_at"),
                 table=orders.parent,
             )

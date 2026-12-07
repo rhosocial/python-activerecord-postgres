@@ -136,101 +136,6 @@ class PostgresPartitionMixin:
         """
         return self.supports_table_partitioning()
 
-    def supports_add_partition(self) -> bool:
-        """Check if adding a partition is supported.
-
-        Maps to CREATE TABLE ... PARTITION OF, PG 10+.
-
-        Returns:
-            True if PostgreSQL version >= 10.
-        """
-        return self.supports_table_partitioning()
-
-    def supports_drop_partition(self) -> bool:
-        """Check if dropping a partition is supported.
-
-        Maps to DROP TABLE on the child partition table, PG 10+.
-
-        Returns:
-            True if PostgreSQL version >= 10.
-        """
-        return self.supports_table_partitioning()
-
-    def supports_truncate_partition(self) -> bool:
-        """Check if truncating a partition is supported.
-
-        Maps to TRUNCATE TABLE on the child partition table, PG 10+.
-
-        Returns:
-            True if PostgreSQL version >= 10.
-        """
-        return self.supports_table_partitioning()
-
-    def supports_reorganize_partition(self) -> bool:
-        """Check if MySQL-style REORGANIZE PARTITION is supported.
-
-        Community PostgreSQL has no ``REORGANIZE PARTITION`` statement, and it
-        has no ``MERGE PARTITIONS`` / ``SPLIT PARTITION`` statement either --
-        those are Oracle Database commands (carried by Oracle-compatible forks
-        such as EDB Postgres Advanced Server), not community PostgreSQL. A
-        partition is reshaped by detaching it, creating the replacement
-        partitions, and attaching them; retiring one is DETACH + DROP.
-
-        Returns:
-            Always False.
-        """
-        return False
-
-    def supports_merge_partition(self) -> bool:
-        """Check if ``ALTER TABLE ... MERGE PARTITIONS`` is supported.
-
-        Community PostgreSQL has no such statement on any version: the
-        ``ALTER TABLE`` reference lists only ATTACH PARTITION and DETACH
-        PARTITION for partition maintenance. ``MERGE PARTITIONS`` is Oracle
-        Database syntax (also carried by Oracle-compatible forks such as EDB
-        Postgres Advanced Server), so the answer is always False rather than a
-        version question.
-
-        Returns:
-            Always False.
-        """
-        return False
-
-    def supports_split_partition(self) -> bool:
-        """Check if ``ALTER TABLE ... SPLIT PARTITION`` is supported.
-
-        Community PostgreSQL has no such statement on any version: the
-        ``ALTER TABLE`` reference lists only ATTACH PARTITION and DETACH
-        PARTITION for partition maintenance. ``SPLIT PARTITION`` is Oracle
-        Database syntax (also carried by Oracle-compatible forks such as EDB
-        Postgres Advanced Server), so the answer is always False rather than a
-        version question.
-
-        Returns:
-            Always False.
-        """
-        return False
-
-    def supports_attach_partition(self) -> bool:
-        """Check if ATTACH PARTITION is supported.
-
-        PostgreSQL supports ALTER TABLE ... ATTACH PARTITION, PG 10+.
-
-        Returns:
-            True if PostgreSQL version >= 10.
-        """
-        return self.supports_table_partitioning()
-
-    def supports_detach_partition(self) -> bool:
-        """Check if DETACH PARTITION is supported.
-
-        PostgreSQL supports ALTER TABLE ... DETACH PARTITION, PG 10+.
-
-        Returns:
-            True if PostgreSQL version >= 10.
-        """
-        return self.supports_table_partitioning()
-
     def format_partition_clause(self, expr) -> Tuple[str, tuple]:
         """Format a PostgreSQL PARTITION BY clause from PartitionClause."""
         if not self.supports_partitioned_table_creation():
@@ -299,25 +204,6 @@ class PostgresPartitionMixin:
             True if PostgreSQL version >= 11.
         """
         return self.version_at_least((11, 0, 0))
-
-    def supports_concurrent_detach(self) -> bool:
-        """Check if CONCURRENTLY DETACH is supported.
-
-        Native feature, PostgreSQL 14+. Enables non-blocking partition
-        detachment without exclusive locks.
-
-        Returns:
-            True if PostgreSQL version >= 14.
-        """
-        return self.version_at_least((14, 0, 0))
-
-    def supports_concurrent_attach(self) -> bool:
-        """Check if CONCURRENTLY ATTACH is exposed by this implementation.
-
-        Returns:
-            Always False.
-        """
-        return False
 
     def supports_partition_bounds_expression(self) -> bool:
         """Check if partition bounds expressions are supported.

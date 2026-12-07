@@ -49,6 +49,8 @@ from rhosocial.activerecord.backend.suggestion import (
     PartitionRequest,
     PartitionSchemeChangeSuggestion,
     PartitionStrategy,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
     TableConstraintChangeSuggestion,
     TableIndexChangeSuggestion,
 )
@@ -776,8 +778,15 @@ def test_community_postgres_has_no_merge_or_split_partition(version):
     """Pin the corrected fact at every version, including the unset version."""
     dialect = _dialect(version) if version else PostgresDialect()
     strategy = _strategy("HASH")
-    assert dialect.suggest_partition_merge(PartitionRequest.for_merge(strategy)).operations is False
-    assert dialect.suggest_partition_split(PartitionRequest.for_split(strategy)).operations is False
+    assert dialect.supports_merge_partition() is False
+    assert dialect.supports_split_partition() is False
+    for answer in (
+        dialect.suggest_partition_merge(PartitionRequest.for_merge(strategy)),
+        dialect.suggest_partition_split(PartitionRequest.for_split(strategy)),
+    ):
+        assert answer.status is SuggestionAnswerStatus.REFUSED
+        assert answer.state is SuggestionValueState.ABSENT
+        assert answer.operations == ()
     point = PartitionSchemeChangeSuggestion(
         table_name="events",
         old_partition=_freeze(_partition(dialect, "HASH", "id")),
@@ -823,8 +832,15 @@ def test_scheme_adopt_and_abandon_stay_false_with_live_declarations(which):
 def test_merge_and_split_always_false_even_with_enriched_scheme(version):
     dialect = _dialect(version) if version else PostgresDialect()
     strategy = _strategy("HASH")
-    assert dialect.suggest_partition_merge(PartitionRequest.for_merge(strategy)).operations is False
-    assert dialect.suggest_partition_split(PartitionRequest.for_split(strategy)).operations is False
+    assert dialect.supports_merge_partition() is False
+    assert dialect.supports_split_partition() is False
+    for answer in (
+        dialect.suggest_partition_merge(PartitionRequest.for_merge(strategy)),
+        dialect.suggest_partition_split(PartitionRequest.for_split(strategy)),
+    ):
+        assert answer.status is SuggestionAnswerStatus.REFUSED
+        assert answer.state is SuggestionValueState.ABSENT
+        assert answer.operations == ()
     point = PartitionSchemeChangeSuggestion(
         table_name="events",
         old_partition=_freeze(strategy),
