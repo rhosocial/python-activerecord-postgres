@@ -103,6 +103,8 @@ from .mixins import (
     PostgreTimescaleDBMixin,
     PostgresHstoreMixin,
     # Native feature mixins, including the per-operation maintenance providers.
+    PostgresPartitionMaintenanceMixin,
+    PostgresSubpartitionMaintenanceMixin,
     PostgresPartitionMixin,
     PostgresPropertyGraphQueryMixin,
     PostgresIndexMixin,
@@ -436,7 +438,9 @@ class PostgresDialect(
     TableMixin,
     PostgresConstraintMixin,
     ConstraintMixin,
-    # PostgresPartitionMixin composes both maintenance providers itself.
+    # Each capability group is its own provider; none inherits another.
+    PostgresPartitionMaintenanceMixin,
+    PostgresSubpartitionMaintenanceMixin,
     PostgresPartitionMixin,
     PartitionMixin,
     PostgresIntrospectionCapabilityMixin,

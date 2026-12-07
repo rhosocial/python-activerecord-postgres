@@ -39,6 +39,9 @@ from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl impo
 )
 from rhosocial.activerecord.backend.impl.postgres.mixins.ddl.domain import PostgresDomainMixin
 from rhosocial.activerecord.backend.impl.postgres.mixins.ddl.partition import PostgresPartitionMixin
+from rhosocial.activerecord.backend.impl.postgres.mixins.ddl.partition_maintenance import (
+    PostgresPartitionMaintenanceMixin,
+)
 from rhosocial.activerecord.backend.impl.postgres.mixins.ddl.type import PostgresTypeMixin
 from rhosocial.activerecord.backend.impl.postgres.protocols.ddl.domain import PostgresDomainSupport
 from rhosocial.activerecord.backend.impl.postgres.protocols.ddl.type import PostgresTypeSupport
@@ -209,13 +212,13 @@ class TestPartitionMixinDirect:
         def version_at_least(self, floor):
             return self.version >= floor
 
-    class _PartitionMixin(_Host, PostgresPartitionMixin):
+    class _PartitionMixin(_Host, PostgresPartitionMaintenanceMixin, PostgresPartitionMixin):
         pass
 
-    class _PartitionMixinPg10(_Pg10Host, PostgresPartitionMixin):
+    class _PartitionMixinPg10(_Pg10Host, PostgresPartitionMaintenanceMixin, PostgresPartitionMixin):
         pass
 
-    class _PartitionMixinLow(_LowHost, PostgresPartitionMixin):
+    class _PartitionMixinLow(_LowHost, PostgresPartitionMaintenanceMixin, PostgresPartitionMixin):
         pass
 
     def test_supports_table_partitioning_direct(self):

@@ -13,9 +13,6 @@ from rhosocial.activerecord.backend.expression.bases import BaseExpression
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import PartitionClause
 
-from .partition_maintenance import PostgresPartitionMaintenanceMixin
-from .subpartition_maintenance import PostgresSubpartitionMaintenanceMixin
-
 if TYPE_CHECKING:
     from ...expression.statements.ddl import (
         PostgresPartitionValue,
@@ -38,10 +35,7 @@ def _inline_partition_string(value: str) -> str:
     return f"'{escaped}'"
 
 
-class PostgresPartitionMixin(
-    PostgresPartitionMaintenanceMixin,
-    PostgresSubpartitionMaintenanceMixin,
-):
+class PostgresPartitionMixin:
     """PostgreSQL partitioning enhancements implementation.
 
     All features are native, using version number for detection.
