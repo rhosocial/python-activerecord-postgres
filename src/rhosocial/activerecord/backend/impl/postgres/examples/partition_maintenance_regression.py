@@ -155,10 +155,29 @@ def _live_names(backend) -> List[str]:
     return [bound.name for bound in state.bounds]
 
 
+def _drop_scratch(backend, dialect) -> None:
+    """Remove this walkthrough's tables, including one detached by an earlier run.
+
+    A detached partition outlives its parent, so the cleanup reads the catalogue
+    for every table carrying the scratch prefix instead of naming only the
+    parent.
+    """
+    rows = backend.fetch_all(
+        "SELECT tablename FROM pg_tables WHERE schemaname = %s AND tablename LIKE %s",
+        (SCHEMA, SCRATCH_TABLE + "%"),
+    )
+    for row in rows:
+        name = row["tablename"]
+        backend.execute(
+            *DropTableStatement(
+                dialect, Table(dialect, name, schema_name=SCHEMA), if_exists=True
+            ).to_sql()
+        )
+
+
 def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
     """Ask every maintenance intent once, using the live partition names."""
     first = names[0] if names else f"{SCRATCH_TABLE}_p1"
-    last = names[-1] if names else f"{SCRATCH_TABLE}_p2"
 
     requests = {
         "build": PartitionRequest.for_build(
@@ -184,7 +203,7 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
             ],
         ),
         "detach": PartitionRequest.for_detach(
-            STRATEGY, table=table, names=(last,), concurrently=True
+            STRATEGY, table=table, names=(ATTACH_TABLE,), concurrently=True
         ),
         "exchange": PartitionRequest.for_exchange(
             STRATEGY, table=table, names=(first,), target=(Table(dialect, STAGING_TABLE),)
@@ -193,7 +212,7 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
         "split": PartitionRequest.for_split(
             STRATEGY,
             table=table,
-            source=last,
+            source=f"{SCRATCH_TABLE}_p3",
             target=[
                 _spec(f"{SCRATCH_TABLE}_p2a", SCRATCH_TABLE, start=date(2026, 2, 1), end=date(2026, 2, 15)),
                 _spec(f"{SCRATCH_TABLE}_p2b", SCRATCH_TABLE, start=date(2026, 2, 15), end=date(2026, 3, 1)),
@@ -202,7 +221,7 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
         "merge": PartitionRequest.for_merge(
             STRATEGY,
             table=table,
-            source=last,
+            source=f"{SCRATCH_TABLE}_p3",
             target=[_spec(f"{SCRATCH_TABLE}_pm", SCRATCH_TABLE, start=date(2026, 2, 1), end=date(2026, 3, 1))],
         ),
         "coalesce": PartitionRequest.for_coalesce(STRATEGY, table=table, count=1),
@@ -221,11 +240,11 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
         "sub_add": PartitionRequest.for_sub_add(
             STRATEGY,
             table=table,
-            names=(last,),
+            names=(first,),
             definitions=[
                 _spec(
                     f"{SCRATCH_TABLE}_p2_s1",
-                    last,
+                    first,
                     start=date(2026, 2, 1),
                     end=date(2026, 2, 15),
                     is_leaf=False,
@@ -234,7 +253,7 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
                 )
             ],
         ),
-        "sub_drop": PartitionRequest.for_sub_drop(STRATEGY, table=table, names=(last,)),
+        "sub_drop": PartitionRequest.for_sub_drop(STRATEGY, table=table, names=(first,)),
         "retention": PartitionRequest.for_retention(
             STRATEGY,
             table=table,
@@ -243,7 +262,9 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
                 _spec(f"{SCRATCH_TABLE}_p1", SCRATCH_TABLE, start=date(2026, 1, 1), end=date(2026, 2, 1))
             ],
         ),
-        "drop": PartitionRequest.for_drop(STRATEGY, table=table, names=(last,)),
+        "drop": PartitionRequest.for_drop(
+            STRATEGY, table=table, names=(f"{SCRATCH_TABLE}_p3",)
+        ),
         "remove_partitioning": PartitionRequest.for_remove_partitioning(STRATEGY, table=table),
         "table_drop": PartitionRequest.for_table_drop(STRATEGY, table=table),
     }
@@ -253,7 +274,10 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
             method=method,
             probe=probe,
             request=requests[operation],
-            executable=operation != "build",
+            # Subpartition maintenance only applies to a partition that is
+            # itself partitioned; the flat scratch table has none, so the
+            # decision is shown without executing its child-table DDL.
+            executable=operation not in ("build", "sub_add", "sub_drop"),
         )
         for operation, method, probe in OPERATIONS
     ]
@@ -384,6 +408,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         return 2
 
+    backend.introspect_and_adapt()
     dialect = backend.dialect
     print(f"connected: {config.host}:{config.port} database={config.database}")
     print(f"dialect: {dialect.name} version={getattr(dialect, 'version', None)}")
@@ -392,6 +417,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     try:
         if args.apply:
+            _drop_scratch(backend, dialect)
             for statement in SETUP_SQL:
                 backend.execute(statement)
             backend.introspector.clear_cache()
@@ -407,10 +433,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _run_table_lifecycle(backend, dialect, args.apply)
     finally:
         if args.apply:
-            for name in (SCRATCH_TABLE, STAGING_TABLE, ATTACH_TABLE):
-                backend.execute(
-                    *DropTableStatement(dialect, Table(dialect, name), if_exists=True).to_sql()
-                )
+            _drop_scratch(backend, dialect)
         backend.disconnect()
 
     print("\nsummary")
