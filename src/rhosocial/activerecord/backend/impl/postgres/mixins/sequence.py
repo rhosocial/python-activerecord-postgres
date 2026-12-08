@@ -128,6 +128,16 @@ class PostgresSequenceMixin:
     def supports_sequence_owned_by(self) -> bool:
         return True
 
+    def drops_owned_sequence_with_table(self) -> bool:
+        """PostgreSQL drops a sequence owned by a dropped table's column.
+
+        ``OWNED BY`` ties the sequence's lifetime to the column, so dropping
+        the table drops the sequence too.  A sequence without an owner
+        survives, which is why the caller must still say which sequences it
+        considers owned.
+        """
+        return True
+
     # ------------------------------------------------------------------
     # Formatter overrides: the one spelling PostgreSQL cannot express
     # ------------------------------------------------------------------
