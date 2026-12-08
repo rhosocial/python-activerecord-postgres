@@ -286,6 +286,7 @@ class TestSyncErrorPhaseContract:
 
 class TestSyncRetryContract:
     def test_transient_operational_error_is_retried(self, backend, monkeypatch):
+        backend.config.options["retry_on_transient"] = True
         result = QueryResult(affected_rows=1)
         calls = {"execute": 0, "reconnect": 0}
 
@@ -331,6 +332,7 @@ class TestSyncRetryContract:
         assert calls["reconnect"] == 0
 
     def test_untagged_connection_message_still_retries(self, backend, monkeypatch):
+        backend.config.options["retry_on_transient"] = True
         result = QueryResult(affected_rows=1)
         calls = {"execute": 0, "reconnect": 0}
 
@@ -539,6 +541,7 @@ class TestAsyncErrorPhaseContract:
 class TestAsyncRetryContract:
     @pytest.mark.asyncio
     async def test_transient_operational_error_is_retried(self, async_backend, monkeypatch):
+        async_backend.config.options["retry_on_transient"] = True
         result = QueryResult(affected_rows=1)
         calls = {"execute": 0, "reconnect": 0}
 
@@ -588,6 +591,7 @@ class TestAsyncRetryContract:
 
     @pytest.mark.asyncio
     async def test_untagged_connection_message_still_retries(self, async_backend, monkeypatch):
+        async_backend.config.options["retry_on_transient"] = True
         result = QueryResult(affected_rows=1)
         calls = {"execute": 0, "reconnect": 0}
 

@@ -290,6 +290,8 @@ class TestSyncExecutionLogging:
         """The batch record carries counts, never parameter values."""
         cursor = FakeCursor(rowcount=1)
         sync_backend._connection = FakeConnection(cursor)
+        # This test is about batch logging, not the connection pre-ping.
+        sync_backend._get_cursor = MagicMock(return_value=cursor)
         caplog.set_level(logging.DEBUG, logger=POSTGRES_LOGGER)
 
         params_list = [
@@ -381,6 +383,8 @@ class TestAsyncExecutionLogging:
         """The async batch record carries counts, never parameter values."""
         cursor = FakeAsyncCursor(rowcount=1)
         async_backend._connection = FakeAsyncConnection(cursor)
+        # This test is about batch logging, not the connection pre-ping.
+        async_backend._get_cursor = AsyncMock(return_value=cursor)
         caplog.set_level(logging.DEBUG, logger=POSTGRES_LOGGER)
 
         params_list = [
