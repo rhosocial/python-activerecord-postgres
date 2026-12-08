@@ -26,6 +26,14 @@ Version-specific features:
 """
 
 EXAMPLES_META = {
+    'partition_maintenance_regression.py': {
+        'title': 'Partition Maintenance Regression Walkthrough',
+        'dialect_protocols': ['PartitionSupport'],
+        'priority': 10,
+        'min_version': '10.0',
+        'max_version': '18.0',
+        'note': 'Dry run by default; --apply executes on scratch tables and drops them.',
+    },
     'connection/quickstart.py': {
         'title': 'Connect to PostgreSQL and Execute Queries',
         'dialect_protocols': [],
