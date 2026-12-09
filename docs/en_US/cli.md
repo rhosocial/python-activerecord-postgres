@@ -8,8 +8,9 @@ connected, what the server's own catalogue actually holds.
 python -m rhosocial.activerecord.backend.impl.postgres --help
 ```
 
-Subcommands: `info`, `query`, `introspect`, `status`, `named-expression`,
-`named-procedure`, `named-procedure-graph`, `named-migration`, `named-connection`.
+Subcommands: `info`, `query`, `introspect`, `status`, `partition`,
+`named-expression`, `named-procedure`, `named-procedure-graph`,
+`named-migration`, `named-connection`.
 
 ## `info`: no database needed
 
@@ -231,6 +232,45 @@ A probe that reads `unresolved(…)` offline is the same situation with a raised
 exception instead of a provisional `no`: once connected, the reason (server
 version or installed extension) is known, and the answer becomes a definite
 `True` or `False`. Neither `no` nor `unresolved` is a refusal by the dialect.
+
+## `partition`: maintenance plans and exit codes
+
+The partition group exposes the shared verbs `status`, `list`, `plan` and
+`apply`, plus PostgreSQL's own `add-default` (create a DEFAULT child) and
+`tree` (recursive catalogue walk):
+
+```bash
+python -m rhosocial.activerecord.backend.impl.postgres partition status
+python -m rhosocial.activerecord.backend.impl.postgres partition status --table orders
+python -m rhosocial.activerecord.backend.impl.postgres partition list --table orders
+python -m rhosocial.activerecord.backend.impl.postgres partition tree --table orders --no-stats
+python -m rhosocial.activerecord.backend.impl.postgres partition plan --table orders --op build --key created_at
+python -m rhosocial.activerecord.backend.impl.postgres partition plan --table orders --op table_drop
+python -m rhosocial.activerecord.backend.impl.postgres partition apply --table orders --op table_drop --yes
+```
+
+`status` prints the operation matrix: for each operation, its capability probe,
+the probe's value, and whether the dialect implements the suggestion protocol
+(`implemented` / `absent`). `build` is the CREATE-time partition clause and
+`table_drop` is the whole-table DROP. `plan` renders the suggestion and executes
+nothing; `apply` executes a valued chain only with `--yes`.
+
+Exit codes are shared by every backend:
+
+| Exit | Meaning |
+|------|---------|
+| `0` | action: a valued suggestion, or a successful listing/status |
+| `1` | refused: no mechanism for the request; `alternatives` names what to try instead |
+| `2` | no action: a satisfied no-op (for example retention with nothing to drop) |
+| `3` | structurally absent: the backend does not implement the operation's suggestion protocol |
+| `4` | usage: a missing argument, an unknown strategy, or `apply` without `--yes` |
+| `5` | execution failed: a statement in the applied chain raised |
+
+The equivalent-support note (`this backend has no direct statement for the
+operation; the chain uses an equivalent mechanism`) appears when the capability
+probe says `False` but the suggestion is still valued. `build` and `table_drop`
+have no probe of their own, so the note never applies to them; a refusal prints
+its alternatives instead.
 
 ## The same implementation, from code
 

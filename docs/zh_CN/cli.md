@@ -7,8 +7,8 @@ PostgreSQL 后端自带一个 CLI，用于在不写代码的情况下查看"这�
 python -m rhosocial.activerecord.backend.impl.postgres --help
 ```
 
-子命令：`info`、`query`、`introspect`、`status`、`named-expression`、`named-procedure`、
-`named-procedure-graph`、`named-migration`、`named-connection`。
+子命令：`info`、`query`、`introspect`、`status`、`partition`、`named-expression`、
+`named-procedure`、`named-procedure-graph`、`named-migration`、`named-connection`。
 
 ## `info`：不需要数据库
 
@@ -200,6 +200,40 @@ CLI 在拿到数据库时会把两步都做完：带 `--database` 的 `info`、`
 未连接时读到 `unresolved(…)` 的探针属于同一种情况，只是抛出异常而不是先答 `no`：
 连上之后，原因（服务器版本或已安装扩展）已经可知，答案会变成明确的 `True` 或 `False`。
 `no` 与 `unresolved` 都不是方言的拒绝。
+
+## `partition`：维护计划与退出码
+
+partition 组提供共有的 `status`、`list`、`plan`、`apply` 四个动词，以及 PostgreSQL
+独有的 `add-default`（创建 DEFAULT 子分区）与 `tree`（递归读取分区树）：
+
+```bash
+python -m rhosocial.activerecord.backend.impl.postgres partition status
+python -m rhosocial.activerecord.backend.impl.postgres partition status --table orders
+python -m rhosocial.activerecord.backend.impl.postgres partition list --table orders
+python -m rhosocial.activerecord.backend.impl.postgres partition tree --table orders --no-stats
+python -m rhosocial.activerecord.backend.impl.postgres partition plan --table orders --op build --key created_at
+python -m rhosocial.activerecord.backend.impl.postgres partition plan --table orders --op table_drop
+python -m rhosocial.activerecord.backend.impl.postgres partition apply --table orders --op table_drop --yes
+```
+
+`status` 打印操作矩阵：每个操作的能力探针、探针取值，以及方言是否实现对应的建议协议
+（`implemented` / `absent`）。`build` 是建表时的分区子句，`table_drop` 是整表删除。
+`plan` 只渲染建议、不执行；`apply` 仅在带 `--yes` 时执行 valued 链。
+
+退出码由所有后端共用：
+
+| 退出码 | 含义 |
+|--------|------|
+| `0` | 有动作：valued 建议，或成功的列表/状态输出 |
+| `1` | 拒绝：后端对该请求没有机制；`alternatives` 给出可改用的方向 |
+| `2` | 无动作：satisfied 的空操作（例如 retention 没有可淘汰的分区） |
+| `3` | 结构上不存在：后端未实现该操作的建议协议 |
+| `4` | 用法错误：缺少参数、未知策略，或 `apply` 未带 `--yes` |
+| `5` | 执行失败：已应用的链中有语句抛错 |
+
+当能力探针为 `False`、但建议仍为 valued 时，会打印等价支持提示
+（`this backend has no direct statement for the operation; the chain uses an equivalent mechanism`）。
+`build` 与 `table_drop` 没有自己的探针，因此该提示永不适用于它们；被拒绝时会改为打印 alternatives。
 
 ## 与代码里调用同一份实现
 

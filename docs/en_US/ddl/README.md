@@ -22,6 +22,18 @@ The PostgreSQL backend supports the same type-safe DDL expressions as the core l
 | `DetachPartitionExpression` | ✅ Full | Includes `CONCURRENTLY` and `FINALIZE` (PG 14+) |
 | `AlterIndexExpression` | ✅ Full | RENAME TO, SET TABLESPACE, SET/RESET storage params |
 | `ReindexExpression` | ✅ Full | INDEX/TABLE/SCHEMA/DATABASE level, with CONCURRENTLY |
+| `CreateTableSuggestion` / `DropTableSuggestion` | ✅ Full | Ordered CREATE/DROP plan: step roles, generated-key prelude, partition children, FKs last, failure policy and sequence dispositions |
+
+## Table Lifecycle Plans
+
+`suggest_create_table` / `suggest_drop_table` return an ordered plan beside the
+flat statement chain. On PostgreSQL the create order is
+`generated_key_object -> table -> partition_child... -> index -> comment ->
+constraint` (foreign keys last), and the drop plan reverses it:
+`dependent_constraint -> table -> sequence`. Because PostgreSQL DDL is
+transactional, `failure_policy` is `ATOMIC` and `advisories` is empty. See
+[Partition Documentation](../postgres_specific_features/partition.md#create-table-and-drop-table-plans)
+for the role table and the sequence dispositions.
 
 ## PostgreSQL-Specific Features
 

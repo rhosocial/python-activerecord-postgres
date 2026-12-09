@@ -18,6 +18,11 @@ The default is a dry run: it connects, reads the catalogue, prints each
 suggestion's decision and SQL, and executes no DDL. Pass ``--apply`` to create
 the scratch tables, execute every valued chain the server supports, and read the
 catalogue back after each step. The scratch tables are dropped in either mode.
+
+The table-lifecycle section prints the full CREATE/DROP TABLE plans: every step
+role and its SQL, the failure policy and advisories, sequence dispositions, the
+generated-key prelude, foreign keys last, and the PostgreSQL partition child
+tables. PostgreSQL DDL is transactional, so a multi-step chain is ATOMIC.
 """
 
 from __future__ import annotations
@@ -29,26 +34,46 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Iterable, List, Optional, Sequence, Tuple
 
+from rhosocial.activerecord.backend.expression import Column
 from rhosocial.activerecord.backend.expression.objects import Table
-from rhosocial.activerecord.backend.expression.statements import DropTableStatement
+from rhosocial.activerecord.backend.expression.statements import (
+    DropTableStatement,
+    IndexDefinition,
+    TableConstraint,
+    TableForeignKeyConstraint,
+)
+from rhosocial.activerecord.backend.expression.types import IntegerType
 from rhosocial.activerecord.backend.impl.postgres.backend import PostgresBackend
 from rhosocial.activerecord.backend.impl.postgres.config import PostgresConnectionConfig
+from rhosocial.activerecord.backend.impl.postgres.partition import (
+    PostgresPartitionPlan,
+    RangePolicy,
+)
 from rhosocial.activerecord.backend.impl.postgres.partition.plan import PartitionSpec
 from rhosocial.activerecord.backend.suggestion import (
+    CommentShape,
+    ConstraintKind,
+    ConstraintShape,
     CreateTableRequest,
     DropTableRequest,
+    GeneratedKeyPreference,
+    GeneratedKeyRequest,
+    IndexShape,
     PartitionMoveTarget,
     PartitionProperty,
     PartitionRequest,
     PartitionStrategy,
     SuggestionAnswerStatus,
     SuggestionValueState,
+    TableStepRole,
 )
 
 #: The scratch tables this walkthrough owns; all are dropped at the end.
 SCRATCH_TABLE = "ar_partition_regression"
 STAGING_TABLE = "ar_partition_regression_stage"
 ATTACH_TABLE = "ar_partition_regression_attach"
+#: The table the CREATE TABLE plan is rendered for; it is never created.
+LIFECYCLE_TABLE = "ar_partition_lifecycle"
 PARTITION_COLUMN = "created_at"
 SCHEMA = os.getenv("POSTGRES_SCHEMA", "public")
 
@@ -75,7 +100,11 @@ OPERATIONS: Tuple[Tuple[str, str, Optional[str]], ...] = (
     ("sub_drop", "suggest_partition_sub_drop", "supports_drop_subpartition"),
     ("retention", "suggest_partition_retention", None),
     ("drop", "suggest_partition_drop", "supports_drop_partition"),
-    ("remove_partitioning", "suggest_partition_remove_partitioning", "supports_remove_partitioning"),
+    (
+        "remove_partitioning",
+        "suggest_partition_remove_partitioning",
+        "supports_remove_partitioning",
+    ),
     ("table_drop", "suggest_partition_table_drop", None),
 )
 
@@ -192,7 +221,14 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
         "add": PartitionRequest.for_add(
             STRATEGY,
             table=table,
-            definitions=[_spec(f"{SCRATCH_TABLE}_p3", SCRATCH_TABLE, start=date(2026, 3, 1), end=date(2026, 4, 1))],
+            definitions=[
+                _spec(
+                    f"{SCRATCH_TABLE}_p3",
+                    SCRATCH_TABLE,
+                    start=date(2026, 3, 1),
+                    end=date(2026, 4, 1),
+                )
+            ],
         ),
         "attach": PartitionRequest.for_attach(
             STRATEGY,
@@ -214,15 +250,32 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
             table=table,
             source=f"{SCRATCH_TABLE}_p3",
             target=[
-                _spec(f"{SCRATCH_TABLE}_p2a", SCRATCH_TABLE, start=date(2026, 2, 1), end=date(2026, 2, 15)),
-                _spec(f"{SCRATCH_TABLE}_p2b", SCRATCH_TABLE, start=date(2026, 2, 15), end=date(2026, 3, 1)),
+                _spec(
+                    f"{SCRATCH_TABLE}_p2a",
+                    SCRATCH_TABLE,
+                    start=date(2026, 2, 1),
+                    end=date(2026, 2, 15),
+                ),
+                _spec(
+                    f"{SCRATCH_TABLE}_p2b",
+                    SCRATCH_TABLE,
+                    start=date(2026, 2, 15),
+                    end=date(2026, 3, 1),
+                ),
             ],
         ),
         "merge": PartitionRequest.for_merge(
             STRATEGY,
             table=table,
             source=f"{SCRATCH_TABLE}_p3",
-            target=[_spec(f"{SCRATCH_TABLE}_pm", SCRATCH_TABLE, start=date(2026, 2, 1), end=date(2026, 3, 1))],
+            target=[
+                _spec(
+                    f"{SCRATCH_TABLE}_pm",
+                    SCRATCH_TABLE,
+                    start=date(2026, 2, 1),
+                    end=date(2026, 3, 1),
+                )
+            ],
         ),
         "coalesce": PartitionRequest.for_coalesce(STRATEGY, table=table, count=1),
         "analyze": PartitionRequest.for_analyze(STRATEGY, table=table, names=(first,)),
@@ -259,12 +312,15 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
             table=table,
             cutoff=date(2026, 2, 15),
             definitions=[
-                _spec(f"{SCRATCH_TABLE}_p1", SCRATCH_TABLE, start=date(2026, 1, 1), end=date(2026, 2, 1))
+                _spec(
+                    f"{SCRATCH_TABLE}_p1",
+                    SCRATCH_TABLE,
+                    start=date(2026, 1, 1),
+                    end=date(2026, 2, 1),
+                )
             ],
         ),
-        "drop": PartitionRequest.for_drop(
-            STRATEGY, table=table, names=(f"{SCRATCH_TABLE}_p3",)
-        ),
+        "drop": PartitionRequest.for_drop(STRATEGY, table=table, names=(f"{SCRATCH_TABLE}_p3",)),
         "remove_partitioning": PartitionRequest.for_remove_partitioning(STRATEGY, table=table),
         "table_drop": PartitionRequest.for_table_drop(STRATEGY, table=table),
     }
@@ -349,27 +405,177 @@ def _run(backend, dialect, steps: Iterable[Step], apply: bool) -> Summary:
     return summary
 
 
+def _step_sql(step) -> str:
+    """One step's SQL, or the reason it has none."""
+    if step.statement is None:
+        return "<no statement: the derivation layer materialises it>"
+    sql, params = step.statement.to_sql()
+    return f"{sql} {tuple(params)}" if params else sql
+
+
+def _print_table_answer(label: str, answer: Any, *, sequences: bool = False) -> None:
+    """Print one CREATE/DROP TABLE plan field by field."""
+    print(f"\n  {label} -> {answer.status.value} / {answer.state.value}")
+    print(f"    inline={answer.inline} transactional_ddl={answer.transactional_ddl}")
+    generated = getattr(answer, "generated_key", None)
+    if generated is not None:
+        sequence = generated.sequence
+        print(
+            f"    generated key: mechanism={generated.mechanism.value}"
+            f" origin={generated.origin.value} action={generated.action.value}"
+        )
+        if sequence is not None:
+            print(
+                f"      sequence prelude: create={sequence.create}"
+                f" name={sequence.name or '<caller-named>'} owned_by={sequence.owned_by}"
+            )
+        if generated.alternatives:
+            print("      alternatives: " + ", ".join(item.value for item in generated.alternatives))
+        if generated.reason:
+            print(f"      reason: {generated.reason}")
+    partition = getattr(answer, "partition", None)
+    if partition is not None:
+        children = [step for step in answer.steps if step.role is TableStepRole.PARTITION_CHILD]
+        print(
+            f"    partition: {partition.status.value} / {partition.state.value}"
+            f" child_table_steps={len(children)}"
+        )
+        for operation in partition.operations or ():
+            print(f"      clause: {operation.to_sql()[0]}")
+    print(f"    steps ({len(answer.steps)}):")
+    for position, step in enumerate(answer.steps, 1):
+        target = f" target={step.target}" if step.target else ""
+        print(f"      {position}. {step.role.value}{target}")
+        print(f"         SQL: {_step_sql(step)}")
+    if answer.steps:
+        print("    order: " + " -> ".join(step.role.value for step in answer.steps))
+        constraints = [
+            position
+            for position, step in enumerate(answer.steps, 1)
+            if step.role is TableStepRole.CONSTRAINT
+        ]
+        if constraints:
+            print(f"    constraint steps: {constraints}" " (foreign keys are deferred to the end)")
+    print(f"    failure policy: {answer.failure_policy.value}")
+    print("    advisories: " + (", ".join(item.value for item in answer.advisories) or "<none>"))
+    if sequences:
+        dispositions = answer.sequence_dispositions
+        print(
+            "    sequence dispositions: "
+            + (", ".join(f"{name}={state.value}" for name, state in dispositions) or "<none>")
+        )
+        print(
+            f"      owned={answer.owned_sequences or ()}"
+            f" external={answer.external_sequences or ()}"
+        )
+    if answer.alternatives:
+        print("    alternatives: " + ", ".join(str(item) for item in answer.alternatives))
+    if answer.reason:
+        print(f"    reason: {answer.reason}")
+
+
 def _run_table_lifecycle(backend, dialect, apply: bool) -> None:
-    """Show the CREATE TABLE / DROP TABLE suggestion pair on the staging table."""
+    """Show the CREATE TABLE / DROP TABLE suggestion pair, plan and all."""
     print("\n[table lifecycle]")
+    index = IndexDefinition(
+        dialect, name=f"ix_{LIFECYCLE_TABLE}_payload", columns=["payload"], unique=True
+    )
+    foreign_key = TableConstraint(
+        dialect,
+        branch=TableForeignKeyConstraint(
+            dialect,
+            columns=["parent_id"],
+            references=(Table(dialect, SCRATCH_TABLE), ["id", PARTITION_COLUMN]),
+        ),
+        name=f"fk_{LIFECYCLE_TABLE}_parent",
+    )
+    partition_plan = PostgresPartitionPlan(
+        parent=LIFECYCLE_TABLE,
+        method="RANGE",
+        columns=(PARTITION_COLUMN,),
+        policy=RangePolicy(
+            bounds=(
+                (date(2026, 1, 1), date(2026, 2, 1)),
+                (date(2026, 2, 1), date(2026, 3, 1)),
+            )
+        ),
+    )
     created = dialect.suggest_create_table(
         CreateTableRequest(
-            table=Table(dialect, STAGING_TABLE), requested=(PartitionProperty.TABLE,)
+            table=Table(dialect, LIFECYCLE_TABLE),
+            requested=(PartitionProperty.TABLE,),
+            indexes=(
+                IndexShape(
+                    name=f"ix_{LIFECYCLE_TABLE}_payload",
+                    columns=("payload",),
+                    unique=True,
+                    declaration=index,
+                ),
+            ),
+            constraints=(
+                ConstraintShape(
+                    kind=ConstraintKind.FOREIGN_KEY,
+                    name=f"fk_{LIFECYCLE_TABLE}_parent",
+                    declaration=foreign_key,
+                ),
+            ),
+            comments=CommentShape(
+                table=True,
+                columns=("payload",),
+                table_text="lifecycle walkthrough",
+                column_texts=("payload walkthrough",),
+            ),
+            partition=PartitionRequest.for_build(
+                PartitionStrategy.RANGE,
+                keys=(Column(dialect, PARTITION_COLUMN),),
+                definitions=(partition_plan,),
+            ),
+            generated_key=GeneratedKeyRequest(
+                default_type=IntegerType(),
+                preference=GeneratedKeyPreference.SEQUENCE,
+            ),
         )
     )
-    print(
-        f"  suggest_create_table -> {created.status.value} / {created.state.value}"
-        f" (inline={created.inline}, transactional_ddl={created.transactional_ddl})"
+    _print_table_answer("suggest_create_table", created)
+
+    # A preference PostgreSQL cannot express is refused with alternatives and a
+    # reason, never silently replaced.
+    refused_key = dialect.suggest_create_table(
+        CreateTableRequest(
+            table=Table(dialect, LIFECYCLE_TABLE),
+            generated_key=GeneratedKeyRequest(
+                default_type=IntegerType(),
+                preference=GeneratedKeyPreference.AUTO_INCREMENT,
+            ),
+        )
     )
+    _print_table_answer("suggest_create_table (AUTO_INCREMENT)", refused_key)
+
     dropped = dialect.suggest_drop_table(
         DropTableRequest(
-            table=Table(dialect, STAGING_TABLE), requested=(PartitionProperty.TABLE,)
+            table=Table(dialect, STAGING_TABLE),
+            requested=(PartitionProperty.TABLE,),
+            inbound_foreign_keys=(f"{LIFECYCLE_TABLE}_child.fk_parent",),
+            owned_sequences=(f"{STAGING_TABLE}_id_seq",),
+            external_sequences=(f"{STAGING_TABLE}_audit_seq",),
+            if_exists=True,
         )
     )
-    statement = dropped.statements[0].to_sql()[0] if dropped.statements else "<none>"
-    print(f"  suggest_drop_table -> {dropped.status.value} / {dropped.state.value}: {statement}")
-    if apply and dropped.state is SuggestionValueState.VALUED:
-        backend.execute(*dropped.statements[0].to_sql())
+    _print_table_answer("suggest_drop_table (dependent facts)", dropped, sequences=True)
+
+    # The plans above are printed, not executed: a TABLE step has no statement
+    # (the derivation layer builds it), and the dependent objects are
+    # illustrative. This plain request is the executable one.
+    plain = dialect.suggest_drop_table(
+        DropTableRequest(table=Table(dialect, STAGING_TABLE), requested=(PartitionProperty.TABLE,))
+    )
+    statement = plain.statements[0].to_sql()[0] if plain.statements else "<none>"
+    print(
+        f"\n  plain suggest_drop_table -> {plain.status.value} / {plain.state.value}:"
+        f" {statement}"
+    )
+    if apply and plain.state is SuggestionValueState.VALUED:
+        backend.execute(*plain.statements[0].to_sql())
         print("  applied: staging table dropped")
 
 
@@ -426,7 +632,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 "dry run: the scratch table is not created; suggestions are asked "
                 "with the planned partition layout"
             )
-        names = _live_names(backend) if args.apply else [f"{SCRATCH_TABLE}_p1", f"{SCRATCH_TABLE}_p2"]
+        names = (
+            _live_names(backend) if args.apply else [f"{SCRATCH_TABLE}_p1", f"{SCRATCH_TABLE}_p2"]
+        )
         print(f"live partitions: {names or '<none>'}")
         table = Table(dialect, SCRATCH_TABLE)
         summary = _run(backend, dialect, _steps(dialect, table, names), args.apply)

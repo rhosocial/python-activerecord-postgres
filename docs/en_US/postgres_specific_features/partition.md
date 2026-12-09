@@ -172,6 +172,52 @@ retention = dialect.suggest_partition_retention(
   single-level shape used by monthly log tables.
 
 
+## CREATE TABLE and DROP TABLE plans
+
+The table-lifecycle suggestions answer with an ordered plan, not only a flat
+statement list:
+
+```python
+from rhosocial.activerecord.backend.suggestion import CreateTableRequest
+
+answer = dialect.suggest_create_table(CreateTableRequest(table=Table(dialect, "orders")))
+answer.step_roles        # TableStepRole members, in execution order
+answer.step_statements   # only the steps that already carry SQL
+answer.failure_policy    # FailurePolicy.ATOMIC on PostgreSQL
+```
+
+Each `TableStep` carries a role and, when the answer already knows it, the
+statement:
+
+| Role | PostgreSQL meaning |
+|------|--------------------|
+| `GENERATED_KEY_OBJECT` | a sequence a generated key needs *before* the table (`CREATE SEQUENCE` when the answer names it; otherwise a placeholder the caller names) |
+| `TABLE` | the parent declaration; the step carries no statement because the derivation layer builds the CREATE/DROP TABLE statement |
+| `PARTITION_CHILD` | one `CREATE TABLE ... PARTITION OF ...` per partition in the carried partition plan -- a PostgreSQL partition is a table |
+| `INDEX` / `COMMENT` | standalone statements, only where the layout is split |
+| `CONSTRAINT` | foreign keys, deferred to the last step because both tables must exist |
+| `SEQUENCE` | a sequence dropped *after* the table |
+
+The create order is `generated_key_object -> table -> partition_child... ->
+index -> comment -> constraint`; the drop plan reverses it:
+`dependent_constraint -> table -> sequence`.
+
+`transactional_ddl` is `True` on PostgreSQL, so a chain reports
+`FailurePolicy.ATOMIC` and no advisories. The advisory vocabulary
+(`NON_TRANSACTIONAL_CHAIN`, `EXTERNAL_INTERFERENCE`, `NO_SUCCESS_GUARANTEE`)
+exists for backends whose DDL cannot join a transaction; an advisory never
+turns an answer into a refusal.
+
+For DROP TABLE, `sequence_dispositions` reports the engine's answer per named
+sequence: `dropped_with_table` for a sequence owned by a column (PostgreSQL's
+`OWNED BY` drops it with the table), `external_owner` for one owned elsewhere,
+and `kept` where ownership is not implemented. Only an external sequence gets
+an explicit `DROP SEQUENCE` step.
+
+A refusal keeps `status=refused` / `state=absent` and reports `alternatives`
+and `reason` instead of substituting silently -- for example a generated-key
+preference PostgreSQL cannot express still names SERIAL or IDENTITY.
+
 ## Partition Management
 
 PostgreSQL does not support `ATTACH PARTITION CONCURRENTLY`. PostgreSQL 14+ supports

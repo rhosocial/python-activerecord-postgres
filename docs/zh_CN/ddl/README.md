@@ -22,6 +22,16 @@ PostgreSQL 后端支持与核心库相同的类型安全 DDL 表达式，并具�
 | `DetachPartitionExpression` | ✅ 完整 | 含 `CONCURRENTLY` 和 `FINALIZE`（PG 14+） |
 | `AlterIndexExpression` | ✅ 完整 | RENAME TO, SET TABLESPACE, SET/RESET 存储参数 |
 | `ReindexExpression` | ✅ 完整 | 索引/表/模式/数据库级重建，含 CONCURRENTLY |
+| `CreateTableSuggestion` / `DropTableSuggestion` | ✅ 完整 | 有序的 CREATE/DROP 计划：步骤角色、生成键前置步骤、分区子表、外键最后、失败策略与序列处置 |
+
+## 表生命周期计划
+
+`suggest_create_table` / `suggest_drop_table` 在扁平语句链之外返回有序计划。PostgreSQL 的
+创建顺序为 `generated_key_object -> table -> partition_child... -> index -> comment ->
+constraint`（外键在最后），删除计划是其逆序：
+`dependent_constraint -> table -> sequence`。由于 PostgreSQL 的 DDL 可事务化，
+`failure_policy` 为 `ATOMIC`、`advisories` 为空。角色表与序列处置详见
+[分区文档](../postgres_specific_features/partition.md#create-table--drop-table-计划)。
 
 ## PostgreSQL 特性
 

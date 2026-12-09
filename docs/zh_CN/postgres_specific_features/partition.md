@@ -163,6 +163,48 @@ retention = dialect.suggest_partition_retention(
   所需的扁平形态。
 
 
+## CREATE TABLE / DROP TABLE 计划
+
+表生命周期建议返回的是有序计划，而不仅是扁平的语句列表：
+
+```python
+from rhosocial.activerecord.backend.suggestion import CreateTableRequest
+
+answer = dialect.suggest_create_table(CreateTableRequest(table=Table(dialect, "orders")))
+answer.step_roles        # 按执行顺序排列的 TableStepRole
+answer.step_statements   # 仅包含已携带 SQL 的步骤
+answer.failure_policy    # PostgreSQL 上为 FailurePolicy.ATOMIC
+```
+
+每个 `TableStep` 带有一个角色，并在答案已知时携带对应语句：
+
+| 角色 | PostgreSQL 含义 |
+|------|-----------------|
+| `GENERATED_KEY_OBJECT` | 生成键在建表*之前*需要的序列（答案已命名时为 `CREATE SEQUENCE`，否则是占位步骤，由调用方命名） |
+| `TABLE` | 父表声明；该步骤不带语句，CREATE/DROP TABLE 语句由派生层构建 |
+| `PARTITION_CHILD` | 携带的分区计划中每个分区一条 `CREATE TABLE ... PARTITION OF ...`——PostgreSQL 的分区本身就是一张表 |
+| `INDEX` / `COMMENT` | 独立语句，仅在布局为 split 时出现 |
+| `CONSTRAINT` | 外键，推迟到最后一步，因为两张表都必须先存在 |
+| `SEQUENCE` | 在表*之后*删除的序列 |
+
+创建顺序为 `generated_key_object -> table -> partition_child... -> index ->
+comment -> constraint`；删除计划是其逆序：
+`dependent_constraint -> table -> sequence`。
+
+PostgreSQL 的 `transactional_ddl` 为 `True`，因此链报告 `FailurePolicy.ATOMIC`，
+不带任何 advisory。advisory 词汇（`NON_TRANSACTIONAL_CHAIN`、
+`EXTERNAL_INTERFERENCE`、`NO_SUCCESS_GUARANTEE`）面向 DDL 无法加入事务的后端；
+advisory 永远不会把答案变成拒绝。
+
+对于 DROP TABLE，`sequence_dispositions` 按序列名报告引擎的答案：
+列所拥有的序列为 `dropped_with_table`（PostgreSQL 的 `OWNED BY` 会随表删除），
+属主在别处为 `external_owner`，未实现属主语义时为 `kept`。只有外部序列才会
+生成显式的 `DROP SEQUENCE` 步骤。
+
+拒绝时答案保持 `status=refused` / `state=absent`，并报告 `alternatives` 与
+`reason`，而不是静默替换——例如 PostgreSQL 无法表达的生成键偏好仍会给出
+SERIAL 或 IDENTITY 作为替代。
+
 ## 分区管理
 
 PostgreSQL 不支持 `ATTACH PARTITION CONCURRENTLY`。PostgreSQL 14+ 支持

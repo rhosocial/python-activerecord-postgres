@@ -105,6 +105,7 @@ the resolved configuration.
 | `query` | Execute one SQL statement | Yes |
 | `introspect` | Read the catalogue and operational families | Yes |
 | `status` | Server configuration and live state | Yes |
+| `partition` | Partition maintenance plans, listings and the capability matrix | Yes |
 
 ### info
 
@@ -266,6 +267,32 @@ alongside the standard ones, and serialises the whole report under `-o json`.
 
 Options: `-o {table,json,csv,tsv}` (with `csv`/`tsv` falling back to JSON for `all`),
 `-v/--verbose` for additional columns, `--rich-ascii`, plus the connection arguments. `--database` or `--named-connection` is required.
+
+### partition
+
+Partition maintenance: the shared `status` / `list` / `plan` / `apply` verbs
+plus PostgreSQL's `add-default` and `tree`.
+
+```bash
+python -m rhosocial.activerecord.backend.impl.postgres partition status
+python -m rhosocial.activerecord.backend.impl.postgres partition list --table orders
+python -m rhosocial.activerecord.backend.impl.postgres partition plan --table orders --op build --key created_at
+python -m rhosocial.activerecord.backend.impl.postgres partition plan --table orders --op table_drop
+python -m rhosocial.activerecord.backend.impl.postgres partition apply --table orders --op table_drop --yes
+python -m rhosocial.activerecord.backend.impl.postgres partition add-default --table orders --yes
+python -m rhosocial.activerecord.backend.impl.postgres partition tree --table orders
+```
+
+`status` prints the operation matrix (probe, value, protocol implemented or
+absent). `plan` renders the suggestion without executing it; `apply` executes a
+valued chain only with `--yes`. The exit codes are shared: `0` action, `1`
+refused, `2` no action, `3` structurally absent, `4` usage (including `apply`
+without `--yes`), `5` execution failed. `build` (the CREATE-time clause) and
+`table_drop` (the whole-table DROP) have no direct-statement probe, so the
+equivalent-support note never applies to them.
+
+Live walkthrough:
+`src/rhosocial/activerecord/backend/impl/postgres/examples/partition_cli_regression.ps1`.
 
 ## Core Inherited Commands
 

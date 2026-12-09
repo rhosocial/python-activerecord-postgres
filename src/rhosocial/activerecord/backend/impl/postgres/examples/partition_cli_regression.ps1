@@ -148,6 +148,13 @@ try {
     Invoke-Cli @('list', '--table', $scratch)
     Invoke-Cli -Expect 1 @('add-default', '--table', $hash)
 
+    # Table lifecycle. ``build`` is the CREATE-time partition clause and
+    # ``table_drop`` is the whole-table DROP; ``status --table`` reports the
+    # operation matrix plus the live partitions. Neither build nor table_drop
+    # has a direct-statement probe, so the equivalent-support note never
+    # applies to them: a refusal prints its alternatives instead.
+    Invoke-Cli @('status', '--table', $scratch)
+    Invoke-Cli @('plan', '--table', $scratch, '--op', 'build', '--key', 'created_at')
     Invoke-Cli @('plan', '--table', $scratch, '--op', 'table_drop')
     Invoke-Cli -ApplyOnly @('apply', '--table', $scratch, '--op', 'table_drop', '--yes')
 }

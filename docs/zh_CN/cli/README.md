@@ -92,6 +92,7 @@ python -m rhosocial.activerecord.backend.impl.postgres <命令> [选项]
 | `query` | 执行一条 SQL 语句 | 是 |
 | `introspect` | 读取目录与运行统计族 | 是 |
 | `status` | 服务器配置与实时状态 | 是 |
+| `partition` | 分区维护计划、列表与能力矩阵 | 是 |
 
 ### info
 
@@ -243,6 +244,29 @@ python -m rhosocial.activerecord.backend.impl.postgres status all --database myd
 选项：`-o {table,json,csv,tsv}`（`all` 搭配 `csv`/`tsv` 时回退为 JSON）、
 `-v/--verbose` 增加列、`--rich-ascii`，以及连接参数。必须提供 `--database` 或
 `--named-connection`。
+
+### partition
+
+分区维护：共有的 `status` / `list` / `plan` / `apply` 动词，加上 PostgreSQL 的
+`add-default` 与 `tree`。
+
+```bash
+python -m rhosocial.activerecord.backend.impl.postgres partition status
+python -m rhosocial.activerecord.backend.impl.postgres partition list --table orders
+python -m rhosocial.activerecord.backend.impl.postgres partition plan --table orders --op build --key created_at
+python -m rhosocial.activerecord.backend.impl.postgres partition plan --table orders --op table_drop
+python -m rhosocial.activerecord.backend.impl.postgres partition apply --table orders --op table_drop --yes
+python -m rhosocial.activerecord.backend.impl.postgres partition add-default --table orders --yes
+python -m rhosocial.activerecord.backend.impl.postgres partition tree --table orders
+```
+
+`status` 打印操作矩阵（探针、取值、协议 implemented 或 absent）。`plan` 只渲染建议、
+不执行；`apply` 仅在带 `--yes` 时执行 valued 链。退出码共用：`0` 有动作、`1` 拒绝、
+`2` 无动作、`3` 结构上不存在、`4` 用法错误（含 `apply` 未带 `--yes`）、`5` 执行失败。
+`build`（建表子句）与 `table_drop`（整表删除）没有直接语句探针，等价支持提示永不适用。
+
+现场演练脚本：
+`src/rhosocial/activerecord/backend/impl/postgres/examples/partition_cli_regression.ps1`。
 
 ## 核心继承命令
 
