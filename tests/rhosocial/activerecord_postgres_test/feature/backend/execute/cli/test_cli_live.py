@@ -81,10 +81,10 @@ class TestLiveCli:
         main(["info", "-o", "json", *_connection_argv(postgres_backend_single.config)])
         payload = json.loads(capsys.readouterr().out)
         assert isinstance(payload, dict) and payload
-        assert {"database", "features", "protocols"} <= payload.keys()
-        assert payload["database"]["type"] == "postgresql"
-        assert payload["database"]["connected"] is True
-        assert payload["database"]["version"]
+        assert payload["backend"] == "Postgres"
+        assert payload["connection"]["connected"] is True
+        assert payload["version"]["source"] == "adapted"
+        assert payload["version"]["version"]
 
     def test_query(self, postgres_backend_single, capsys):
         main(

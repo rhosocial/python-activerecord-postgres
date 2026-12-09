@@ -1,31 +1,44 @@
 # src/rhosocial/activerecord/backend/impl/postgres/cli/info.py
-"""info subcommand - Display PostgreSQL environment information.
+"""The PostgreSQL adapter for the shared ``info`` command.
 
-info can optionally connect to a database for version introspection,
-falling back to --version flag when no connection is available.
+The shared module owns the section vocabulary, the rendering, the JSON
+envelope and the grouping; this file supplies only what is PostgreSQL's: its
+connection flags, its backend factory, its protocol families and vendor
+protocols, and its ``--version`` flag.
 """
 
-import argparse
-import inspect
-import json
 from typing import Any, Dict, List, Optional, Tuple
 
-from rhosocial.activerecord.backend.dialect import capabilities as _cap
-from rhosocial.activerecord.backend.dialect.capability_surface import (
-    describe_dialect,
-    render_support_lines,
-)
+from rhosocial.activerecord.backend.cli import info as info_cli
 from rhosocial.activerecord.backend.dialect.protocols import (
-    WindowFunctionSupport, CTESupport, FilterClauseSupport,
-    ReturningSupport, UpsertSupport, LateralJoinSupport, JoinSupport,
-    JSONSupport, ExplainSupport, GraphSupport,
-    SetOperationSupport, ViewObjectSupport,
-    TableObjectSupport, TruncateSupport, GeneratedColumnSupport,
-    TriggerObjectSupport, RoutineObjectSupport,
-    AdvancedGroupingSupport, ArraySupport, ILIKESupport,
-    IndexObjectSupport, LockingSupport, MergeSupport,
-    OrderedSetAggregationSupport, QualifyClauseSupport,
-    NamespaceSupport, SequenceObjectSupport, TemporalTableSupport,
+    WindowFunctionSupport,
+    CTESupport,
+    FilterClauseSupport,
+    ReturningSupport,
+    UpsertSupport,
+    LateralJoinSupport,
+    JoinSupport,
+    JSONSupport,
+    ExplainSupport,
+    GraphSupport,
+    SetOperationSupport,
+    ViewObjectSupport,
+    TableObjectSupport,
+    TruncateSupport,
+    GeneratedColumnSupport,
+    TriggerObjectSupport,
+    RoutineObjectSupport,
+    AdvancedGroupingSupport,
+    ArraySupport,
+    ILIKESupport,
+    IndexObjectSupport,
+    LockingSupport,
+    MergeSupport,
+    OrderedSetAggregationSupport,
+    QualifyClauseSupport,
+    NamespaceSupport,
+    SequenceObjectSupport,
+    TemporalTableSupport,
     # The introspection surface is four same-stem families; the CLI reports
     # each on its own line so a family whose probes answer False (DDL
     # extraction here) reads as an absent family, not as a missing protocol.
@@ -35,7 +48,6 @@ from rhosocial.activerecord.backend.dialect.protocols import (
     DdlExtractionIntrospectionSupport,
 )
 from rhosocial.activerecord.backend.impl.postgres.protocols import (
-    PostgresExtensionInfo,
     PostgresExtensionSupport,
     PostgresMaterializedViewSupport,
     PostgresTableSupport,
@@ -83,26 +95,25 @@ from rhosocial.activerecord.backend.impl.postgres.protocols import (
     PostgresFeaturesSupport,
 )
 
-from rhosocial.activerecord.logging.defaults import get_logger
-
 from .connection import add_connection_args, add_version_arg, resolve_connection_config_from_args
-from .output import INFO_OUTPUT_CHOICES, create_provider, RICH_AVAILABLE
 
-logger = get_logger("rhosocial.activerecord.backend.postgres")
-
-# Groups that are specific to PostgreSQL dialect
-DIALECT_SPECIFIC_GROUPS = {"PostgreSQL Native", "PostgreSQL Extensions"}
-
-# Protocol family groups for display
-PROTOCOL_FAMILY_GROUPS: Dict[str, list] = {
+#: Protocol family groups for display. The two dialect-specific groups are not
+#: families here: their protocols go through :meth:`InfoAdapter.vendor_protocols`
+#: and the shared command prints them under ``PostgreSQL-specific``.
+PROTOCOL_FAMILY_GROUPS: Dict[str, List[type]] = {
     "Query Features": [
-        WindowFunctionSupport, CTESupport, FilterClauseSupport,
-        SetOperationSupport, AdvancedGroupingSupport,
+        WindowFunctionSupport,
+        CTESupport,
+        FilterClauseSupport,
+        SetOperationSupport,
+        AdvancedGroupingSupport,
     ],
     "JOIN Support": [JoinSupport, LateralJoinSupport],
     "Data Types": [JSONSupport, ArraySupport],
     "DML Features": [
-        ReturningSupport, UpsertSupport, MergeSupport,
+        ReturningSupport,
+        UpsertSupport,
+        MergeSupport,
         OrderedSetAggregationSupport,
     ],
     "Transaction & Locking": [LockingSupport, TemporalTableSupport],
@@ -119,517 +130,147 @@ PROTOCOL_FAMILY_GROUPS: Dict[str, list] = {
     "Introspection - Operational Stats": [OperationalStatsIntrospectionSupport],
     "Introspection - Data Profile": [DataProfileIntrospectionSupport],
     "Introspection - DDL Extraction": [DdlExtractionIntrospectionSupport],
-    "PostgreSQL Native": [
-        PostgresPartitionSupport, PostgresIndexSupport,
-        PostgresVacuumSupport, PostgresQueryOptimizationSupport,
-        PostgresDataTypeSupport,
-        PostgresLogicalReplicationSupport, PostgresTriggerSupport,
-        PostgresCommentSupport, PostgresTypeSupport,
-        PostgresMultirangeSupport, PostgresEnumTypeSupport,
-        PostgresCTESupport, PostgresWindowSupport,
-        PostgresFilterSupport, PostgresReturningSupport,
-        PostgresGroupingSupport, PostgresExplainSupport,
-        PostgresMergeSupport, PostgresUpsertSupport,
-        PostgresLateralJoinSupport, PostgresSetOperationSupport,
-        PostgresILIKESupport, PostgresJoinSupport,
-        PostgresTruncateSupport, PostgresSchemaSupport,
-        PostgresSequenceSupport, PostgresTransactionSupport,
-        PostgresViewSupport, PostgresXMLSupport,
-        PostgresCollationSupport, PostgresOrderedSetAggSupport,
-        PostgresFeaturesSupport,
-    ],
-    "PostgreSQL Extensions": [
-        PostgresExtensionSupport, PostgresTableSupport,
-        PostgresPgvectorSupport, PostgresPostGISSupport,
-        PostgresPgTrgmSupport, PostgresHstoreSupport,
-        PostgresLtreeSupport, PostgresIntarraySupport,
-        PostgresEarthdistanceSupport, PostgresTablefuncSupport,
-        PostgresPgStatStatementsSupport,
-    ],
 }
 
-# All possible test arguments for methods that require parameters.
-#
-# Empty on purpose: a support switch takes no argument, so this backend has no
-# parameterised probe left to exercise here. The generic arg-handling path below
-# stays for the shared capability report, which other backends still use.
-SUPPORT_METHOD_ALL_ARGS: Dict[str, List[str]] = {}
+#: Protocols this backend defines itself, in the order the old panel showed
+#: them: native PostgreSQL features first, then the optional extensions.
+VENDOR_PROTOCOLS: List[type] = [
+    PostgresPartitionSupport,
+    PostgresIndexSupport,
+    PostgresVacuumSupport,
+    PostgresQueryOptimizationSupport,
+    PostgresDataTypeSupport,
+    PostgresLogicalReplicationSupport,
+    PostgresTriggerSupport,
+    PostgresCommentSupport,
+    PostgresTypeSupport,
+    PostgresMultirangeSupport,
+    PostgresEnumTypeSupport,
+    PostgresCTESupport,
+    PostgresWindowSupport,
+    PostgresFilterSupport,
+    PostgresReturningSupport,
+    PostgresGroupingSupport,
+    PostgresExplainSupport,
+    PostgresMergeSupport,
+    PostgresUpsertSupport,
+    PostgresLateralJoinSupport,
+    PostgresSetOperationSupport,
+    PostgresILIKESupport,
+    PostgresJoinSupport,
+    PostgresTruncateSupport,
+    PostgresSchemaSupport,
+    PostgresSequenceSupport,
+    PostgresTransactionSupport,
+    PostgresViewSupport,
+    PostgresXMLSupport,
+    PostgresCollationSupport,
+    PostgresOrderedSetAggSupport,
+    PostgresFeaturesSupport,
+    PostgresExtensionSupport,
+    PostgresTableSupport,
+    PostgresPgvectorSupport,
+    PostgresPostGISSupport,
+    PostgresPgTrgmSupport,
+    PostgresHstoreSupport,
+    PostgresLtreeSupport,
+    PostgresIntarraySupport,
+    PostgresEarthdistanceSupport,
+    PostgresTablefuncSupport,
+    PostgresPgStatStatementsSupport,
+]
+
+#: The version the offline report describes when neither ``--version`` nor a
+#: server names one. It is the same default the command used before it was
+#: shared, and the report labels it simulated.
+OFFLINE_VERSION: Tuple[int, int, int] = (13, 0, 0)
 
 
-def create_parser(subparsers):
-    """Create the info subcommand parser."""
-    parser = subparsers.add_parser(
-        'info',
-        help='Display PostgreSQL environment information',
-        epilog="""Examples:
-  # Show info using default version (13.0.0)
-  %(prog)s
+class _ReportOnlyBackend:
+    """A backend-shaped report source for an invocation that named no server.
 
-  # Show info for a specific version
-  %(prog)s --version 15.0.0
+    It carries what can be known without a session -- the dialect and the
+    configuration -- and never opens one: the shared command calls
+    ``introspect_and_adapt`` and ``get_server_version`` on whatever the adapter
+    returns, and both would connect on the real backend.
+    """
 
-  # Show info from actual database connection
-  %(prog)s --host localhost --database mydb --user postgres --password secret
+    def __init__(self, dialect: Any, config: Any) -> None:
+        self.dialect = dialect
+        self.config = config
 
-  # Output as JSON
-  %(prog)s -o json
+    def introspect_and_adapt(self) -> None:
+        return None
 
-  # Detailed protocol support
-  %(prog)s -vv
-""",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+    def get_server_version(self) -> Optional[Tuple[int, int, int]]:
+        return None
+
+    def disconnect(self) -> None:
+        return None
+
+
+def _offline_version(args: Any) -> Tuple[int, int, int]:
+    """The version to describe without a server: the stated one, or the default."""
+    stated = getattr(args, "version", None)
+    return info_cli._parse_version(stated) if stated else OFFLINE_VERSION
+
+
+def _connection_requested(args: Any) -> bool:
+    """Whether the caller named a server, by flag or by environment."""
+    return bool(getattr(args, "named_connection", None) or getattr(args, "database", None))
+
+
+def _offline_backend(args: Any) -> _ReportOnlyBackend:
+    from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
+
+    return _ReportOnlyBackend(
+        PostgresDialect(version=_offline_version(args)),
+        resolve_connection_config_from_args(args),
     )
 
-    # Output format (only table and json; info has nested output)
-    parser.add_argument(
-        '-o', '--output',
-        choices=INFO_OUTPUT_CHOICES,
-        default='table',
-        help='Output format (default: table)',
-    )
 
-    # Connection arguments (optional; info can work without a database)
-    add_connection_args(parser)
+class InfoAdapter:
+    """PostgreSQL's answers to the shared info command's five questions."""
 
-    # Version override
-    add_version_arg(parser)
+    def add_connection_args(self, parser: Any) -> None:
+        add_connection_args(parser)
 
-    # Verbosity
-    parser.add_argument(
-        '-v', '--verbose',
-        action='count',
-        default=0,
-        help='Increase verbosity. -v for families, -vv for details.',
-    )
+    def open_backend(self, args: Any) -> Any:
+        if not _connection_requested(args):
+            return _offline_backend(args)
 
-    # Rich display options
-    parser.add_argument(
-        '--rich-ascii',
-        action='store_true',
-        help='Use ASCII characters for rich table borders.',
-    )
+        from rhosocial.activerecord.backend.impl.postgres.backend import PostgresBackend
 
-    return parser
-
-
-def handle(args):
-    """Handle the info subcommand."""
-    create_provider(args.output, ascii_borders=args.rich_ascii)
-
-    # Track whether we're using actual database or defaults
-    is_connected = False
-    dialect = None
-    extensions = None
-    version_display = None
-    server_variables: Dict[str, Any] = {}
-    server_source = "pg_settings (requires a live connection)"
-
-    named_conn = getattr(args, "named_connection", None)
-    if named_conn or args.database:
+        backend = PostgresBackend(connection_config=resolve_connection_config_from_args(args))
+        # A fallback for a server that turns out to be unreachable: the shared
+        # command still reports the simulated version instead of failing.
+        backend.dialect.version = _offline_version(args)
         try:
-            from rhosocial.activerecord.backend.impl.postgres.backend import PostgresBackend
-            config = resolve_connection_config_from_args(args)
-            backend = PostgresBackend(connection_config=config)
             backend.connect()
             backend.introspect_and_adapt()
-
-            # Use the adapted dialect from backend
-            dialect = backend.dialect
-            version_tuple = backend.get_server_version()
-            if version_tuple:
-                version_display = f"{version_tuple[0]}.{version_tuple[1]}.{version_tuple[2]}"
-
-            # Get extensions from dialect
-            if hasattr(backend.dialect, "_extensions"):
-                extensions = backend.dialect._extensions
-
-            # Read server variables from the existing pg_settings status introspector.
-            # No query is added here: the introspector already owns the catalog read.
-            try:
-                config_items = backend.introspector.status.list_configuration()
-                server_variables = {item.name: item.value for item in config_items}
-                server_source = "pg_settings"
-            except Exception as e:
-                logger.warning("Could not read server variables from pg_settings: %s", e)
-                server_source = "pg_settings (unavailable from this connection)"
-
-            is_connected = True
-
+        except Exception:  # noqa: BLE001 -- an unreachable server is reported, not raised
             backend.disconnect()
-        except Exception as e:
-            logger.warning("Could not connect to database for introspection: %s", e)
-            logger.warning("Using default values for dialect information.")
+            return _offline_backend(args)
+        return backend
 
-    # Create default dialect if not connected
-    if dialect is None:
-        actual_version = args.version
-        if actual_version:
-            version = parse_version(actual_version)
-        else:
-            version = (13, 0, 0)  # Default version
-        from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-        dialect = PostgresDialect(version=version)
-        version_display = f"{version[0]}.{version[1]}.{version[2]}"
+    def protocol_families(self) -> Dict[str, List[type]]:
+        return dict(PROTOCOL_FAMILY_GROUPS)
 
-    # Capability and suggestion reports are built by the shared core helper so
-    # every backend reports origin and suggestion data in the same shape.
-    capabilities = _cap.build_capability_report(
-        dialect,
-        family_groups=PROTOCOL_FAMILY_GROUPS,
-        dialect_specific_groups=DIALECT_SPECIFIC_GROUPS,
-        all_args=SUPPORT_METHOD_ALL_ARGS,
-        verbose=args.verbose,
-    )
+    def vendor_protocols(self) -> List[type]:
+        return list(VENDOR_PROTOCOLS)
 
-    # Unified structure for JSON output
-    info = {
-        "database": {
-            "type": "postgresql",
-            "version": version_display,
-            "version_tuple": list(dialect.version),
-            "connected": is_connected,
-        },
-        "server": {
-            "version": version_display,
-            "variables": server_variables,
-            "source": server_source,
-            "connected": is_connected,
-        },
-        "features": {
-            "extensions": {},
-        },
-        "capabilities": capabilities,
-        # The group-level view: which capability groups this dialect answers,
-        # whose implementation is in force for each member, and where the
-        # answers differ from the shared vocabulary. The layout is the
-        # framework's, so every backend's info reads the same.
-        # Per-member detail repeats a class name per member and dominated the
-        # JSON payload, so summarise unless the verbosity asks for the
-        # diagnostic view. ``render_support_lines`` reads the same surface at
-        # ``-vv``, and it is the verbosity this flag mirrors.
-        "capability_surface": describe_dialect(
-            dialect, include_member_detail=getattr(args, "verbose", 0) >= 2
-        ),
-        "suggestions": _cap.build_suggestion_report(dialect, args.verbose),
-        # compatibility alias for one release cycle
-        "protocols": capabilities,
-    }
-
-    # Process extensions
-    if extensions:
-        for name, ext_info in extensions.items():
-            ext_data = {
-                "installed": ext_info.installed,
-                "available": ext_info.available,
-            }
-            if ext_info.version:
-                ext_data["version"] = ext_info.version
-            if ext_info.schema:
-                ext_data["schema"] = ext_info.schema
-            info["features"]["extensions"][name] = ext_data
-
-    if args.output == "json" or not RICH_AVAILABLE:
-        print(json.dumps(info, indent=2))
-    else:
-        # Use legacy structure for rich display
-        info_legacy = {
-            "postgresql": info["database"],
-            "extensions": info["features"]["extensions"],
-            "protocols": info["protocols"],
-            "capability_surface": info["capability_surface"],
-            "suggestions": info["suggestions"],
-        }
-        _display_info_rich(info_legacy, args.verbose, version_display, extensions, is_connected)
-
-    return info
+    def version_arg(self, parser: Any) -> None:
+        add_version_arg(parser)
 
 
-# ---------------------------------------------------------------------------
-# Internal helper functions
-# ---------------------------------------------------------------------------
-
-def get_protocol_support_methods(protocol_class: type) -> List[str]:
-    """Get all support check methods from a protocol class.
-
-    Supports both 'supports_*' and 'is_*_available' naming patterns.
-    """
-    methods = []
-    for name, member in inspect.getmembers(protocol_class):
-        is_supports = name.startswith("supports_")
-        is_available = name.startswith("is_") and name.endswith("_available")
-        if callable(member) and (is_supports or is_available):
-            methods.append(name)
-    return sorted(methods)
+ADAPTER = InfoAdapter()
 
 
-def check_protocol_support(dialect, protocol_class: type) -> Dict[str, Any]:
-    """Check all support methods for a protocol against the dialect.
-
-    For methods requiring parameters, tests all possible arguments.
-
-    Returns:
-        Dict with method names as keys. For no-arg methods: bool value.
-        For methods with parameters: dict with 'supported', 'total', 'args' keys.
-    """
-    results = {}
-    methods = get_protocol_support_methods(protocol_class)
-    for method_name in methods:
-        if hasattr(dialect, method_name):
-            try:
-                method = getattr(dialect, method_name)
-                sig = inspect.signature(method)
-                params = [p for p in sig.parameters.values() if p.default == inspect.Parameter.empty]
-                required_params = [p for p in params if p.name != "self"]
-
-                if len(required_params) == 0:
-                    result = method()
-                    results[method_name] = bool(result)
-                elif method_name in SUPPORT_METHOD_ALL_ARGS:
-                    all_args = SUPPORT_METHOD_ALL_ARGS[method_name]
-                    arg_results = {}
-                    for arg in all_args:
-                        try:
-                            arg_results[arg] = bool(method(arg))
-                        except Exception:
-                            arg_results[arg] = False
-                    supported_count = sum(1 for v in arg_results.values() if v)
-                    results[method_name] = {
-                        "supported": supported_count,
-                        "total": len(all_args),
-                        "args": arg_results,
-                    }
-                else:
-                    results[method_name] = False
-            except Exception:
-                results[method_name] = False
-        else:
-            results[method_name] = False
-    return results
+def create_parser(subparsers: Any) -> Any:
+    """Register the ``info`` command with the shared implementation."""
+    return info_cli.register(subparsers, ADAPTER)
 
 
-def parse_version(version_str: str) -> Tuple[int, int, int]:
-    """Parse version string like '15.0.0' to tuple."""
-    parts = version_str.split('.')
-    major = int(parts[0]) if len(parts) > 0 else 0
-    minor = int(parts[1]) if len(parts) > 1 else 0
-    patch = int(parts[2]) if len(parts) > 2 else 0
-    return (major, minor, patch)
-
-
-def _calculate_protocol_stats(support_methods: Dict[str, Any]) -> Tuple[int, int]:
-    """Calculate supported and total counts from support methods."""
-    supported_count = 0
-    total_count = 0
-    for value in support_methods.values():
-        if isinstance(value, dict):
-            supported_count += value["supported"]
-            total_count += value["total"]
-        else:
-            total_count += 1
-            if value:
-                supported_count += 1
-    return supported_count, total_count
-
-
-def _build_protocol_info(
-    dialect,
-    group_name: str,
-    protocols: List[type],
-    verbose: int
-) -> Dict[str, Dict[str, Any]]:
-    """Build protocol support information for a single group."""
-    group_info = {}
-    for protocol in protocols:
-        protocol_name = protocol.__name__
-        support_methods = check_protocol_support(dialect, protocol)
-        supported_count, total_count = _calculate_protocol_stats(support_methods)
-
-        percentage = round(supported_count / total_count * 100, 1) if total_count > 0 else 0
-
-        if verbose >= 2:
-            group_info[protocol_name] = {
-                "supported": supported_count,
-                "total": total_count,
-                "percentage": percentage,
-                "methods": support_methods,
-            }
-        else:
-            group_info[protocol_name] = {
-                "supported": supported_count,
-                "total": total_count,
-                "percentage": percentage,
-            }
-    return group_info
-
-
-def _get_status_style(pct: float) -> Tuple[str, str]:
-    """Get color and symbol based on percentage."""
-    if pct == 100:
-        return "green", "[OK]"
-    elif pct >= 50:
-        return "yellow", "[~]"
-    elif pct > 0:
-        return "red", "[~]"
-    else:
-        return "red", "[X]"
-
-
-def _format_method_display(method: str) -> str:
-    """Format method name for display."""
-    return (
-        method.replace("supports_", "")
-        .replace("_", " ")
-        .replace("is_", "")
-        .replace("_available", "")
-    )
-
-
-def _display_method_details(console, method: str, value: Any) -> None:
-    """Display detailed method support information."""
-    method_display = _format_method_display(method)
-
-    if isinstance(value, dict):
-        console.print(f"        [dim]{method_display}:[/dim]")
-        for arg, supported in value.get("args", {}).items():
-            m_status = "[green][OK][/green]" if supported else "[red][X][/red]"
-            console.print(f"            {m_status} {arg}")
-    else:
-        m_status = "[green][OK][/green]" if value else "[red][X][/red]"
-        console.print(f"        {m_status} {method_display}")
-
-
-def _display_protocol_item(
-    console,
-    protocol_name: str,
-    stats: Dict[str, Any],
-    verbose: int
-) -> None:
-    """Display a single protocol's support information."""
-    pct = stats["percentage"]
-    color, symbol = _get_status_style(pct)
-
-    bar_len = 20
-    filled = int(pct / 100 * bar_len)
-    progress_bar = "#" * filled + "-" * (bar_len - filled)
-
-    sup = stats["supported"]
-    tot = stats["total"]
-    origin = stats.get("origin", "")
-    origin_tag = f" [dim][{origin}][/dim]" if origin else ""
-    console.print(
-        f"    [{color}]{symbol}[/{color}] {protocol_name}{origin_tag}: "
-        f"[{color}]{progress_bar}[/{color}] {pct:.0f}% ({sup}/{tot})"
-    )
-
-    if verbose >= 2 and "methods" in stats:
-        for method, value in stats["methods"].items():
-            _display_method_details(console, method, value)
-
-
-def _display_protocol_group(
-    console,
-    group_name: str,
-    protocols: Dict[str, Any],
-    verbose: int
-) -> None:
-    """Display a protocol group's support information."""
-    if group_name in DIALECT_SPECIFIC_GROUPS:
-        console.print(f"\n  [bold underline]{group_name}:[/bold underline] [dim](dialect-specific)[/dim]")
-    else:
-        console.print(f"\n  [bold underline]{group_name}:[/bold underline]")
-
-    for protocol_name, stats in protocols.items():
-        _display_protocol_item(console, protocol_name, stats, verbose)
-
-
-def _display_capability_surface(console, surface, verbose: int) -> None:
-    """Print the shared group-level view, in this console's styling.
-
-    The layout lives in the framework (``render_support_lines``) rather than here:
-    every backend's info needs the same one, and copies of it drift. This
-    function decides only how a line is styled - a section heading bold, the
-    alignment body printed literally so the columns survive.
-    """
-    lines = render_support_lines(surface, verbose)
-    if not lines:
-        return
-    console.print()
-    for line in lines:
-        stripped = line.strip()
-        if stripped.endswith(":") and not stripped.startswith("Pass"):
-            console.print("  [bold green]" + stripped + "[/bold green]")
-        elif stripped.startswith("Shared vocabulary") or stripped.startswith(
-            "This backend's"
-        ):
-            console.print("  [bold underline]" + stripped + "[/bold underline]")
-        else:
-            # Alignment body: no markup, no soft wrap, so the columns hold
-            # together on a narrow console instead of being re-flowed.
-            console.print(line, markup=False, soft_wrap=True)
-
-
-def _display_info_rich(
-    info: Dict,
-    verbose: int,
-    version_display: str,
-    extensions: Optional[Dict[str, PostgresExtensionInfo]],
-    is_connected: bool = True,
-):
-    """Display info using rich console."""
-    from rich.console import Console
-
-    console = Console(force_terminal=True)
-
-    console.print("\n[bold cyan]PostgreSQL Environment Information[/bold cyan]\n")
-
-    # Show connection status
-    if is_connected:
-        console.print(f"[bold]PostgreSQL Version:[/bold] {version_display} [dim](from actual connection)[/dim]\n")
-    else:
-        console.print(
-            f"[bold]PostgreSQL Version:[/bold] {version_display} "
-            f"[yellow](default value - no database connection)[/yellow]\n"
-        )
-
-    # Display extensions if available
-    if extensions:
-        console.print("[bold green]Extension Support:[/bold green]")
-        installed_exts = {k: v for k, v in extensions.items() if v.installed}
-        available_exts = {k: v for k, v in extensions.items() if v.available and not v.installed}
-
-        if installed_exts:
-            console.print("  [bold]Installed:[/bold]")
-            for name, ext in installed_exts.items():
-                ver_str = f" ({ext.version})" if ext.version else ""
-                schema_str = f" [schema: {ext.schema}]" if ext.schema else ""
-                console.print(f"    [green][OK][/green] [bold]{name}[/bold]{ver_str}{schema_str}")
-
-        if available_exts:
-            console.print("  [bold]Available (not installed):[/bold]")
-            for name, ext in available_exts.items():
-                ver_str = f" (default: {ext.version})" if ext.version else ""
-                console.print(f"    [yellow][~][/yellow] [bold]{name}[/bold]{ver_str}")
-
-        if not installed_exts and not available_exts:
-            console.print("  [dim]No extensions available[/dim]")
-        console.print()
-
-    label = "Detailed" if verbose >= 2 else "Family Overview"
-    console.print(f"[bold green]Protocol Support ({label}):[/bold green]")
-
-    for group_name, protocols in info["protocols"].items():
-        _display_protocol_group(console, group_name, protocols, verbose)
-
-    _display_capability_surface(console, info.get("capability_surface"), verbose)
-
-    # Suggestion support (independent of capability support)
-    suggestions = info.get("suggestions", {})
-    if suggestions:
-        console.print("\n[bold green]Suggestion Support:[/bold green]")
-        for proto_name, entry in suggestions.items():
-            supported = entry.get("supported", False)
-            symbol = "[OK]" if supported else "[X]"
-            color = "green" if supported else "red"
-            console.print(f"    [{color}]{symbol}[/{color}] {proto_name}")
-
-    console.print()
+def handle(args: Any) -> int:
+    """Handle the ``info`` subcommand through the shared implementation."""
+    return info_cli.run(args, ADAPTER)

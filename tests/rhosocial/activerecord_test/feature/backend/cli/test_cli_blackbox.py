@@ -107,4 +107,4 @@ class TestInfo:
     def test_info(self):
         out, _, exc = run_cli(["info"])
         assert exc is None
-        assert "PostgreSQL" in out or "postgres" in out
+        assert "Postgres" in out

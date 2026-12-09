@@ -4,18 +4,17 @@
 ``rich`` is optional, and it changes only how a command presents its answer.
 What the answer *says* is asserted by the content suite, which marks itself
 ``no_rich``; this module is the other half of that split. It runs only where
-rich is installed, drives one notable command per case (``info``, ``status``,
-``introspect``), and asserts that a table/panel actually reached the console --
-box drawing, or the console's SGR styling for ``info``, not contents. The
-backend is a stub and the introspectors return fixed rows, so no server is
-involved.
+rich is installed, drives one notable command per case (``status``,
+``introspect``), and asserts that a table actually reached the console -- box
+drawing, not contents. The backend is a stub and the introspectors return fixed
+rows, so no server is involved. ``info`` is absent on purpose: it prints the
+shared plain-text report and no longer has a rich path to smoke.
 """
 
 import argparse
 
 from support.rich_env import requires_rich
 
-from rhosocial.activerecord.backend.impl.postgres.cli import info as info_mod
 from rhosocial.activerecord.backend.impl.postgres.cli import introspect as introspect_mod
 from rhosocial.activerecord.backend.impl.postgres.cli import status as status_mod
 
@@ -85,14 +84,3 @@ def test_introspect_renders_a_table(capsys, monkeypatch):
     )
     boxed = _boxed(capsys.readouterr().out)
     assert len(boxed) >= 4, f"no rich frame in the introspect output: {boxed}"
-
-
-def test_info_renders_a_panel(capsys):
-    """``info`` renders styled lines rather than a frame; the console still proves it.
-
-    ``_display_info_rich`` prints through ``Console(force_terminal=True)``, so
-    an SGR escape in the captured bytes is the observable signal that the rich
-    path ran, with no claim about the words around it.
-    """
-    info_mod.handle(_make_args(info_mod.create_parser, ["info"]))
-    assert "\x1b[" in capsys.readouterr().out
