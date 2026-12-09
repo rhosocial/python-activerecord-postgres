@@ -467,7 +467,8 @@ class TestCLILogging:
     """CLI modules bind their module-level logger to the shared backend logger."""
 
     def test_cli_modules_use_postgres_logger(self):
-        assert _load("cli_info").logger.name == POSTGRES_LOGGER
+        # The info adapter is thin: it renders through the shared command, so
+        # only the query CLI still owns a module-level logger.
         assert _load("cli_query").logger.name == POSTGRES_LOGGER
 
 
@@ -491,5 +492,4 @@ class TestModuleReexecution:
         importlib.reload(module)
 
         assert _load("base").PostgresBackendMixin._logger_name == POSTGRES_LOGGER
-        assert _load("cli_info").logger.name == POSTGRES_LOGGER
         assert _load("cli_query").logger.name == POSTGRES_LOGGER
