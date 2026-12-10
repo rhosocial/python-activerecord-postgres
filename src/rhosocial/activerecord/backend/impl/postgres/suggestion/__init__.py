@@ -20,6 +20,7 @@ from .batch_limits_suggestion import PG_MAX_PARAMS, PostgresBatchLimitsSuggestio
 from .column_reorder_suggestion import PostgresColumnReorderSuggestionMixin
 from .column_type_suggestion import PostgresColumnTypeSuggestionMixin
 from .create_table_suggestion import PostgresCreateTableSuggestionMixin
+from .alter_table_suggestion import PostgresAlterTableSuggestionMixin
 from .data_adapter_suggestion import PostgresDataAdapterSuggestionMixin
 from .data_type_suggestion import PostgresDataTypeSuggestionMixin
 from .data_type_suggestions import (
@@ -77,6 +78,7 @@ __all__ = [
     "PostgresColumnTypeSuggestionMixin",
     "PostgresCreateTableLayoutSuggestionMixin",
     "PostgresCreateTableSuggestionMixin",
+    "PostgresAlterTableSuggestionMixin",
     "PostgresDMLReturningSuggestionMixin",
     "PostgresDataAdapterSuggestionMixin",
     "PostgresDataTypeSuggestionMixin",

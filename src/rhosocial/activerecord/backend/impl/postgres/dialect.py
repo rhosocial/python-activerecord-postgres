@@ -214,6 +214,7 @@ from .suggestion import (
     PostgresColumnReorderSuggestionMixin,
     PostgresCreateTableLayoutSuggestionMixin,
     PostgresCreateTableSuggestionMixin,
+    PostgresAlterTableSuggestionMixin,
     PostgresDataTypeSuggestionsMixin,
     PostgresDMLReturningSuggestionMixin,
     PostgresDropTableSuggestionMixin,
@@ -256,6 +257,7 @@ class PostgresDialect(
     # five it does not answer are structurally absent. Their shared plan-reading
     # base is inherited by each mixin, so it needs no separate slot here.
     PostgresCreateTableSuggestionMixin,
+    PostgresAlterTableSuggestionMixin,
     PostgresDropTableSuggestionMixin,
     PostgresPartitionBuildSuggestionMixin,
     PostgresPartitionAddSuggestionMixin,
