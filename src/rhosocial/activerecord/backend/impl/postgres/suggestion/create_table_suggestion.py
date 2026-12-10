@@ -47,7 +47,7 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
     def suggest_create_table(self, request) -> CreateTableSuggestion:
         table = request.table
         supported = isinstance(table, Table) and self.supports_create_table()
-        partition_request = getattr(request, "partition", None)
+        partition_request = request.partition
         partition = self._partition_answer(partition_request)
         honoured = (
             (PartitionProperty.TABLE,) if isinstance(table, Table) else ()
@@ -73,14 +73,14 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
         generated_key = None
         if supported and has_plan_facts(request):
             layout = self.suggest_create_table_layout()
-            generated_key_request = getattr(request, "generated_key", None)
+            generated_key_request = request.generated_key
             if generated_key_request is not None and isinstance(
                 self, GeneratedKeySuggestionSupport
             ):
                 generated_key = self.suggest_generated_key(generated_key_request)
-            comments = getattr(request, "comments", None)
-            indexes = tuple(getattr(request, "indexes", ()) or ())
-            constraints = tuple(getattr(request, "constraints", ()) or ())
+            comments = request.comments
+            indexes = request.indexes
+            constraints = request.constraints
             foreign_keys = tuple(
                 constraint
                 for constraint in constraints
@@ -90,10 +90,7 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
                 inline_index=layout.inline_index,
                 inline_comment=layout.inline_comment,
                 index_count=len(indexes),
-                comment_count=(
-                    (1 if getattr(comments, "table", False) else 0)
-                    + len(getattr(comments, "columns", ()))
-                ),
+                comment_count=((1 if comments.table else 0) + len(comments.columns)),
                 foreign_key_count=(len(foreign_keys) if self.defers_foreign_keys else 0),
                 generated_key_object=generated_key_object(self, generated_key),
                 index_statements=create_index_statements(self, table, indexes),
@@ -218,7 +215,7 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
         answer already names it; a plan whose name is the caller's still has to
         say that a sequence object comes first.
         """
-        sequence = getattr(generated_key, "sequence", None)
+        sequence = generated_key.sequence if generated_key is not None else None
         if sequence is None or not sequence.create:
             return steps
         if steps and steps[0].role is TableStepRole.GENERATED_KEY_OBJECT:
