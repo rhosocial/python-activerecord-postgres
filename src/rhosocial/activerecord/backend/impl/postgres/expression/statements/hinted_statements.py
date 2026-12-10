@@ -68,6 +68,9 @@ from ..query_parts.hint import normalise_hints
 if TYPE_CHECKING:  # pragma: no cover
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
     from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression, SQLPredicate
+    from rhosocial.activerecord.backend.expression.query_parts.partition_selection import (
+        PartitionSelection,
+    )
     from rhosocial.activerecord.backend.expression.sources.subquery import Subquery
     from rhosocial.activerecord.backend.expression.objects import Table
     from rhosocial.activerecord.backend.expression.query_parts import JoinClause
@@ -139,6 +142,7 @@ class PostgresInsertStatement(InsertStatement):
         returning: Optional["ReturningClause"] = None,
         or_replace: bool = False,
         or_ignore: bool = False,
+        partition: Optional["PartitionSelection"] = None,
         hints: HintList = (),
     ):
         super().__init__(
@@ -150,6 +154,7 @@ class PostgresInsertStatement(InsertStatement):
             returning=returning,
             or_replace=or_replace,
             or_ignore=or_ignore,
+            partition=partition,
         )
         self.hints = normalise_hints(hints)
 
@@ -184,6 +189,7 @@ class PostgresUpdateStatement(UpdateStatement):
         ] = None,
         where: Optional[Union["SQLPredicate", "WhereClause"]] = None,
         returning: Optional["ReturningClause"] = None,
+        partition: Optional["PartitionSelection"] = None,
         hints: HintList = (),
     ):
         super().__init__(
@@ -193,6 +199,7 @@ class PostgresUpdateStatement(UpdateStatement):
             from_=from_,
             where=where,
             returning=returning,
+            partition=partition,
         )
         self.hints = normalise_hints(hints)
 
@@ -226,6 +233,7 @@ class PostgresDeleteStatement(DeleteStatement):
         ] = None,
         where: Optional[Union["SQLPredicate", "WhereClause"]] = None,
         returning: Optional["ReturningClause"] = None,
+        partition: Optional["PartitionSelection"] = None,
         hints: HintList = (),
     ):
         super().__init__(
@@ -234,6 +242,7 @@ class PostgresDeleteStatement(DeleteStatement):
             using=using,
             where=where,
             returning=returning,
+            partition=partition,
         )
         self.hints = normalise_hints(hints)
 
