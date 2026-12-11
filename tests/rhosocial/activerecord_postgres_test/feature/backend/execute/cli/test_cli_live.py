@@ -100,6 +100,20 @@ class TestLiveCli:
         assert isinstance(payload, list) and len(payload) == 1
         assert int(payload[0]["n"]) == 1
 
+    def test_query_dml_returning(self, probed_backend, capsys):
+        probed_backend.execute("INSERT INTO cli_live_probe (id) VALUES (1)")
+        main(
+            [
+                "query",
+                "-o",
+                "json",
+                *_connection_argv(probed_backend.config),
+                "UPDATE cli_live_probe SET id = 2 WHERE id = 1 RETURNING id",
+            ]
+        )
+        payload = json.loads(capsys.readouterr().out)
+        assert payload == [{"id": 2}]
+
     def test_introspect_tables(self, probed_backend, capsys):
         main(
             [
