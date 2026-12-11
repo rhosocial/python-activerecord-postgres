@@ -114,6 +114,48 @@ class TestLiveCli:
         payload = json.loads(capsys.readouterr().out)
         assert payload == [{"id": 2}]
 
+    def test_explain_raw_sql(self, postgres_backend_single, capsys):
+        main(
+            [
+                "explain",
+                "-o",
+                "json",
+                *_connection_argv(postgres_backend_single.config),
+                "SELECT 1 AS n",
+            ]
+        )
+        payload = json.loads(capsys.readouterr().out)
+        assert isinstance(payload, list) and payload
+        assert payload[0]["QUERY PLAN"].startswith("Result")
+
+    def test_explain_dry_run_generates_sql(self, postgres_backend_single, capsys):
+        main(
+            [
+                "explain",
+                "--dry-run",
+                "--verbose",
+                *_connection_argv(postgres_backend_single.config),
+                "SELECT 1",
+            ]
+        )
+        text = capsys.readouterr().out
+        assert "EXPLAIN" in text
+        assert "VERBOSE" in text
+
+    def test_explain_rejects_an_explain_statement(
+        self, postgres_backend_single, capsys
+    ):
+        with pytest.raises(SystemExit) as raised:
+            main(
+                [
+                    "explain",
+                    *_connection_argv(postgres_backend_single.config),
+                    "EXPLAIN SELECT 1",
+                ]
+            )
+        assert raised.value.code == 4
+        assert "already an EXPLAIN statement" in capsys.readouterr().err
+
     def test_introspect_tables(self, probed_backend, capsys):
         main(
             [
