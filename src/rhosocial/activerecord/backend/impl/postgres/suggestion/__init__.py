@@ -68,6 +68,7 @@ from .specific_data_type_suggestion import PostgresSpecificDataTypeSuggestionMix
 from .substitute_type_suggestion import PostgresSubstituteTypeSuggestionMixin
 from .table_constraint_change_suggestion import PostgresTableConstraintChangeSuggestionMixin
 from .table_index_change_suggestion import PostgresTableIndexChangeSuggestionMixin
+from .table_reshape_suggestion import PostgresTableReshapeSuggestionMixin
 
 __all__ = [
     "PG_MAX_PARAMS",
@@ -118,4 +119,5 @@ __all__ = [
     "PostgresSubstituteTypeSuggestionMixin",
     "PostgresTableConstraintChangeSuggestionMixin",
     "PostgresTableIndexChangeSuggestionMixin",
+    "PostgresTableReshapeSuggestionMixin",
 ]

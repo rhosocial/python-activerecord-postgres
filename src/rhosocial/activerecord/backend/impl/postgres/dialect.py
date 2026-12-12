@@ -246,6 +246,7 @@ from .suggestion import (
     PostgresStringConcatenationSuggestionMixin,
     PostgresTableConstraintChangeSuggestionMixin,
     PostgresTableIndexChangeSuggestionMixin,
+    PostgresTableReshapeSuggestionMixin,
 )
 
 from .reserved_words import POSTGRESQL_RESERVED_WORDS
@@ -258,6 +259,9 @@ class PostgresDialect(
     # base is inherited by each mixin, so it needs no separate slot here.
     PostgresCreateTableSuggestionMixin,
     PostgresAlterTableSuggestionMixin,
+    # Reshape, swap and copy: the shadow route sits before the core mixins so
+    # no portable default can shadow PostgreSQL's two-rename swap.
+    PostgresTableReshapeSuggestionMixin,
     PostgresDropTableSuggestionMixin,
     PostgresPartitionBuildSuggestionMixin,
     PostgresPartitionAddSuggestionMixin,
