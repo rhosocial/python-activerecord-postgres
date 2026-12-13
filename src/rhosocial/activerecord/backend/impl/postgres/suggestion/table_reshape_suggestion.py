@@ -67,7 +67,6 @@ class PostgresTableReshapeSuggestionMixin:
             ColumnAlterOperation,
             CreateTableLikeStatement,
             CreateTableStatement,
-            DropTableStatement,
             RenameColumnAction,
         )
 
@@ -245,7 +244,6 @@ class PostgresTableReshapeSuggestionMixin:
         copies = []
         create_steps = []
         copy_steps = []
-        backup_tables = []
         staging_slots = []
         for index, target in enumerate(request.targets):
             staging_name = (
@@ -375,7 +373,6 @@ class PostgresTableReshapeSuggestionMixin:
                     else f"{source.name}_backup"
                 )
                 backup = Table(self, backup_name, schema_name=source.schema_name)
-                backup_tables.append(backup)
                 backup_forward.append(
                     AlterTableStatement(
                         self,
@@ -399,7 +396,6 @@ class PostgresTableReshapeSuggestionMixin:
                     else f"{source.name}_backup"
                 )
                 backup = Table(self, backup_name, schema_name=source.schema_name)
-                backup_tables.append(backup)
                 swap_request = TableSwapRequest(
                     table=source,
                     staging_name=staging_name,
@@ -445,15 +441,7 @@ class PostgresTableReshapeSuggestionMixin:
             for step in swap.steps:
                 swap_steps.append(step)
 
-        cleanup_steps = [
-            ReshapeStep(
-                ReshapeStepRole.CLEANUP,
-                DropTableStatement(self, backup, if_exists=True),
-                target=backup.name,
-            )
-            for backup in backup_tables
-        ]
-        steps = create_steps + copy_steps + swap_steps + cleanup_steps
+        steps = create_steps + copy_steps + swap_steps
 
         return TableReshapeSuggestion(
             status=SuggestionAnswerStatus.SATISFIED,

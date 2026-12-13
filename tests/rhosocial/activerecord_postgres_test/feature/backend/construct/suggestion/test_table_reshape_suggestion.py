@@ -92,13 +92,11 @@ def test_shadow_reshape_is_valued_with_a_full_payload(dialect):
         'CREATE TABLE "orders_stg" (LIKE "orders" INCLUDING ALL)',
         'ALTER TABLE "orders" RENAME TO "orders_bak"',
         'ALTER TABLE "orders_stg" RENAME TO "orders"',
-        'DROP TABLE IF EXISTS "orders_bak"',
     ]
     assert [step.role for step in answer.steps] == [
         ReshapeStepRole.CREATE_STAGING,
         ReshapeStepRole.SWAP_BEFORE,
         ReshapeStepRole.SWAP_AFTER,
-        ReshapeStepRole.CLEANUP,
     ]
     assert answer.window == "0"
 
