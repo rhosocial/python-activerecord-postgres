@@ -9,7 +9,6 @@ from ....suggestion import (
     DropTableRequest,
     DropTableSuggestion,
     PartitionProperty,
-    PartitionTableDropRequest,
     SuggestionAnswerStatus,
     SuggestionValueState,
     TableStepRole,
@@ -36,24 +35,15 @@ class PostgresDropTableSuggestionMixin:
     dropped explicitly; an externally owned one needs its own step.
     """
 
-    def suggest_drop_table(self, request) -> DropTableSuggestion:
-        # The partition table-drop adapter reuses this method with a
-        # PartitionTableDropRequest, so the table-lifecycle facts are read only
-        # when the request declares them.
+    def suggest_drop_table(self, request: DropTableRequest) -> DropTableSuggestion:
         table = request.table
-        if isinstance(request, DropTableRequest):
-            if_exists = request.if_exists
-            cascade = request.cascade
-            restrict = request.restrict
-            purge = request.purge
-            owned_sequences = tuple(request.owned_sequences)
-            external_sequences = tuple(request.external_sequences)
-            dependent = tuple(request.inbound_foreign_keys)
-        elif isinstance(request, PartitionTableDropRequest):
-            if_exists = cascade = restrict = purge = False
-            owned_sequences = external_sequences = dependent = ()
-        else:
-            raise TypeError(f"unsupported DROP TABLE request: {type(request).__name__}")
+        if_exists = request.if_exists
+        cascade = request.cascade
+        restrict = request.restrict
+        purge = request.purge
+        owned_sequences = tuple(request.owned_sequences)
+        external_sequences = tuple(request.external_sequences)
+        dependent = tuple(request.inbound_foreign_keys)
         statement = (
             DropTableStatement(
                 self,
