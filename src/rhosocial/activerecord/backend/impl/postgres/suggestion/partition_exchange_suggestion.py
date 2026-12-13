@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 from ....suggestion import (
+    PartitionExchangeRequest,
     PartitionExchangeSuggestion,
     PartitionOperation,
-    PartitionRequest,
 )
 from ._common import PostgresPartitionSuggestionBase, _unspellable
 
@@ -24,6 +24,6 @@ class PostgresPartitionExchangeSuggestionMixin(PostgresPartitionSuggestionBase):
     """Refuse EXCHANGE: community PostgreSQL has no such statement."""
 
     def suggest_partition_exchange(
-        self, request: PartitionRequest
+        self, request: PartitionExchangeRequest
     ) -> PartitionExchangeSuggestion:
         return _unspellable(request, PartitionExchangeSuggestion, _REASON, _ALTERNATIVES)

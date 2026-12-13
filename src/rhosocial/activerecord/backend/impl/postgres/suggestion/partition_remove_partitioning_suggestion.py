@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from ....suggestion import (
     PartitionOperation,
+    PartitionRemovePartitioningRequest,
     PartitionRemovePartitioningSuggestion,
-    PartitionRequest,
 )
 from ._common import PostgresPartitionSuggestionBase, _unspellable
 
@@ -25,7 +25,7 @@ class PostgresPartitionRemovePartitioningSuggestionMixin(PostgresPartitionSugges
     """Refuse REMOVE PARTITIONING: only a data-preserving rebuild can do it."""
 
     def suggest_partition_remove_partitioning(
-        self, request: PartitionRequest
+        self, request: PartitionRemovePartitioningRequest
     ) -> PartitionRemovePartitioningSuggestion:
         return _unspellable(
             request, PartitionRemovePartitioningSuggestion, _REASON, _ALTERNATIVES

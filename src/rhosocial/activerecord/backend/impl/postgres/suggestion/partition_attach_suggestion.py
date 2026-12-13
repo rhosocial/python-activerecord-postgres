@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionAttachSuggestion, PartitionProperty, PartitionRequest
+from ....suggestion import PartitionAttachRequest, PartitionAttachSuggestion, PartitionProperty
 from ..partition.plan import PartitionSpec
 from ._common import (
     PostgresPartitionSuggestionBase,
@@ -19,7 +19,9 @@ __all__ = ["PostgresPartitionAttachSuggestionMixin"]
 class PostgresPartitionAttachSuggestionMixin(PostgresPartitionSuggestionBase):
     """Attach a standalone table with ``ALTER TABLE ... ATTACH PARTITION``."""
 
-    def suggest_partition_attach(self, request: PartitionRequest) -> PartitionAttachSuggestion:
+    def suggest_partition_attach(
+        self, request: PartitionAttachRequest
+    ) -> PartitionAttachSuggestion:
         from ..expression.statements.ddl.partition import PostgresAttachPartitionStatement
 
         parent = _table_name(request.table)

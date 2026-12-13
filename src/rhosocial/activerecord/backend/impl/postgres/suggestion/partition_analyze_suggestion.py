@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionAnalyzeSuggestion, PartitionOperation, PartitionRequest
+from ....suggestion import PartitionAnalyzeRequest, PartitionAnalyzeSuggestion, PartitionOperation
 from ._common import PostgresPartitionSuggestionBase, _unspellable
 
 __all__ = ["PostgresPartitionAnalyzeSuggestionMixin"]
@@ -15,5 +15,7 @@ _ALTERNATIVES = (PartitionOperation.REBUILD,)
 class PostgresPartitionAnalyzeSuggestionMixin(PostgresPartitionSuggestionBase):
     """Refuse per-partition ANALYZE: the table is the ANALYZE target."""
 
-    def suggest_partition_analyze(self, request: PartitionRequest) -> PartitionAnalyzeSuggestion:
+    def suggest_partition_analyze(
+        self, request: PartitionAnalyzeRequest
+    ) -> PartitionAnalyzeSuggestion:
         return _unspellable(request, PartitionAnalyzeSuggestion, _REASON, _ALTERNATIVES)

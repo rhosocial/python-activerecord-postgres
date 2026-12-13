@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionOperation, PartitionRepairSuggestion, PartitionRequest
+from ....suggestion import PartitionOperation, PartitionRepairRequest, PartitionRepairSuggestion
 from ._common import PostgresPartitionSuggestionBase, _unspellable
 
 __all__ = ["PostgresPartitionRepairSuggestionMixin"]
@@ -15,5 +15,7 @@ _ALTERNATIVES = (PartitionOperation.REBUILD,)
 class PostgresPartitionRepairSuggestionMixin(PostgresPartitionSuggestionBase):
     """Refuse REPAIR: PostgreSQL has no per-partition repair statement."""
 
-    def suggest_partition_repair(self, request: PartitionRequest) -> PartitionRepairSuggestion:
+    def suggest_partition_repair(
+        self, request: PartitionRepairRequest
+    ) -> PartitionRepairSuggestion:
         return _unspellable(request, PartitionRepairSuggestion, _REASON, _ALTERNATIVES)

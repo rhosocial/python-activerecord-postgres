@@ -13,12 +13,16 @@ default answer constructor.
 
 from __future__ import annotations
 
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional, Tuple, Union
 
 from rhosocial.activerecord.backend.suggestion import (
+    PartitionAddRequest,
+    PartitionDropRequest,
     PartitionProperty,
-    PartitionRequest,
     PartitionStrategy,
+    PartitionSubAddRequest,
+    PartitionSubDropRequest,
+    PartitionSubpartition,
     SuggestionAnswerStatus,
     SuggestionValueState,
     partition_property_reports,
@@ -256,20 +260,19 @@ class PostgresPartitionSuggestionBase:
             return None
         return self._partition_clause(spec.child_method, spec.child_columns or ())
 
-    def _suggestion_subpartition_clause(self, request: PartitionRequest) -> Any:
-        """The nested clause the request's typed ``subpartition`` declares.
+    def _suggestion_subpartition_clause(self, sub: Optional[PartitionSubpartition]) -> Any:
+        """The nested clause a typed ``subpartition`` declaration asks for.
 
         PostgreSQL has no ``SUBPARTITION BY`` word: a nested partition is a
         child partition that is itself partitioned, so the declaration lands on
         the child's own ``CREATE TABLE ... PARTITION OF`` statement as a nested
         ``PARTITION BY`` clause.
 
-        ``None`` means the request carries no subpartition declaration. A
-        declaration that exists but names no spellable strategy or key also
-        yields ``None``; the caller must refuse explicitly, because silently
-        dropping a declared subpartition would fake a flat answer.
+        ``None`` means no subpartition declaration was supplied. A declaration
+        that exists but names no spellable strategy or key also yields ``None``;
+        the caller must refuse explicitly, because silently dropping a declared
+        subpartition would fake a flat answer.
         """
-        sub = request.subpartition
         if sub is None:
             return None
         return self._partition_clause(sub.strategy, sub.keys or ())
@@ -302,7 +305,12 @@ class PostgresPartitionSuggestionBase:
         return (detach, drop)
 
     # --------------------------------------------------- shared decisions
-    def _add_answer(self, request: PartitionRequest, value_class: Any, capable: bool = True) -> Any:
+    def _add_answer(
+        self,
+        request: Union[PartitionAddRequest, PartitionSubAddRequest],
+        value_class: Any,
+        capable: bool = True,
+    ) -> Any:
         """``CREATE TABLE ... PARTITION OF ... FOR VALUES`` for one child table.
 
         Shared by ``add`` and ``sub_add``: PostgreSQL has no separate
@@ -366,9 +374,10 @@ class PostgresPartitionSuggestionBase:
                 honoured=tuple(honoured),
                 reasons={prop: reasons.get(prop, reason) for prop in request.requested},
             )
-        clause = self._suggestion_subpartition_clause(request)
-        if clause is None and request.subpartition is not None:
-            sub_word = self._suggestion_strategy(request.subpartition.strategy, None)
+        subpartition = request.subpartition if isinstance(request, PartitionAddRequest) else None
+        clause = self._suggestion_subpartition_clause(subpartition)
+        if clause is None and subpartition is not None:
+            sub_word = self._suggestion_strategy(subpartition.strategy, None)
             if sub_word is None:
                 reason = (
                     "PostgreSQL forms a nested PARTITION BY only for RANGE, LIST "
@@ -420,54 +429,40 @@ class PostgresPartitionSuggestionBase:
             honoured=(PartitionProperty.TABLE, PartitionProperty.DEFINITIONS),
         )
 
-    def _drop_answer(self, request: PartitionRequest, value_class: Any, capable: bool = True) -> Any:
-        """Detach-then-drop a leaf, or cascade-drop a subtree.
+    def _drop_answer(
+        self,
+        request: Union[PartitionDropRequest, PartitionSubDropRequest],
+        value_class: Any,
+        capable: bool = True,
+    ) -> Any:
+        """Detach-then-drop a partition's child table.
 
         Shared by ``drop`` and ``sub_drop``: a PostgreSQL partition is a table,
-        so dropping one is child-table DDL at either level of the tree.
+        so dropping one is child-table DDL at either level of the tree. A
+        subtree is dropped by the same chain: detaching the partitioned child
+        separates the whole subtree and dropping the detached table removes
+        every descendant.
         """
-        from ....expression.objects import Table
-        from ....expression.statements import DropTableStatement
-
-        spec = request.definitions[0] if request.definitions else None
-        name = (spec.name if isinstance(spec, PartitionSpec) else None) or (
-            request.names[0] if request.names else None
-        )
-        parent = (
-            spec.parent if isinstance(spec, PartitionSpec) else None
-        ) or _table_name(request.table)
+        name = request.names[0] if request.names else None
+        parent = _table_name(request.table)
         honoured = []
         if parent:
             honoured.append(PartitionProperty.TABLE)
         if name:
             honoured.append(PartitionProperty.NAMES)
-        if spec is None and not name:
-            reason = (
-                "the plan yields no concrete partition spec, so there is no "
-                "partition name to detach or drop."
-            )
-            return _refused(
-                request,
-                value_class,
-                honoured=tuple(honoured),
-                reasons={prop: reason for prop in request.requested},
-            )
         if not name or not parent:
-            reason = (
-                "the concrete partition spec carries no name."
-                if not name
-                else "neither the spec nor the plan names a parent table."
-            )
+            reasons = {}
+            if not name:
+                reasons[PartitionProperty.NAMES] = (
+                    "the request names no partition to detach or drop."
+                )
+            if not parent:
+                reasons[PartitionProperty.TABLE] = "the request names no parent table."
             return _refused(
                 request,
                 value_class,
                 honoured=tuple(honoured),
-                reasons={
-                    PartitionProperty.TABLE: (
-                        "either the spec or the plan must name the parent table."
-                    ),
-                    PartitionProperty.NAMES: "the concrete partition spec must carry a name.",
-                },
+                reasons=reasons,
             )
         if not capable:
             return _refused(
@@ -476,15 +471,6 @@ class PostgresPartitionSuggestionBase:
                 honoured=tuple(honoured),
                 reasons={PartitionProperty.NAMES: "the server reports no drop support"},
             )
-        is_leaf = spec.is_leaf if isinstance(spec, PartitionSpec) else True
-        if not is_leaf:
-            cascade = DropTableStatement(
-                self,
-                Table(self, name, schema_name=_table_schema(request.table)),
-                if_exists=True,
-                cascade=True,
-            )
-            return _valued(request, value_class, (cascade,), honoured=tuple(honoured))
         return _valued(
             request,
             value_class,

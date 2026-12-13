@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionMoveSuggestion, PartitionOperation, PartitionRequest
+from ....suggestion import PartitionMoveRequest, PartitionMoveSuggestion, PartitionOperation
 from ._common import PostgresPartitionSuggestionBase, _unspellable
 
 __all__ = ["PostgresPartitionMoveSuggestionMixin"]
@@ -19,5 +19,7 @@ _ALTERNATIVES = (PartitionOperation.REBUILD,)
 class PostgresPartitionMoveSuggestionMixin(PostgresPartitionSuggestionBase):
     """Refuse MOVE: storage placement is not addressable by partition name."""
 
-    def suggest_partition_move(self, request: PartitionRequest) -> PartitionMoveSuggestion:
+    def suggest_partition_move(
+        self, request: PartitionMoveRequest
+    ) -> PartitionMoveSuggestion:
         return _unspellable(request, PartitionMoveSuggestion, _REASON, _ALTERNATIVES)

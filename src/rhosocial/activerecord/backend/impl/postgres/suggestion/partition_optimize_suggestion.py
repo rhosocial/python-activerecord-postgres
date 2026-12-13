@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionOperation, PartitionOptimizeSuggestion, PartitionRequest
+from ....suggestion import PartitionOperation, PartitionOptimizeRequest, PartitionOptimizeSuggestion
 from ._common import PostgresPartitionSuggestionBase, _unspellable
 
 __all__ = ["PostgresPartitionOptimizeSuggestionMixin"]
@@ -19,5 +19,7 @@ _ALTERNATIVES = (PartitionOperation.REBUILD,)
 class PostgresPartitionOptimizeSuggestionMixin(PostgresPartitionSuggestionBase):
     """Refuse per-partition OPTIMIZE: VACUUM is table-level."""
 
-    def suggest_partition_optimize(self, request: PartitionRequest) -> PartitionOptimizeSuggestion:
+    def suggest_partition_optimize(
+        self, request: PartitionOptimizeRequest
+    ) -> PartitionOptimizeSuggestion:
         return _unspellable(request, PartitionOptimizeSuggestion, _REASON, _ALTERNATIVES)

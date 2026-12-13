@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 from ....suggestion import (
     PartitionProperty,
-    PartitionRequest,
+    PartitionRetentionRequest,
     PartitionRetentionSuggestion,
     PartitionStrategy,
 )
@@ -28,7 +28,7 @@ class PostgresPartitionRetentionSuggestionMixin(PostgresPartitionSuggestionBase)
     """Retire dated RANGE partitions by detaching then dropping each one."""
 
     def suggest_partition_retention(
-        self, request: PartitionRequest
+        self, request: PartitionRetentionRequest
     ) -> PartitionRetentionSuggestion:
         word = self._suggestion_strategy(request.strategy, None)
         parent = _table_name(request.table)

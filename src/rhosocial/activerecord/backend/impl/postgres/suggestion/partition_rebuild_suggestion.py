@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionOperation, PartitionRebuildSuggestion, PartitionRequest
+from ....suggestion import PartitionOperation, PartitionRebuildRequest, PartitionRebuildSuggestion
 from ._common import PostgresPartitionSuggestionBase, _unspellable
 
 __all__ = ["PostgresPartitionRebuildSuggestionMixin"]
@@ -18,5 +18,7 @@ _ALTERNATIVES = (PartitionOperation.ADD, PartitionOperation.DROP)
 class PostgresPartitionRebuildSuggestionMixin(PostgresPartitionSuggestionBase):
     """Refuse REBUILD: create a replacement and move its rows instead."""
 
-    def suggest_partition_rebuild(self, request: PartitionRequest) -> PartitionRebuildSuggestion:
+    def suggest_partition_rebuild(
+        self, request: PartitionRebuildRequest
+    ) -> PartitionRebuildSuggestion:
         return _unspellable(request, PartitionRebuildSuggestion, _REASON, _ALTERNATIVES)

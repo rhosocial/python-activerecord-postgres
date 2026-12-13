@@ -60,10 +60,30 @@ from rhosocial.activerecord.backend.suggestion import (
     GeneratedKeyPreference,
     GeneratedKeyRequest,
     IndexShape,
+    PartitionAddRequest,
+    PartitionAnalyzeRequest,
+    PartitionAttachRequest,
+    PartitionBuildRequest,
+    PartitionCheckRequest,
+    PartitionCoalesceRequest,
+    PartitionDetachRequest,
+    PartitionDropRequest,
+    PartitionExchangeRequest,
+    PartitionMergeRequest,
+    PartitionMoveRequest,
     PartitionMoveTarget,
+    PartitionOptimizeRequest,
     PartitionProperty,
-    PartitionRequest,
+    PartitionRebuildRequest,
+    PartitionRemovePartitioningRequest,
+    PartitionRepairRequest,
+    PartitionRetentionRequest,
+    PartitionSplitRequest,
     PartitionStrategy,
+    PartitionSubAddRequest,
+    PartitionSubDropRequest,
+    PartitionTableDropRequest,
+    PartitionTruncateRequest,
     SuggestionAnswerStatus,
     SuggestionValueState,
     TableStepRole,
@@ -210,7 +230,7 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
     first = names[0] if names else f"{SCRATCH_TABLE}_p1"
 
     requests = {
-        "build": PartitionRequest.for_build(
+        "build": PartitionBuildRequest(
             STRATEGY,
             keys=(PARTITION_COLUMN,),
             requested=(
@@ -219,7 +239,7 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
                 PartitionProperty.DEFINITIONS,
             ),
         ),
-        "add": PartitionRequest.for_add(
+        "add": PartitionAddRequest(
             STRATEGY,
             table=table,
             definitions=[
@@ -231,7 +251,7 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
                 )
             ],
         ),
-        "attach": PartitionRequest.for_attach(
+        "attach": PartitionAttachRequest(
             STRATEGY,
             table=table,
             names=(ATTACH_TABLE,),
@@ -239,14 +259,14 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
                 _spec(ATTACH_TABLE, SCRATCH_TABLE, start=date(2026, 4, 1), end=date(2026, 5, 1))
             ],
         ),
-        "detach": PartitionRequest.for_detach(
+        "detach": PartitionDetachRequest(
             STRATEGY, table=table, names=(ATTACH_TABLE,), concurrently=True
         ),
-        "exchange": PartitionRequest.for_exchange(
+        "exchange": PartitionExchangeRequest(
             STRATEGY, table=table, names=(first,), target=(Table(dialect, STAGING_TABLE),)
         ),
-        "truncate": PartitionRequest.for_truncate(STRATEGY, table=table, names=(first,)),
-        "split": PartitionRequest.for_split(
+        "truncate": PartitionTruncateRequest(STRATEGY, table=table, names=(first,)),
+        "split": PartitionSplitRequest(
             STRATEGY,
             table=table,
             source=f"{SCRATCH_TABLE}_p3",
@@ -265,7 +285,7 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
                 ),
             ],
         ),
-        "merge": PartitionRequest.for_merge(
+        "merge": PartitionMergeRequest(
             STRATEGY,
             table=table,
             source=f"{SCRATCH_TABLE}_p3",
@@ -278,20 +298,20 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
                 )
             ],
         ),
-        "coalesce": PartitionRequest.for_coalesce(STRATEGY, table=table, count=1),
-        "analyze": PartitionRequest.for_analyze(STRATEGY, table=table, names=(first,)),
-        "check": PartitionRequest.for_check(STRATEGY, table=table, names=(first,)),
-        "optimize": PartitionRequest.for_optimize(STRATEGY, table=table, names=(first,)),
-        "rebuild": PartitionRequest.for_rebuild(STRATEGY, table=table, names=(first,)),
-        "repair": PartitionRequest.for_repair(STRATEGY, table=table, names=(first,)),
-        "move": PartitionRequest.for_move(
+        "coalesce": PartitionCoalesceRequest(STRATEGY, table=table, count=1),
+        "analyze": PartitionAnalyzeRequest(STRATEGY, table=table, names=(first,)),
+        "check": PartitionCheckRequest(STRATEGY, table=table, names=(first,)),
+        "optimize": PartitionOptimizeRequest(STRATEGY, table=table, names=(first,)),
+        "rebuild": PartitionRebuildRequest(STRATEGY, table=table, names=(first,)),
+        "repair": PartitionRepairRequest(STRATEGY, table=table, names=(first,)),
+        "move": PartitionMoveRequest(
             STRATEGY,
             table=table,
             names=(first,),
             destination="pg_default",
             destination_kind=PartitionMoveTarget.TABLESPACE,
         ),
-        "sub_add": PartitionRequest.for_sub_add(
+        "sub_add": PartitionSubAddRequest(
             STRATEGY,
             table=table,
             names=(first,),
@@ -307,8 +327,8 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
                 )
             ],
         ),
-        "sub_drop": PartitionRequest.for_sub_drop(STRATEGY, table=table, names=(first,)),
-        "retention": PartitionRequest.for_retention(
+        "sub_drop": PartitionSubDropRequest(STRATEGY, table=table, names=(first,)),
+        "retention": PartitionRetentionRequest(
             STRATEGY,
             table=table,
             cutoff=date(2026, 2, 15),
@@ -321,9 +341,9 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
                 )
             ],
         ),
-        "drop": PartitionRequest.for_drop(STRATEGY, table=table, names=(f"{SCRATCH_TABLE}_p3",)),
-        "remove_partitioning": PartitionRequest.for_remove_partitioning(STRATEGY, table=table),
-        "table_drop": PartitionRequest.for_table_drop(STRATEGY, table=table),
+        "drop": PartitionDropRequest(STRATEGY, table=table, names=(f"{SCRATCH_TABLE}_p3",)),
+        "remove_partitioning": PartitionRemovePartitioningRequest(STRATEGY, table=table),
+        "table_drop": PartitionTableDropRequest(STRATEGY, table=table),
     }
     return [
         Step(
@@ -626,7 +646,7 @@ def _run_table_lifecycle(backend, dialect, apply: bool) -> None:
                 table_text="lifecycle walkthrough",
                 column_texts=("payload walkthrough",),
             ),
-            partition=PartitionRequest.for_build(
+            partition=PartitionBuildRequest(
                 PartitionStrategy.RANGE,
                 keys=(Column(dialect, PARTITION_COLUMN),),
                 definitions=(partition_plan,),

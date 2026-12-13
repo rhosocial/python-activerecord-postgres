@@ -8,7 +8,6 @@ render real PostgreSQL SQL from the returned expression nodes.
 """
 
 import dataclasses
-from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -33,9 +32,10 @@ from rhosocial.activerecord.backend.suggestion import (
     CreateTableSuggestion,
     DropTableRequest,
     DropTableSuggestion,
+    PartitionDetachRequest,
+    PartitionDropRequest,
     PartitionOperation,
     PartitionProperty,
-    PartitionRequest,
     PartitionStrategy,
     SuggestionAnswerStatus,
     SuggestionValueState,
@@ -133,8 +133,8 @@ def _request(dialect, operation, **overrides):
     strategy = overrides.pop("strategy", strategy)
     fields = _fields(dialect, operation)
     fields.update(overrides)
-    factory = getattr(PartitionRequest, "for_" + operation.value)
-    return factory(strategy, **fields)
+    request_class = getattr(suggestion_values, "Partition%sRequest" % _suffix(operation))
+    return request_class(strategy, **fields)
 
 
 def _answer(dialect, operation, **overrides):
@@ -171,7 +171,8 @@ def test_protocol_surface_and_structural_resolution_agree(dialect):
         offered = isinstance(dialect, _protocol(operation))
         assert offered == callable(getattr(dialect, method_name, None)), operation
 
-        request = PartitionRequest(operation=operation, strategy=PartitionStrategy.RANGE, requested=())
+        request_class = getattr(suggestion_values, "Partition%sRequest" % _suffix(operation))
+        request = request_class(PartitionStrategy.RANGE)
         resolution = _TableDeriver.partition_suggestion_outcome(dialect, request)
         assert resolution.implemented is offered, operation
         if offered:
@@ -288,7 +289,7 @@ def test_sub_add_uses_the_child_table_strategy(dialect):
     assert "PARTITION OF" in _sql(answer)
 
 
-def test_drop_is_detach_then_drop_and_a_subtree_cascades(dialect):
+def test_drop_is_detach_then_drop_and_needs_a_name(dialect):
     leaf = _answer(dialect, PartitionOperation.DROP)
     assert leaf.status is SuggestionAnswerStatus.SATISFIED
     assert [type(op) for op in leaf.operations] == [
@@ -300,14 +301,10 @@ def test_drop_is_detach_then_drop_and_a_subtree_cascades(dialect):
         'DROP TABLE IF EXISTS "orders_p0"'
     )
 
-    branch_request = replace(
-        _request(dialect, PartitionOperation.DROP),
-        definitions=[_spec(is_leaf=False)],
-    )
-    branch = dialect.suggest_partition_drop(branch_request)
-    assert len(branch.operations) == 1
-    assert type(branch.operations[0]) is DropTableStatement
-    assert branch.operations[0].cascade is True
+    unnamed = _answer(dialect, PartitionOperation.DROP, names=())
+    assert unnamed.status is SuggestionAnswerStatus.REFUSED
+    assert unnamed.state is SuggestionValueState.ABSENT
+    assert unnamed.alternatives == (PartitionOperation.DROP,)
 
 
 def test_sub_drop_uses_the_child_table_strategy(dialect):
@@ -403,6 +400,54 @@ def test_concurrent_detach_on_an_old_server_is_refused(dialect, monkeypatch):
     assert answer.status is SuggestionAnswerStatus.REFUSED
     assert answer.alternatives == (PartitionOperation.DETACH,)
     _assert_invariants(answer)
+
+
+def test_version_matrix_gates_concurrent_detach_and_the_drop_chain():
+    """PG 10/11 has no DETACH ... CONCURRENTLY; PG 14 is where it arrives."""
+    old = PostgresDialect(version=(10, 0, 0))
+    old_detach = old.suggest_partition_detach(
+        PartitionDetachRequest(
+            PartitionStrategy.RANGE,
+            table=Table(old, "orders"),
+            names=("orders_p0",),
+            concurrently=True,
+        )
+    )
+    assert old_detach.status is SuggestionAnswerStatus.REFUSED
+    assert old_detach.alternatives == (PartitionOperation.DETACH,)
+
+    old_drop = old.suggest_partition_drop(
+        PartitionDropRequest(
+            PartitionStrategy.RANGE,
+            table=Table(old, "orders"),
+            names=("orders_p0",),
+        )
+    )
+    assert [type(op) for op in old_drop.operations] == [DropTableStatement]
+
+    new = PostgresDialect(version=(14, 0, 0))
+    new_detach = new.suggest_partition_detach(
+        PartitionDetachRequest(
+            PartitionStrategy.RANGE,
+            table=Table(new, "orders"),
+            names=("orders_p0",),
+            concurrently=True,
+        )
+    )
+    assert new_detach.status is SuggestionAnswerStatus.SATISFIED
+    assert new_detach.operations[0].to_sql()[0].endswith("CONCURRENTLY")
+
+    new_drop = new.suggest_partition_drop(
+        PartitionDropRequest(
+            PartitionStrategy.RANGE,
+            table=Table(new, "orders"),
+            names=("orders_p0",),
+        )
+    )
+    assert [type(op) for op in new_drop.operations] == [
+        PostgresDetachPartitionStatement,
+        DropTableStatement,
+    ]
 
 
 @pytest.mark.parametrize(

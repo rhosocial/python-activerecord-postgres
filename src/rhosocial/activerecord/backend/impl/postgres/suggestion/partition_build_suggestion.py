@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionBuildSuggestion, PartitionProperty, PartitionRequest
+from ....suggestion import PartitionBuildRequest, PartitionBuildSuggestion, PartitionProperty
 from ._common import PostgresPartitionSuggestionBase, _key_name, _refused, _valued
 
 __all__ = ["PostgresPartitionBuildSuggestionMixin"]
@@ -12,7 +12,9 @@ __all__ = ["PostgresPartitionBuildSuggestionMixin"]
 class PostgresPartitionBuildSuggestionMixin(PostgresPartitionSuggestionBase):
     """Declare the parent's ``PARTITION BY <method> (<keys>)`` clause."""
 
-    def suggest_partition_build(self, request: PartitionRequest) -> PartitionBuildSuggestion:
+    def suggest_partition_build(
+        self, request: PartitionBuildRequest
+    ) -> PartitionBuildSuggestion:
         from rhosocial.activerecord.backend.expression.column_types import Column
 
         from ....expression.statements import PartitionClause

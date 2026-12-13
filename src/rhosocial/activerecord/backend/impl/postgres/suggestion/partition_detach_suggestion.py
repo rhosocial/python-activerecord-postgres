@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 from ....suggestion import (
+    PartitionDetachRequest,
     PartitionDetachSuggestion,
     PartitionOperation,
     PartitionProperty,
-    PartitionRequest,
 )
 from ._common import (
     PostgresPartitionSuggestionBase,
@@ -23,7 +23,9 @@ __all__ = ["PostgresPartitionDetachSuggestionMixin"]
 class PostgresPartitionDetachSuggestionMixin(PostgresPartitionSuggestionBase):
     """Detach a partition with ``ALTER TABLE ... DETACH PARTITION``."""
 
-    def suggest_partition_detach(self, request: PartitionRequest) -> PartitionDetachSuggestion:
+    def suggest_partition_detach(
+        self, request: PartitionDetachRequest
+    ) -> PartitionDetachSuggestion:
         from ..expression.statements.ddl.partition import PostgresDetachPartitionStatement
 
         parent = _table_name(request.table)

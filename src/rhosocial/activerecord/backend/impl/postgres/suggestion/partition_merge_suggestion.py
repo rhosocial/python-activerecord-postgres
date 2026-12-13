@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionMergeSuggestion, PartitionOperation, PartitionRequest
+from ....suggestion import PartitionMergeRequest, PartitionMergeSuggestion, PartitionOperation
 from ._common import PostgresPartitionSuggestionBase, _unspellable
 
 __all__ = ["PostgresPartitionMergeSuggestionMixin"]
@@ -21,5 +21,7 @@ _ALTERNATIVES = (PartitionOperation.DETACH, PartitionOperation.ATTACH)
 class PostgresPartitionMergeSuggestionMixin(PostgresPartitionSuggestionBase):
     """Refuse MERGE: detach the sources and attach one replacement instead."""
 
-    def suggest_partition_merge(self, request: PartitionRequest) -> PartitionMergeSuggestion:
+    def suggest_partition_merge(
+        self, request: PartitionMergeRequest
+    ) -> PartitionMergeSuggestion:
         return _unspellable(request, PartitionMergeSuggestion, _REASON, _ALTERNATIVES)

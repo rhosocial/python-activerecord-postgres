@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionRequest, PartitionSubAddSuggestion
+from ....suggestion import PartitionSubAddRequest, PartitionSubAddSuggestion
 from ._common import PostgresPartitionSuggestionBase
 
 __all__ = ["PostgresPartitionSubAddSuggestionMixin"]
@@ -18,7 +18,9 @@ class PostgresPartitionSubAddSuggestionMixin(PostgresPartitionSuggestionBase):
     BY`` clause.
     """
 
-    def suggest_partition_sub_add(self, request: PartitionRequest) -> PartitionSubAddSuggestion:
+    def suggest_partition_sub_add(
+        self, request: PartitionSubAddRequest
+    ) -> PartitionSubAddSuggestion:
         return self._add_answer(
             request,
             PartitionSubAddSuggestion,

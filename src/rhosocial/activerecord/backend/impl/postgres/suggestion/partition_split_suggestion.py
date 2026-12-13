@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionOperation, PartitionRequest, PartitionSplitSuggestion
+from ....suggestion import PartitionOperation, PartitionSplitRequest, PartitionSplitSuggestion
 from ._common import PostgresPartitionSuggestionBase, _unspellable
 
 __all__ = ["PostgresPartitionSplitSuggestionMixin"]
@@ -21,5 +21,7 @@ _ALTERNATIVES = (PartitionOperation.DETACH, PartitionOperation.ATTACH)
 class PostgresPartitionSplitSuggestionMixin(PostgresPartitionSuggestionBase):
     """Refuse SPLIT: detach the source and attach the replacements instead."""
 
-    def suggest_partition_split(self, request: PartitionRequest) -> PartitionSplitSuggestion:
+    def suggest_partition_split(
+        self, request: PartitionSplitRequest
+    ) -> PartitionSplitSuggestion:
         return _unspellable(request, PartitionSplitSuggestion, _REASON, _ALTERNATIVES)

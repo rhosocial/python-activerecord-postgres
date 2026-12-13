@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionCheckSuggestion, PartitionOperation, PartitionRequest
+from ....suggestion import PartitionCheckRequest, PartitionCheckSuggestion, PartitionOperation
 from ._common import PostgresPartitionSuggestionBase, _unspellable
 
 __all__ = ["PostgresPartitionCheckSuggestionMixin"]
@@ -18,5 +18,7 @@ _ALTERNATIVES = (PartitionOperation.REBUILD,)
 class PostgresPartitionCheckSuggestionMixin(PostgresPartitionSuggestionBase):
     """Refuse CHECK: integrity is verified through the catalog."""
 
-    def suggest_partition_check(self, request: PartitionRequest) -> PartitionCheckSuggestion:
+    def suggest_partition_check(
+        self, request: PartitionCheckRequest
+    ) -> PartitionCheckSuggestion:
         return _unspellable(request, PartitionCheckSuggestion, _REASON, _ALTERNATIVES)

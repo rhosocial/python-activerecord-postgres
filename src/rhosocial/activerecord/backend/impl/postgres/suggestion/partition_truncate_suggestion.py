@@ -3,7 +3,11 @@
 
 from __future__ import annotations
 
-from ....suggestion import PartitionProperty, PartitionRequest, PartitionTruncateSuggestion
+from ....suggestion import (
+    PartitionProperty,
+    PartitionTruncateRequest,
+    PartitionTruncateSuggestion,
+)
 from ._common import (
     PostgresPartitionSuggestionBase,
     _no_action,
@@ -12,7 +16,6 @@ from ._common import (
     _table_schema,
     _valued,
 )
-from ..partition.plan import PartitionSpec
 
 __all__ = ["PostgresPartitionTruncateSuggestionMixin"]
 
@@ -21,18 +24,13 @@ class PostgresPartitionTruncateSuggestionMixin(PostgresPartitionSuggestionBase):
     """Truncate the partition child table; there is no ALTER TABLE TRUNCATE."""
 
     def suggest_partition_truncate(
-        self, request: PartitionRequest
+        self, request: PartitionTruncateRequest
     ) -> PartitionTruncateSuggestion:
         from ....expression.objects import Table
         from ....expression.statements import TruncateStatement
 
-        spec = request.definitions[0] if request.definitions else None
-        name = (spec.name if isinstance(spec, PartitionSpec) else None) or (
-            request.names[0] if request.names else None
-        )
-        parent = (spec.parent if isinstance(spec, PartitionSpec) else None) or _table_name(
-            request.table
-        )
+        name = request.names[0] if request.names else None
+        parent = _table_name(request.table)
         honoured = []
         if parent:
             honoured.append(PartitionProperty.TABLE)
@@ -40,7 +38,7 @@ class PostgresPartitionTruncateSuggestionMixin(PostgresPartitionSuggestionBase):
             honoured.append(PartitionProperty.NAMES)
         reasons = {
             PartitionProperty.TABLE: "the plan names no partitioned parent table.",
-            PartitionProperty.NAMES: "no concrete partition spec supplies a name to truncate.",
+            PartitionProperty.NAMES: "no partition name was supplied to truncate.",
         }
         if not name:
             return _no_action(

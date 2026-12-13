@@ -9,8 +9,8 @@ from ....expression.objects import Table
 from ....suggestion import (
     ConstraintKind,
     CreateTableSuggestion,
+    PartitionBuildRequest,
     PartitionProperty,
-    PartitionRequest,
     SuggestionAnswerStatus,
     SuggestionValueState,
     TableStep,
@@ -129,7 +129,7 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
 
     def _partition_answer(self, partition: Any) -> Any:
         """The build answer for a carried partition declaration, when one exists."""
-        if not isinstance(partition, PartitionRequest):
+        if not isinstance(partition, PartitionBuildRequest):
             return None
         if not isinstance(self, PartitionBuildSuggestionSupport):
             return None
@@ -159,7 +159,7 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
         candidates: List[Any] = []
         if isinstance(partition, PostgresPartitionPlan):
             candidates.append(partition)
-        if isinstance(partition, PartitionRequest):
+        if isinstance(partition, PartitionBuildRequest):
             candidates.extend(partition.definitions)
         children: List[TableStep] = []
         for candidate in candidates:

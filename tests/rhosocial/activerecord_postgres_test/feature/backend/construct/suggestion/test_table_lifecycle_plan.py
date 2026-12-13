@@ -32,7 +32,7 @@ from rhosocial.activerecord.backend.suggestion import (
     GeneratedKeyPreference,
     GeneratedKeyRequest,
     IndexShape,
-    PartitionRequest,
+    PartitionBuildRequest,
     PartitionStrategy,
     SequenceDisposition,
     TableStepRole,
@@ -147,7 +147,7 @@ class TestCreatePlan:
             columns=("created_at",),
             policy=RangePolicy(bounds=((date(2024, 1, 1), date(2024, 2, 1)),)),
         )
-        request = PartitionRequest.for_build(
+        request = PartitionBuildRequest(
             PartitionStrategy.RANGE,
             keys=(Column(dialect, "created_at"),),
             definitions=(plan,),
@@ -192,7 +192,7 @@ class TestCreatePlan:
                     default_type=IntegerType(),
                     preference=GeneratedKeyPreference.SEQUENCE,
                 ),
-                partition=PartitionRequest.for_build(
+                partition=PartitionBuildRequest(
                     PartitionStrategy.RANGE,
                     keys=(Column(dialect, "created_at"),),
                     definitions=(plan,),
@@ -311,7 +311,7 @@ class TestAdvisory:
 
 class TestPartitionDecoration:
     def test_partition_answer_is_attached_even_without_children(self, dialect):
-        request = PartitionRequest.for_build(
+        request = PartitionBuildRequest(
             PartitionStrategy.RANGE,
             keys=(Column(dialect, "created_at"),),
         )

@@ -9,7 +9,7 @@ from ....suggestion import (
     DropTableRequest,
     DropTableSuggestion,
     PartitionProperty,
-    PartitionRequest,
+    PartitionTableDropRequest,
     SuggestionAnswerStatus,
     SuggestionValueState,
     TableStepRole,
@@ -38,8 +38,8 @@ class PostgresDropTableSuggestionMixin:
 
     def suggest_drop_table(self, request) -> DropTableSuggestion:
         # The partition table-drop adapter reuses this method with a
-        # PartitionRequest, so the table-lifecycle facts are read only when
-        # the request declares them.
+        # PartitionTableDropRequest, so the table-lifecycle facts are read only
+        # when the request declares them.
         table = request.table
         if isinstance(request, DropTableRequest):
             if_exists = request.if_exists
@@ -49,7 +49,7 @@ class PostgresDropTableSuggestionMixin:
             owned_sequences = tuple(request.owned_sequences)
             external_sequences = tuple(request.external_sequences)
             dependent = tuple(request.inbound_foreign_keys)
-        elif isinstance(request, PartitionRequest):
+        elif isinstance(request, PartitionTableDropRequest):
             if_exists = cascade = restrict = purge = False
             owned_sequences = external_sequences = dependent = ()
         else:
