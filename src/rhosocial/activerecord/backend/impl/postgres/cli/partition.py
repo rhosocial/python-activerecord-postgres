@@ -226,7 +226,12 @@ class PostgresPartitionCliAdapter:
         """Return the expression table named by ``--table`` (and its overrides)."""
         name = args.table
         schema = args.schema
-        catalog = args.catalog
+        try:
+            catalog = args.catalog
+        except AttributeError:
+            # The backend's own parser has no --catalog; the shared runner's
+            # does. An absent override is the same as no override.
+            catalog = None
         parts = name.split(".")
         if len(parts) == 2:
             schema = schema or parts[0]

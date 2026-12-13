@@ -219,17 +219,17 @@ def _require_capability(backend: "PostgresBackend", args: argparse.Namespace) ->
 
     The dialect is adapted before this runs, so the switches answer for the
     server in front of us rather than for the newest release this backend
-    knows.
+    knows. A stub standing in for the backend (the offline CLI tests) may carry
+    no dialect, or one that does not declare the switch; an absent answer is
+    not a refusal.
     """
     switch = _TYPE_CAPABILITIES.get(args.type)
     if switch is None:
         return
-    dialect = backend.dialect
-    if not isinstance(dialect, SQLDialectBase):
-        # A stub standing in for the backend (the offline CLI tests) has no
-        # dialect to ask; a real one always does.
+    try:
+        supported = _capability_of(backend.dialect, switch)
+    except AttributeError:
         return
-    supported = _capability_of(dialect, switch)
     if supported is None or supported():
         return
     print(
