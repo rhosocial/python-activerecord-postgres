@@ -39,7 +39,7 @@ import re
 import pytest
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
-from rhosocial.activerecord.backend.expression.core import Column
+from rhosocial.activerecord.backend.expression.column_types.column import Column
 from rhosocial.activerecord.backend.expression.objects import (
     Function,
     MaterializedView,
@@ -49,8 +49,8 @@ from rhosocial.activerecord.backend.expression.objects import (
     Type,
     View,
 )
-from rhosocial.activerecord.backend.expression.pivot import Unpivot
-from rhosocial.activerecord.backend.expression.query_sources import (
+from rhosocial.activerecord.backend.expression.query_parts.pivot import Unpivot
+from rhosocial.activerecord.backend.expression.sources.query_sources import (
     CTEClause,
     SetOperation,
 )
@@ -88,12 +88,12 @@ from rhosocial.activerecord.backend.expression.statements.ddl_view import (
     RefreshMaterializedViewStatement,
 )
 from rhosocial.activerecord.backend.expression.statements.dql import QueryStatement
-from rhosocial.activerecord.backend.expression.transaction import (
+from rhosocial.activerecord.backend.expression.statements.transaction import (
     BeginTransactionStatement,
     SetTransactionStatement,
 )
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-from rhosocial.activerecord.backend.impl.postgres.expression.copy import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.copy import (
     PostgresCopyToStatement,
 )
 from rhosocial.activerecord.backend.impl.postgres.mixins import (
@@ -102,13 +102,13 @@ from rhosocial.activerecord.backend.impl.postgres.mixins import (
     PostgresTransactionMixin,
     PostgresTruncateMixin,
 )
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.exclude_constraint import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.exclude_constraint import (
     PostgresExcludeConstraint,
 )
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.mv import (
-    PostgresRefreshMaterializedViewPgStatement,
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.mv import (
+    PostgresRefreshMaterializedViewStatement,
 )
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.type import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.type import (
     PostgresDropTypeExpression,
 )
 
@@ -187,6 +187,7 @@ class PairCase:
         both_match=None,
         a_refusal=None,
         b_refusal=None,
+        error_type=ValueError,
     ):
         self.case_id = case_id
         self.builder = builder
@@ -203,6 +204,10 @@ class PairCase:
         )
         self.a_refusal = a_refusal
         self.b_refusal = b_refusal
+        #: The type the pair's own grammar refusal raises. A clause judged at
+        #: render time raises TypeError; one still judged at construction
+        #: raises ValueError.
+        self.error_type = error_type
 
     def render(self, **kwargs):
         dialect = _dialect(self.version)
@@ -354,8 +359,8 @@ PAIR_CASES = (
         r"WITH NO DATA\b",
     ),
     PairCase(
-        "PostgresRefreshMaterializedViewPgStatement.with_data",
-        lambda d, **kw: PostgresRefreshMaterializedViewPgStatement(
+        "PostgresRefreshMaterializedViewStatement.with_data",
+        lambda d, **kw: PostgresRefreshMaterializedViewStatement(
             d, MaterializedView(d, "mv"), **kw
         ),
         "with_data",
@@ -470,6 +475,8 @@ PAIR_CASES = (
         r"NOT ENFORCED\b",
         version=PG19,
         neither_error="AlterConstraintAction requires exactly one of",
+        # Core judges this action's grammar at render time.
+        error_type=TypeError,
     ),
     PairCase(
         "PostgresCopyToStatement.force_array",
@@ -504,7 +511,7 @@ class TestFourStatesArePairwiseDistinguishable:
     @pytest.mark.parametrize("case", PAIR_CASES, ids=PAIR_IDS)
     def test_neither_set_renders_neither_spelling(self, case):
         if case.neither_error is not None:
-            with pytest.raises(ValueError, match=case.neither_error):
+            with pytest.raises(case.error_type, match=case.neither_error):
                 case.render()
             return
         sql = case.render()
@@ -545,7 +552,7 @@ class TestFourStatesArePairwiseDistinguishable:
 
     @pytest.mark.parametrize("case", PAIR_CASES, ids=PAIR_IDS)
     def test_both_set_is_refused(self, case):
-        with pytest.raises(ValueError, match=case.both_match):
+        with pytest.raises(case.error_type, match=case.both_match):
             case.render(**{case.a: case.a_value, case.b: case.b_value})
 
 
@@ -740,7 +747,7 @@ class TestGuardIsNotVacuous:
             "TruncateStatement.restart_identity",
             "CreateMaterializedViewStatement.with_data",
             "RefreshMaterializedViewStatement.with_data",
-            "PostgresRefreshMaterializedViewPgStatement.with_data",
+            "PostgresRefreshMaterializedViewStatement.with_data",
             "CreateTableAsStatement.with_data",
             "CTEClause.materialized",
             "TableConstraint.deferrable",
@@ -882,14 +889,14 @@ class TestMasterProbesGateTheirConsumers:
                 "WITH NO DATA",
             ),
             (
-                lambda dd, **kw: PostgresRefreshMaterializedViewPgStatement(
+                lambda dd, **kw: PostgresRefreshMaterializedViewStatement(
                     dd, MaterializedView(dd, "mv"), **kw
                 ),
                 {"with_data": True},
                 "WITH DATA",
             ),
             (
-                lambda dd, **kw: PostgresRefreshMaterializedViewPgStatement(
+                lambda dd, **kw: PostgresRefreshMaterializedViewStatement(
                     dd, MaterializedView(dd, "mv"), **kw
                 ),
                 {"no_data": True},

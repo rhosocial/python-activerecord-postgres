@@ -5,6 +5,9 @@
 class PostgresDQLMixin:
     """PostgreSQL DQL feature support."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_for_update(self) -> bool:
         """Whether FOR UPDATE clause is supported in SELECT statements.
 

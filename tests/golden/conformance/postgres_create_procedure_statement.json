@@ -1,0 +1,1 @@
+{"kind":"postgres_create_procedure_statement","params":{"name":"x","body":"","parameters":[],"language":"plpgsql","schema":null,"or_replace":false,"security":null,"cost":null,"rows":null,"set_params":{},"returns":null}}

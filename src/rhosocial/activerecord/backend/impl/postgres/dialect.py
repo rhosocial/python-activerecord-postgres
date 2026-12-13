@@ -2,8 +2,14 @@
 """
 PostgreSQL backend SQL dialect implementation.
 
-This dialect implements protocols for features that PostgreSQL actually supports,
+This dialect answers protocols for features that PostgreSQL actually supports,
 based on the PostgreSQL version provided at initialization.
+
+Conformance is structural: the mixins below provide every protocol member, so
+``isinstance(dialect, SomeSupport)`` passes without any Protocol class being a
+base. A ``runtime_checkable`` Protocol is a declaration, and inheriting one
+would only add its ellipsis-bodied members to the MRO -- members that answer
+truthily and make ``isinstance`` pass for behaviour nothing implements.
 """
 
 from typing import Mapping, Tuple, Optional, cast, TYPE_CHECKING
@@ -16,18 +22,16 @@ from rhosocial.activerecord.backend.dialect.mixins import (
     # Named objects. Each *NameMixin supplies one ``format_<kind>_object`` and
     # subclasses NamespaceMixin, so each has to precede it in the base list.
     NamespaceMixin,
-    TableNameMixin,
-    ViewNameMixin,
-    MaterializedViewNameMixin,
-    ForeignTableNameMixin,
-    IndexNameMixin,
-    SequenceNameMixin,
-    TriggerNameMixin,
-    FunctionNameMixin,
-    ProcedureNameMixin,
-    TypeNameMixin,
-    DomainNameMixin,
-    SynonymNameMixin,
+    TableObjectMixin,
+    ViewObjectMixin,
+    MaterializedViewObjectMixin,
+    ForeignTableObjectMixin,
+    IndexObjectMixin,
+    SequenceObjectMixin,
+    TriggerObjectMixin,
+    RoutineObjectMixin,
+    TypeObjectMixin,
+    SynonymObjectMixin,
     SchemaNameMixin,
     DatabaseNameMixin,
     PropertyGraphNameMixin,
@@ -35,18 +39,14 @@ from rhosocial.activerecord.backend.dialect.mixins import (
     SQLXMLMixin,
     CollationMixin,
     CTEMixin,
-
     WindowFunctionMixin,
     JSONMixin,
     UUIDMixin,
-
     ArrayMixin,
     ExplainMixin,
     GraphMixin,
     GraphTableMixin,
-
     MergeMixin,
-
     TemporalTableMixin,
     UpsertMixin,
     LateralJoinMixin,
@@ -69,7 +69,6 @@ from rhosocial.activerecord.backend.dialect.mixins import (
     RepeatMixin,
     RpadMixin,
     TrimMixin,
-
     # New Mixins
     PredicateMixin,
     ExpressionMixin,
@@ -77,79 +76,13 @@ from rhosocial.activerecord.backend.dialect.mixins import (
     DQLMixin,
     DMLMixin,
     DDLColumnMixin,
+    ColumnAttributeMixin,
     TransactionControlMixin,
     UserDefinedTypeMixin,
     DomainMixin,
 )
-from rhosocial.activerecord.backend.dialect.protocols import (
-    AlterDatabaseSupport,
-    AlterDomainSupport,
-    AlterTableSupport,
-    AlterTypeSupport,
-    CreateDatabaseSupport,
-    CreateDomainSupport,
-    CreateIndexSupport,
-    CreateRoutineSupport,
-    CreateSchemaSupport,
-    CreateTableSupport,
-    CreateTriggerSupport,
-    CreateTypeSupport,
-    CreateViewSupport,
-    DropDatabaseSupport,
-    DropDomainSupport,
-    DropIndexSupport,
-    DropRoutineSupport,
-    DropSchemaSupport,
-    DropTableSupport,
-    DropTriggerSupport,
-    DropTypeSupport,
-    DropViewSupport,
-    FulltextIndexSupport,
-    MaterializedViewObjectSupport,
-    MaterializedViewSupport,
-    NamespaceSupport,
-    RoutineObjectSupport,
-    SequenceObjectSupport,
-    TableObjectSupport,
-    TriggerObjectSupport,
-    TypeObjectSupport,
-    IndexObjectSupport,
-    ViewObjectSupport,
-    ForeignTableObjectSupport,
-    SQLXMLSupport,
-    SQLXMLParsingSupport,
-    SQLXMLSerializationSupport,
-    SQLXMLConstructionSupport,
-    SQLXMLAggregationSupport,
-    SQLXMLQueryingSupport,
-    CollationSupport,
-    CTESupport,
-    FilterClauseSupport,
-    WindowFunctionSupport,
-    ReturningSupport,
-    AdvancedGroupingSupport,
-    ArraySupport,
-    ExplainSupport,
-    GraphSupport,
-    GraphTableSupport,
-    MergeSupport,
-    OrderedSetAggregationSupport,
-    QualifyClauseSupport,
-    TemporalTableSupport,
-    UpsertSupport,
-    LateralJoinSupport,
-    WildcardSupport,
-    JoinSupport,
-    SetOperationSupport,
-    TruncateSupport,
-    ILIKESupport,
-    IntrospectionSupport,
-    TransactionControlSupport,
-    TransactionalDDLSupport,
-    SQLFunctionSupport,
-    DDLTypeSupport,
-)
 from .mixins import (
+    PostgresHintedStatementsMixin,
     PostgresObjectNameMixin,
     PostgresExtensionMixin,
     PostgresMaterializedViewMixin,
@@ -159,8 +92,19 @@ from .mixins import (
     PostgresPostgisRasterMixin,
     PostgresPgroutingMixin,
     PostgresPgTrgmMixin,
+    PostgresPgroongaMixin,
+    PostgresPgHintPlanMixin,
+    PostgresUnaccentMixin,
+    PostgresAmcheckMixin,
+    PostgresPageinspectMixin,
+    PostgresPgstattupleMixin,
+    PostgresPgLogicalinspectMixin,
+    PostgresPgJsonSchemaMixin,
+    PostgreTimescaleDBMixin,
     PostgresHstoreMixin,
-    # Native feature mixins
+    # Native feature mixins, including the per-operation maintenance providers.
+    PostgresPartitionMaintenanceMixin,
+    PostgresSubpartitionMaintenanceMixin,
     PostgresPartitionMixin,
     PostgresPropertyGraphQueryMixin,
     PostgresIndexMixin,
@@ -171,7 +115,6 @@ from .mixins import (
     PostgresLogicalReplicationMixin,
     PostgresParallelQueryMixin,
     PostgresColumnTypeMixin,
-    PostgresDataTypeSuggestionsMixin,
     # Per-feature mixins
     PostgresCTEMixin,
     PostgresWindowMixin,
@@ -261,117 +204,100 @@ from .mixins import (
     PostgresJSONMixin,
     PostgresGeneratedColumnMixin,
     PostgresIdentityColumnMixin,
-    PostgresAutoIncrementMixin,
+    PostgresAutoIncrementColumnMixin,
     PostgresExpressionMixin,
     PostgresFunctionMixin,
     PostgresLiteralValueMixin,
-    PostgresIntegerAutoIncrementColumnSuggestionMixin,
+)
+from .suggestion import (
+    PostgresBatchLimitsSuggestionMixin,
+    PostgresColumnReorderSuggestionMixin,
+    PostgresCreateTableLayoutSuggestionMixin,
+    PostgresCreateTableSuggestionMixin,
+    PostgresAlterTableSuggestionMixin,
+    PostgresDataTypeSuggestionsMixin,
+    PostgresDMLReturningSuggestionMixin,
+    PostgresDropTableSuggestionMixin,
+    PostgresExplainFormatSuggestionMixin,
+    PostgresGeneratedKeySuggestionMixin,
+    PostgresIndexTypeSuggestionMixin,
+    PostgresPartitionAddSuggestionMixin,
+    PostgresPartitionAnalyzeSuggestionMixin,
+    PostgresPartitionAttachSuggestionMixin,
+    PostgresPartitionBuildSuggestionMixin,
+    PostgresPartitionCheckSuggestionMixin,
+    PostgresPartitionCoalesceSuggestionMixin,
+    PostgresPartitionDetachSuggestionMixin,
+    PostgresPartitionDropSuggestionMixin,
+    PostgresPartitionExchangeSuggestionMixin,
+    PostgresPartitionMergeSuggestionMixin,
+    PostgresPartitionMoveSuggestionMixin,
+    PostgresPartitionOptimizeSuggestionMixin,
+    PostgresPartitionRebuildSuggestionMixin,
+    PostgresPartitionRemovePartitioningSuggestionMixin,
+    PostgresPartitionRepairSuggestionMixin,
+    PostgresPartitionRetentionSuggestionMixin,
+    PostgresPartitionSchemeChangeSuggestionMixin,
+    PostgresPartitionSplitSuggestionMixin,
+    PostgresPartitionSubAddSuggestionMixin,
+    PostgresPartitionSubDropSuggestionMixin,
+    PostgresPartitionTableDropSuggestionMixin,
+    PostgresPartitionTruncateSuggestionMixin,
+    PostgresStringConcatenationSuggestionMixin,
+    PostgresTableConstraintChangeSuggestionMixin,
+    PostgresTableIndexChangeSuggestionMixin,
+    PostgresTableReshapeSuggestionMixin,
 )
 
-from .protocols.ddl.type import PostgresTypeSupport
-from .protocols.ddl.domain import PostgresDomainSupport
 from .reserved_words import POSTGRESQL_RESERVED_WORDS
-
-# PostgreSQL-specific imports
-from .protocols import (
-    PostgresExtensionSupport,
-    PostgresMaterializedViewSupport,
-    PostgresTableSupport,
-    PostgresPgvectorSupport,
-    PostgresPostGISSupport,
-    PostgresPostgisRasterSupport,
-    PostgresPgroutingSupport,
-    PostgresPgTrgmSupport,
-    PostgresHstoreSupport,
-    # Native feature protocols
-    PostgresPartitionSupport,
-    PostgresIndexSupport,
-    PostgresVacuumSupport,
-    PostgresCopySupport,
-    PostgresQueryOptimizationSupport,
-    PostgresDataTypeSupport,
-    PostgresLogicalReplicationSupport,
-    # Per-feature protocols
-    PostgresCTESupport,
-    PostgresWindowSupport,
-    PostgresFilterSupport,
-    PostgresReturningSupport,
-    PostgresGroupingSupport,
-    PostgresExplainSupport,
-    PostgresMergeSupport,
-    PostgresUpsertSupport,
-    PostgresLateralJoinSupport,
-    PostgresSetOperationSupport,
-    PostgresILIKESupport,
-    PostgresJoinSupport,
-    PostgresTruncateSupport,
-    PostgresSchemaSupport,
-    PostgresNamespaceSupport,
-    PostgresSequenceSupport,
-    PostgresIdentitySupport,
-    PostgresAutoIncrementSupport,
-    PostgresTransactionSupport,
-    PostgresViewSupport,
-    PostgresXMLSupport,
-    PostgresCollationSupport,
-    PostgresOrderedSetAggSupport,
-    PostgresFeaturesSupport,
-    # Extension feature protocols
-    PostgresLtreeSupport,
-    PostgresIntarraySupport,
-    PostgresEarthdistanceSupport,
-    PostgresTablefuncSupport,
-    PostgresPgStatStatementsSupport,
-    PostgresCitextSupport,
-    PostgresPgcryptoSupport,
-    PostgresFuzzystrmatchSupport,
-    PostgresCubeSupport,
-    PostgresUuidOssSupport,
-    PostgresBloomSupport,
-    PostgresBtreeGinSupport,
-    PostgresBtreeGistSupport,
-    PostgresPgCronSupport,
-    PostgresPgPartmanSupport,
-    PostgresPgSurgerySupport,
-    PostgresPgWalinspectSupport,
-    PostgresPgLogicalSupport,
-    PostgresPgauditSupport,
-    PostgresPgRepackSupport,
-    PostgresHypoPgSupport,
-    PostgresOrafceSupport,
-    PostgresAddressStandardizerSupport,
-    # DDL feature protocols
-    PostgresTriggerSupport,
-    PostgresCommentSupport,
-    PostgresConstraintSupport,
-    PostgresPolicySupport,
-    PostgresRlsConfigSupport,
-    PostgresAlterTableSettingsSupport,
-    PostgresClusterSupport,
-    PostgresRepackSupport,
-    PostgresCollationDDLSupport,
-    PostgresForeignTableDDLSupport,
-    PostgresRoutineDDLSupport,
-    PostgresPublicationSupport,
-    # Type feature protocols
-    PostgresMultirangeSupport,
-    PostgresEnumTypeSupport,
-    PostgresFullTextSearchSupport,
-    PostgresRangeTypeSupport,
-    PostgresJSONBEnhancedSupport,
-    PostgresArrayEnhancedSupport,
-    # New feature protocols
-    PostgresParallelQuerySupport,
-    PostgresStoredProcedureSupport,
-    PostgresExtendedStatisticsSupport,
-    PostgresAdvisoryLockSupport,
-    PostgresLockingSupport,
-)
 
 
 class PostgresDialect(
-    # Backend suggestion first: no core mixin may shadow its answer.
-    PostgresIntegerAutoIncrementColumnSuggestionMixin,
+    # Backend suggestions first: no core mixin may shadow their answers. Each
+    # partition operation PostgreSQL answers has its own mixin and method; the
+    # five it does not answer are structurally absent. Their shared plan-reading
+    # base is inherited by each mixin, so it needs no separate slot here.
+    PostgresCreateTableSuggestionMixin,
+    PostgresAlterTableSuggestionMixin,
+    # Reshape, swap and copy: the shadow route sits before the core mixins so
+    # no portable default can shadow PostgreSQL's two-rename swap.
+    PostgresTableReshapeSuggestionMixin,
+    PostgresDropTableSuggestionMixin,
+    PostgresPartitionBuildSuggestionMixin,
+    PostgresPartitionAddSuggestionMixin,
+    PostgresPartitionSubAddSuggestionMixin,
+    PostgresPartitionDropSuggestionMixin,
+    PostgresPartitionSubDropSuggestionMixin,
+    PostgresPartitionTruncateSuggestionMixin,
+    PostgresPartitionDetachSuggestionMixin,
+    PostgresPartitionAttachSuggestionMixin,
+    PostgresPartitionRetentionSuggestionMixin,
+    PostgresPartitionTableDropSuggestionMixin,
+    # Operations with no PostgreSQL statement still answer explicitly: the
+    # refusal names the operations the caller can ask for instead.
+    PostgresPartitionExchangeSuggestionMixin,
+    PostgresPartitionSplitSuggestionMixin,
+    PostgresPartitionMergeSuggestionMixin,
+    PostgresPartitionCoalesceSuggestionMixin,
+    PostgresPartitionRemovePartitioningSuggestionMixin,
+    PostgresPartitionMoveSuggestionMixin,
+    PostgresPartitionAnalyzeSuggestionMixin,
+    PostgresPartitionCheckSuggestionMixin,
+    PostgresPartitionOptimizeSuggestionMixin,
+    PostgresPartitionRebuildSuggestionMixin,
+    PostgresPartitionRepairSuggestionMixin,
+    PostgresCreateTableLayoutSuggestionMixin,
+    PostgresDMLReturningSuggestionMixin,
+    PostgresExplainFormatSuggestionMixin,
+    PostgresIndexTypeSuggestionMixin,
+    # Migration change points: the scheme answer delegates above where needed.
+    PostgresPartitionSchemeChangeSuggestionMixin,
+    PostgresColumnReorderSuggestionMixin,
+    PostgresTableConstraintChangeSuggestionMixin,
+    PostgresTableIndexChangeSuggestionMixin,
+    PostgresGeneratedKeySuggestionMixin,
+    PostgresStringConcatenationSuggestionMixin,
+    PostgresBatchLimitsSuggestionMixin,
     # The bases below come in bundles: a backend mixin, then the core bundle
     # it stands in for. The backend's answer has to come first -- a mixin
     # placed after the class it overrides never wins -- so a new mixin goes
@@ -395,18 +321,16 @@ class PostgresDialect(
     # Named objects. Each *NameMixin subclasses NamespaceMixin, so each has to
     # precede it in this list (C3: a subclass precedes its base) or the base's
     # format_qualified_name would shadow the per-kind formatter.
-    TableNameMixin,
-    ViewNameMixin,
-    MaterializedViewNameMixin,
-    ForeignTableNameMixin,
-    IndexNameMixin,
-    SequenceNameMixin,
-    TriggerNameMixin,
-    FunctionNameMixin,
-    ProcedureNameMixin,
-    TypeNameMixin,
-    DomainNameMixin,
-    SynonymNameMixin,
+    TableObjectMixin,
+    ViewObjectMixin,
+    MaterializedViewObjectMixin,
+    ForeignTableObjectMixin,
+    IndexObjectMixin,
+    SequenceObjectMixin,
+    TriggerObjectMixin,
+    RoutineObjectMixin,
+    TypeObjectMixin,
+    SynonymObjectMixin,
     SchemaNameMixin,
     DatabaseNameMixin,
     PropertyGraphNameMixin,
@@ -418,7 +342,7 @@ class PostgresDialect(
     PostgresJSONMixin,
     PostgresGeneratedColumnMixin,
     PostgresIdentityColumnMixin,
-    PostgresAutoIncrementMixin,
+    PostgresAutoIncrementColumnMixin,
     PostgresExpressionMixin,
     PostgresFunctionMixin,
     # Per-feature mixins
@@ -427,6 +351,16 @@ class PostgresDialect(
     PostgresFilterMixin,
     PostgresReturningMixin,
     PostgresGroupingMixin,
+    # One bundle, eight derived-statement formatters: it overrides the four
+    # DQL/DML formatters, EXPLAIN, CTAS, the two materialized-view formatters
+    # and CREATE VIEW's refusal. Each overridden statement's provider comes
+    # after it here -- PostgresExplainMixin / PostgresViewMixin below,
+    # PostgresMaterializedViewMixin and TableMixin (CreateTableAsMixin) further
+    # down, and DQLMixin/DMLMixin last -- and a mixin placed after the class it
+    # overrides never wins. It calls PostgresPgHintPlanMixin's private comment
+    # helper through ``self``, so that mixin's later position does not matter
+    # for method lookup.
+    PostgresHintedStatementsMixin,
     PostgresExplainMixin,
     PostgresMergeMixin,
     PostgresUpsertMixin,
@@ -471,7 +405,6 @@ class PostgresDialect(
     TruncateMixin,
     ILIKEMixin,
     CTEMixin,
-
     WindowFunctionMixin,
     PostgresJSONBEnhancedMixin,
     JSONMixin,
@@ -479,7 +412,6 @@ class PostgresDialect(
     # the core UUIDMixin table, which has a single fixed spelling per operation.
     PostgresUUIDMixin,
     UUIDMixin,
-
     # Before ArrayMixin: this answers True where the core answers False, and
     # it was listed in the backend block further down, so the core default
     # was what every caller actually saw.
@@ -493,9 +425,7 @@ class PostgresDialect(
     GraphMixin,
     GraphTableMixin,
     PostgresLockingMixin,
-
     MergeMixin,
-
     TemporalTableMixin,
     UpsertMixin,
     LateralJoinMixin,
@@ -514,6 +444,9 @@ class PostgresDialect(
     TableMixin,
     PostgresConstraintMixin,
     ConstraintMixin,
+    # Each capability group is its own provider; none inherits another.
+    PostgresPartitionMaintenanceMixin,
+    PostgresSubpartitionMaintenanceMixin,
     PostgresPartitionMixin,
     PartitionMixin,
     PostgresIntrospectionCapabilityMixin,
@@ -522,6 +455,15 @@ class PostgresDialect(
     PostgresPostgisRasterMixin,
     PostgresPgroutingMixin,
     PostgresPgTrgmMixin,
+    PostgresPgroongaMixin,
+    PostgresPgHintPlanMixin,
+    PostgresUnaccentMixin,
+    PostgresAmcheckMixin,
+    PostgresPageinspectMixin,
+    PostgresPgstattupleMixin,
+    PostgresPgLogicalinspectMixin,
+    PostgresPgJsonSchemaMixin,
+    PostgreTimescaleDBMixin,
     PostgresHstoreMixin,
     # Native feature mixins
     PostgresVacuumMixin,
@@ -592,201 +534,8 @@ class PostgresDialect(
     DQLMixin,
     DMLMixin,
     DDLColumnMixin,
+    ColumnAttributeMixin,
     TransactionControlMixin,
-    # Protocol supports
-    SQLXMLSupport,
-    SQLXMLParsingSupport,
-    SQLXMLSerializationSupport,
-    SQLXMLConstructionSupport,
-    SQLXMLAggregationSupport,
-    SQLXMLQueryingSupport,
-    CollationSupport,
-    SetOperationSupport,
-    TruncateSupport,
-    ILIKESupport,
-    CTESupport,
-    FilterClauseSupport,
-    WindowFunctionSupport,
-    # JSONSupport is not listed: PostgresJSONBEnhancedSupport derives from it
-    # below, and listing a base ahead of its own subclass is not a consistent
-    # MRO. This is the shape every other derived protocol uses here --
-    # PostgresTableSupport(TableSupport), PostgresIndexSupport(IndexSupport) --
-    # and JSONSupport still reaches the MRO, so isinstance(dialect, JSONSupport)
-    # is unchanged. Listing both, while each was standalone, also put
-    # supports_json_type in the MRO four times: two abstract protocol
-    # declarations, the core mixin default, and the one implementation.
-    ReturningSupport,
-    AdvancedGroupingSupport,
-    ArraySupport,
-    ExplainSupport,
-    GraphSupport,
-    GraphTableSupport,
-    MergeSupport,
-    OrderedSetAggregationSupport,
-    QualifyClauseSupport,
-    TemporalTableSupport,
-    UpsertSupport,
-    LateralJoinSupport,
-    WildcardSupport,
-    JoinSupport,
-    # Type and domain DDL protocols. These derive TypeObjectSupport, so they
-    # precede the object protocols further down.
-    PostgresTypeSupport,
-    PostgresDomainSupport,
-    # These three declare the PostgreSQL-only additions to the per-statement
-    # protocols below, so they derive Create/Drop/AlterTableSupport,
-    # Create/DropIndexSupport + FulltextIndexSupport and
-    # Create/DropTriggerSupport. A subclass precedes its base (C3), so each
-    # has to come before the core protocols it extends.
-    PostgresTableSupport,
-    PostgresIndexSupport,
-    PostgresTriggerSupport,
-    # Per-statement DDL protocols. Core split each former umbrella protocol
-    # into one protocol per statement expression, so a dialect that implements
-    # CREATE/DROP TABLE declares those two rather than the old umbrella.
-    CreateTableSupport,
-    DropTableSupport,
-    AlterTableSupport,
-    CreateViewSupport,
-    DropViewSupport,
-    MaterializedViewSupport,
-    CreateIndexSupport,
-    DropIndexSupport,
-    FulltextIndexSupport,
-    # CREATE/DROP/ALTER SEQUENCE are declared once, on PostgresSequenceSupport,
-    # which derives from the three core per-statement protocols. Listing them
-    # here as well would put a base before the subclass that restates it and
-    # break C3; the dialect still satisfies each through that derivation.
-    CreateTriggerSupport,
-    DropTriggerSupport,
-    CreateTypeSupport,
-    AlterTypeSupport,
-    DropTypeSupport,
-    CreateDomainSupport,
-    AlterDomainSupport,
-    DropDomainSupport,
-    CreateSchemaSupport,
-    DropSchemaSupport,
-    CreateDatabaseSupport,
-    DropDatabaseSupport,
-    AlterDatabaseSupport,
-    CreateRoutineSupport,
-    DropRoutineSupport,
-    # Introspection protocol
-    IntrospectionSupport,
-    # Transaction control protocol
-    TransactionControlSupport,
-    TransactionalDDLSupport,
-    # PostgreSQL-specific protocols
-    PostgresExtensionSupport,
-    PostgresMaterializedViewSupport,
-    PostgresPgvectorSupport,
-    PostgresPostGISSupport,
-    PostgresPostgisRasterSupport,
-    PostgresPgroutingSupport,
-    PostgresPgTrgmSupport,
-    PostgresHstoreSupport,
-    # Native feature protocols
-    PostgresPartitionSupport,
-    PostgresVacuumSupport,
-    PostgresCopySupport,
-    PostgresQueryOptimizationSupport,
-    PostgresDataTypeSupport,
-    PostgresLogicalReplicationSupport,
-    # Per-feature protocols
-    PostgresCTESupport,
-    PostgresWindowSupport,
-    PostgresFilterSupport,
-    PostgresReturningSupport,
-    PostgresGroupingSupport,
-    PostgresExplainSupport,
-    PostgresMergeSupport,
-    PostgresUpsertSupport,
-    PostgresLateralJoinSupport,
-    PostgresSetOperationSupport,
-    PostgresILIKESupport,
-    PostgresJoinSupport,
-    PostgresTruncateSupport,
-    PostgresSchemaSupport,
-    PostgresNamespaceSupport,
-    PostgresSequenceSupport,
-    PostgresIdentitySupport,
-    PostgresAutoIncrementSupport,
-    PostgresTransactionSupport,
-    PostgresViewSupport,
-    PostgresXMLSupport,
-    PostgresCollationSupport,
-    PostgresOrderedSetAggSupport,
-    PostgresFeaturesSupport,
-    # Extension feature protocols
-    PostgresLtreeSupport,
-    PostgresIntarraySupport,
-    PostgresEarthdistanceSupport,
-    PostgresTablefuncSupport,
-    PostgresPgStatStatementsSupport,
-    PostgresCitextSupport,
-    PostgresPgcryptoSupport,
-    PostgresFuzzystrmatchSupport,
-    PostgresCubeSupport,
-    PostgresUuidOssSupport,
-    PostgresBloomSupport,
-    PostgresBtreeGinSupport,
-    PostgresBtreeGistSupport,
-    PostgresPgCronSupport,
-    PostgresPgPartmanSupport,
-    PostgresPgSurgerySupport,
-    PostgresPgWalinspectSupport,
-    PostgresPgLogicalSupport,
-    PostgresPgauditSupport,
-    PostgresPgRepackSupport,
-    PostgresHypoPgSupport,
-    PostgresOrafceSupport,
-    PostgresAddressStandardizerSupport,
-    # DDL feature protocols
-    PostgresCommentSupport,
-    PostgresConstraintSupport,
-    PostgresPolicySupport,
-    PostgresRlsConfigSupport,
-    PostgresAlterTableSettingsSupport,
-    PostgresClusterSupport,
-    PostgresRepackSupport,
-    PostgresCollationDDLSupport,
-    PostgresForeignTableDDLSupport,
-    PostgresRoutineDDLSupport,
-    PostgresPublicationSupport,
-    # Type feature protocols
-    PostgresMultirangeSupport,
-    PostgresEnumTypeSupport,
-    PostgresFullTextSearchSupport,
-    PostgresRangeTypeSupport,
-    PostgresJSONBEnhancedSupport,
-    PostgresArrayEnhancedSupport,
-    # Type and domain DDL protocols. These derive TypeObjectSupport /
-    # NamespaceSupport, so they precede the object protocols below.
-    # Named objects. Each derives NamespaceSupport, and PostgresTableSupport,
-    # PostgresIndexSupport and PostgresTriggerSupport derive from three of
-    # them, so the whole block sits after the PostgreSQL-specific protocols
-    # that restate them.
-    ViewObjectSupport,
-    MaterializedViewObjectSupport,
-    TableObjectSupport,
-    ForeignTableObjectSupport,
-    IndexObjectSupport,
-    SequenceObjectSupport,
-    TriggerObjectSupport,
-    TypeObjectSupport,
-    RoutineObjectSupport,
-    NamespaceSupport,
-    # DataType Support Protocol
-    DDLTypeSupport,
-    # New feature protocols
-    PostgresParallelQuerySupport,
-    PostgresStoredProcedureSupport,
-    PostgresExtendedStatisticsSupport,
-    PostgresAdvisoryLockSupport,
-    PostgresLockingSupport,
-    # Function support protocol
-    SQLFunctionSupport,
 ):
     """
     PostgreSQL dialect implementation that adapts to the PostgreSQL version.
@@ -815,11 +564,15 @@ class PostgresDialect(
     Use introspect_and_adapt() to detect installed extensions automatically.
     """
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     # PostgreSQL function version support: function_name -> (min_version, max_version)
     # Function version requirements are defined in function_versions.py,
     # categorized by topic (JSON Path, Range, hstore, pgvector, PostGIS, etc.)
     # and assembled into POSTGRES_FUNCTION_VERSIONS.
     from .function_versions import POSTGRES_FUNCTION_VERSIONS as _FV
+
     _POSTGRES_FUNCTION_VERSIONS = _FV
 
     def __init__(
@@ -889,6 +642,26 @@ class PostgresDialect(
         ``max + 1``; a SERIAL column leaves its sequence untouched, so a later
         generated value may collide.
         """
+        return True
+
+    def validate_transactional_ddl_gate(self, expr: object) -> bool:
+        """One check: transactional DDL is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_transactional_ddl():
+            raise UnsupportedFeatureError(self.name, "transactional DDL")
+        return True
+
+    def validate_database_assigned_integer_column_gate(self, expr: object) -> bool:
+        """One check: the database assigns the integer key. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_database_assigned_integer_column():
+            raise UnsupportedFeatureError(self.name, "database-assigned integer column")
         return True
 
     def supports_table_function(self) -> bool:

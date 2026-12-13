@@ -2,6 +2,8 @@
 """DDL-related PostgreSQL mixins."""
 
 from .partition import PostgresPartitionMixin
+from .partition_maintenance import PostgresPartitionMaintenanceMixin
+from .subpartition_maintenance import PostgresSubpartitionMaintenanceMixin
 from .index import PostgresIndexMixin
 from .trigger import PostgresTriggerMixin
 from .comment import PostgresCommentMixin
@@ -21,6 +23,8 @@ from .publication import PostgresPublicationMixin
 
 __all__ = [
     "PostgresPartitionMixin",
+    "PostgresPartitionMaintenanceMixin",
+    "PostgresSubpartitionMaintenanceMixin",
     "PostgresIndexMixin",
     "PostgresTriggerMixin",
     "PostgresCommentMixin",

@@ -1,0 +1,1 @@
+{"kind":"postgres_vector_index_expression","params":{"table_name":null,"column_name":"embedding","metric":"cosine","index_type":"hnsw","index_name":null,"m":null,"ef_construction":null,"lists":null,"if_not_exists":true}}

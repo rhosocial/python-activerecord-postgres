@@ -22,6 +22,7 @@ elif sys.version_info >= (3, 12):
 
 import pytest
 from rhosocial.activerecord.backend.dialect import protocols as dialect_protocols
+from rhosocial.activerecord.backend.suggestion import protocols as suggestion_protocols
 from rhosocial.activerecord.backend.impl.postgres import dialect as postgres_dialect
 from rhosocial.activerecord.backend.impl.postgres import mixins as postgres_mixins
 from rhosocial.activerecord.backend.impl.postgres import protocols as postgres_protocols
@@ -49,7 +50,24 @@ def get_all_protocol_methods(proto: type) -> set:
                 k for k in getattr(cls, "__annotations__", {})
                 if not k.startswith("_")
             )
-    return members
+    return {name for name in members if not name.startswith("_")}
+
+
+def _own_annotations(cls: type) -> dict:
+    """Annotations declared on cls itself, minus ones inherited from a base.
+
+    Python 3.8/3.9's typing.Protocol copies a base protocol's annotations into
+    the subclass' __annotations__; 3.10+ do not. Core's own conformance helpers
+    subtract annotations that also appear on any MRO base so member extraction
+    is version-stable. Without that, the named-object protocols' ``separator``
+    (inherited from NamespaceSupport) is mistaken for a member declared on each
+    derived protocol on 3.8/3.9 only.
+    """
+    own = dict(getattr(cls, "__annotations__", {}))
+    for base in getattr(cls, "__mro__", ())[1:]:
+        for key in getattr(base, "__annotations__", {}):
+            own.pop(key, None)
+    return own
 
 
 def get_own_protocol_methods(proto: type) -> set:
@@ -66,7 +84,7 @@ def get_own_protocol_methods(proto: type) -> set:
         if callable(val) or isinstance(val, (property, classmethod, staticmethod)):
             members.add(name)
     members.update(
-        k for k in getattr(proto, "__annotations__", {})
+        k for k in _own_annotations(proto)
         if not k.startswith("_")
     )
     return members
@@ -77,6 +95,17 @@ def get_postgres_protocols():
     from typing import runtime_checkable  # noqa: F401
 
     protocols = [
+        # Partition suggestion protocols are one-per-operation and are checked
+        # against the dialect's actual surface in the partition suggestion
+        # contract test, not pinned here as a legacy list. The capability
+        # protocols are composed by the dialect through the core mixins.
+        dialect_protocols.PartitionMaintenanceSupport,
+        dialect_protocols.SubpartitionMaintenanceSupport,
+        # Migration change-point answers from core's change planner.
+        suggestion_protocols.ColumnReorderSuggestionSupport,
+        suggestion_protocols.TableConstraintChangeSuggestionSupport,
+        suggestion_protocols.TableIndexChangeSuggestionSupport,
+        suggestion_protocols.PartitionSchemeChangeSuggestionSupport,
         dialect_protocols.SQLXMLSupport,
         dialect_protocols.SQLXMLParsingSupport,
         dialect_protocols.SQLXMLSerializationSupport,
@@ -92,6 +121,17 @@ def get_postgres_protocols():
         dialect_protocols.JSONSupport,
         dialect_protocols.UUIDSupport,
         dialect_protocols.ReturningSupport,
+    dialect_protocols.PartitionSelectionSupport,
+    dialect_protocols.PartitionSelectionOptionsSupport,
+    dialect_protocols.PartitionSelectionSelectSupport,
+    dialect_protocols.PartitionSelectionInsertSupport,
+    dialect_protocols.PartitionSelectionUpdateSupport,
+    dialect_protocols.PartitionSelectionDeleteSupport,
+    dialect_protocols.PartitionSelectionMergeSupport,
+        dialect_protocols.ReturningOptionsSupport,
+        dialect_protocols.ReturningInsertSupport,
+        dialect_protocols.ReturningUpdateSupport,
+        dialect_protocols.ReturningDeleteSupport,
         dialect_protocols.AdvancedGroupingSupport,
         dialect_protocols.ArraySupport,
         dialect_protocols.ExplainSupport,
@@ -141,8 +181,11 @@ def get_postgres_protocols():
         dialect_protocols.DropDomainSupport,
         dialect_protocols.CreateSchemaSupport,
         dialect_protocols.DropSchemaSupport,
-        dialect_protocols.CreateDatabaseSupport,
-        dialect_protocols.DropDatabaseSupport,
+        # CREATE/DROP DATABASE themselves are PostgreSQL forms, but both
+        # protocols also declare a qualifier only other engines spell: OR
+        # REPLACE and an inline COMMENT on CREATE, and UNDROP on DROP. No mixin
+        # answers those switches, so the protocols are listed under
+        # POSTGRES_NOT_IMPLEMENTED rather than here.
         dialect_protocols.AlterDatabaseSupport,
         dialect_protocols.CreateRoutineSupport,
         dialect_protocols.DropRoutineSupport,
@@ -150,26 +193,35 @@ def get_postgres_protocols():
         dialect_protocols.ConstraintSupport,
         dialect_protocols.TruncateSupport,
         dialect_protocols.TransactionalDDLSupport,
-        dialect_protocols.IntrospectionSupport,
+        # Introspection split into four families, each declared and answered
+        # separately. All four are structurally present here (the dialect
+        # composes each family's mixin); whether a family is *answered* is the
+        # per-family probe decision tested in TestIntrospectionFamilyAnswer
+        # below -- DDL extraction is structurally present and refuses.
+        dialect_protocols.StructureIntrospectionSupport,
+        dialect_protocols.OperationalStatsIntrospectionSupport,
+        dialect_protocols.DataProfileIntrospectionSupport,
+        dialect_protocols.DdlExtractionIntrospectionSupport,
+        dialect_protocols.IntrospectionContainerSupport,
         dialect_protocols.TransactionControlSupport,
-        dialect_protocols.SQLFunctionSupport,
+        # The function catalogue is a suggestion protocol, relocated in core.
+        suggestion_protocols.FunctionSuggestionSupport,
         # Generic protocols Postgres also satisfies.
         dialect_protocols.AlterTableModifierSupport,
-        dialect_protocols.DDLTypeSupport,
+        dialect_protocols.DataTypeSupport,
         dialect_protocols.GraphTableSupport,
         dialect_protocols.ILIKESupport,
         dialect_protocols.AutoIncrementColumnSupport,
-        dialect_protocols.IntegerAutoIncrementColumnSuggestionSupport,
         dialect_protocols.DatabaseAssignedColumnSupport,
         dialect_protocols.IdentityColumnSupport,
         dialect_protocols.GeneratedColumnSupport,
         # The column-type table: `PostgresColumnTypeMixin` answers
-        # `suggested_column_types()` for all twenty-four Python types and
-        # `suggested_extra_column_types()` with nothing of its own, and the
+        # `suggest_column_types().table` for all framework-committed Python types and
+        # `suggest_specific_column_types().table` with nothing of its own, and the
         # dialect composes the mixin. The table is the model layer's source for
         # which column class a field's annotation resolves to, so PostgreSQL
         # declares it rather than leaving it for another dialect to answer.
-        dialect_protocols.ColumnTypeSupport,
+        suggestion_protocols.ColumnTypeSuggestionSupport,
         # Statement forms PostgreSQL implements through its mixins, so the
         # partition test below can classify them rather than leaving them
         # unclassified.
@@ -181,6 +233,24 @@ def get_postgres_protocols():
         dialect_protocols.DqlOrderSupport,
         dialect_protocols.FulltextIndexSupport,
         dialect_protocols.SynonymObjectSupport,
+        # Protocols added by the core refactor that this dialect already
+        # satisfies through its mixins; classify them as supported rather than
+        # leaving them unclassified.
+        dialect_protocols.DDLColumnSupport,
+        dialect_protocols.DMLSupport,
+        dialect_protocols.DQLSupport,
+        dialect_protocols.DatabaseNameSupport,
+        dialect_protocols.DateTimeSupport,
+        dialect_protocols.ExpressionSupport,
+        dialect_protocols.FunctionCallSupport,
+        dialect_protocols.LpadSupport,
+        dialect_protocols.PredicateSupport,
+        dialect_protocols.PropertyGraphNameSupport,
+        dialect_protocols.RelationSourceSupport,
+        dialect_protocols.RepeatSupport,
+        dialect_protocols.RpadSupport,
+        dialect_protocols.SchemaNameSupport,
+        dialect_protocols.TrimSupport,
     ]
 
     postgres_mro = postgres_dialect.PostgresDialect.__mro__
@@ -225,6 +295,17 @@ POSTGRES_NOT_IMPLEMENTED = [
     # PIVOT is not a PostgreSQL statement form. A dialect that reports support
     # has to render one, and nothing here does.
     dialect_protocols.PivotSupport,
+    # CREATE/DROP DATABASE are PostgreSQL forms and PostgresDatabaseMixin
+    # renders both, but these protocols also declare a qualifier PostgreSQL
+    # does not spell inline: CREATE DATABASE OR REPLACE and a COMMENT clause
+    # (PostgreSQL spells comments as a separate COMMENT ON statement), and
+    # DROP DATABASE UNDROP. The mixin answers none of those switches, so the
+    # dialect does not satisfy the protocols structurally. It used to look
+    # satisfied only because the protocols were base classes whose ellipsis
+    # bodies answered everything truthily; the bases are gone, and the
+    # statement formatters do not need them.
+    dialect_protocols.CreateDatabaseSupport,
+    dialect_protocols.DropDatabaseSupport,
 ]
 
 
@@ -258,8 +339,8 @@ class TestDialectNegativeProtocolConformance:
     def test_positive_and_negative_lists_partition_all_protocols(self):
         """Every generic protocol must be classified for Postgres."""
         all_protos = set(get_all_generic_protocols())
-        if dialect_protocols.DDLTypeSupport is dialect_protocols.DataTypeSupport:
-            all_protos.discard("DDLTypeSupport")
+        if dialect_protocols.DataTypeSupport is dialect_protocols.DataTypeSupport:
+            all_protos.discard("DataTypeSupport")
         positive = {
         p.__name__
         for p in POSTGRES_PROTOCOLS
@@ -278,6 +359,83 @@ class TestDialectNegativeProtocolConformance:
         )
 
 
+class TestIntrospectionFamilyAnswer:
+    """Per-family: is the question answered, or explicitly refused?
+
+    Structural presence and an answer are different facts. PostgreSQL composes
+    all four family mixins, so every family protocol is satisfied; the DDL
+    family's switches then answer False because no text can be produced for an
+    ordinary table yet. That is the refusal the split makes expressible: the
+    family is present, the answer is "no", and nothing has to be deleted to
+    say so.
+    """
+
+    # (protocol, answered, probe names whose answers decide it)
+    FAMILY_ANSWERS = [
+        (
+            dialect_protocols.StructureIntrospectionSupport,
+            True,
+            (
+                "supports_introspection",
+                "supports_database_info",
+                "supports_table_introspection",
+                "supports_column_introspection",
+                "supports_index_introspection",
+                "supports_foreign_key_introspection",
+                "supports_view_introspection",
+                "supports_trigger_introspection",
+                "supports_extensions",
+                "supports_table_storage_introspection",
+            ),
+        ),
+        (
+            dialect_protocols.OperationalStatsIntrospectionSupport,
+            True,
+            (
+                "supports_runtime_stats",
+                "supports_index_stats",
+                "supports_table_stats",
+                "supports_unused_indexes_detection",
+                "supports_object_dependencies",
+            ),
+        ),
+        (
+            dialect_protocols.DataProfileIntrospectionSupport,
+            True,
+            (
+                "supports_column_data_profile",
+                "supports_column_value_sample",
+                "supports_join_coverage",
+            ),
+        ),
+        (
+            dialect_protocols.DdlExtractionIntrospectionSupport,
+            False,
+            ("supports_ddl_extraction", "supports_ddl_extraction_native"),
+        ),
+    ]
+
+    @pytest.fixture
+    def dialect(self):
+        return postgres_dialect.PostgresDialect()
+
+    @pytest.mark.parametrize("protocol,answered,probes", FAMILY_ANSWERS)
+    def test_family_is_structurally_present(self, dialect, protocol, answered, probes):
+        """All four families are composed, whatever their answers are."""
+        assert isinstance(dialect, protocol)
+
+    @pytest.mark.parametrize("protocol,answered,probes", FAMILY_ANSWERS)
+    def test_probe_answers_match_the_family_classification(
+        self, dialect, protocol, answered, probes
+    ):
+        """A family is answered only when every one of its probes says so."""
+        answers = {name: getattr(dialect, name)() for name in probes}
+        assert set(answers.values()) == {answered}, (
+            f"{protocol.__name__} is classified answered={answered}, "
+            f"but its probes answer {answers}"
+        )
+
+
 class TestProtocolNonOverlap:
     """Assert protocols do not have overlapping method names."""
 
@@ -293,7 +451,14 @@ class TestProtocolNonOverlap:
             assert len(members) > 0, f"Protocol {name} has no members defined"
 
         excluded_overlaps = {
-
+            # New-core protocols that intentionally restate members of an
+            # existing protocol, so they are not competing interfaces.
+            ('DDLColumnSupport', 'PostgresConstraintSupport'),
+            ('PostgresConstraintSupport', 'DDLColumnSupport'),
+            ('DDLColumnSupport', 'PostgresIndexSupport'),
+            ('PostgresIndexSupport', 'DDLColumnSupport'),
+            ('DDLColumnSupport', 'PostgresTableSupport'),
+            ('PostgresTableSupport', 'DDLColumnSupport'),
             # The CTAS bind-parameter probe: the backend's table protocol
 
             # derives from the generic CTAS protocol, so both declare it.
@@ -515,7 +680,10 @@ class TestProtocolDerivation:
         """Backend-specific protocol should derive from its generic counterpart."""
         pg_proto = getattr(postgres_protocols, pg_name)
         generic_proto = getattr(dialect_protocols, generic_name)
-        assert issubclass(pg_proto, generic_proto), (
+        # ``issubclass`` refuses protocols carrying non-method members (the
+        # named-object protocols gained a ``separator``), so assert the
+        # derivation directly through the MRO instead.
+        assert generic_proto in pg_proto.__mro__, (
             f"{pg_name} does not derive from {generic_name}"
         )
 
@@ -540,7 +708,7 @@ class TestExpressionDialectSeparation:
     """
 
     EXPRESSION_DIALECT_PAIRS = [
-        ("PostgresRefreshMaterializedViewPgStatement",
+        ("PostgresRefreshMaterializedViewStatement",
          "format_refresh_materialized_view_pg_statement"),
         ("PostgresCreateEnumTypeExpression", "format_create_type_statement"),
         ("PostgresDropEnumTypeExpression", "format_drop_type_statement"),
@@ -603,13 +771,23 @@ class TestExpressionDialectSeparation:
 # ============================================================================
 
 # Map from PostgreSQL-specific Protocol to corresponding Mixin class
+
+
+class _PartitionCapabilitySurface(
+    postgres_mixins.PostgresPartitionMaintenanceMixin,
+    postgres_mixins.PostgresSubpartitionMaintenanceMixin,
+    postgres_mixins.PostgresPartitionMixin,
+):
+    """The declaration and maintenance providers that answer PostgresPartitionSupport."""
+
+
 POSTGRES_PROTOCOL_MIXIN_PAIRS = [
     # Core protocols
     (postgres_protocols.PostgresExtensionSupport, postgres_mixins.PostgresExtensionMixin),
     (postgres_protocols.PostgresMaterializedViewSupport, postgres_mixins.PostgresMaterializedViewMixin),
     (postgres_protocols.PostgresTableSupport, postgres_mixins.PostgresTableMixin),
     # DDL protocols
-    (postgres_protocols.PostgresPartitionSupport, postgres_mixins.PostgresPartitionMixin),
+    (postgres_protocols.PostgresPartitionSupport, _PartitionCapabilitySurface),
     (postgres_protocols.PostgresIndexSupport, postgres_mixins.PostgresIndexMixin),
     (postgres_protocols.PostgresTriggerSupport, postgres_mixins.PostgresTriggerMixin),
     (postgres_protocols.PostgresCommentSupport, postgres_mixins.PostgresCommentMixin),
@@ -660,7 +838,7 @@ POSTGRES_PROTOCOL_MIXIN_PAIRS = [
     (postgres_protocols.PostgresNamespaceSupport, postgres_mixins.PostgresNamespaceMixin),
     (postgres_protocols.PostgresSequenceSupport, postgres_mixins.PostgresSequenceMixin),
     (postgres_protocols.PostgresIdentitySupport, postgres_mixins.PostgresIdentityColumnMixin),
-    (postgres_protocols.PostgresAutoIncrementSupport, postgres_mixins.PostgresAutoIncrementMixin),
+    (postgres_protocols.PostgresAutoIncrementSupport, postgres_mixins.PostgresAutoIncrementColumnMixin),
     (postgres_protocols.PostgresTransactionSupport, postgres_mixins.PostgresTransactionMixin),
     (postgres_protocols.PostgresViewSupport, postgres_mixins.PostgresViewMixin),
     (postgres_protocols.PostgresXMLSupport, postgres_mixins.PostgresXMLMixin),

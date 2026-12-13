@@ -10,8 +10,7 @@ from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
 from ..protocols.base import PostgresExtensionInfo
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.bases import SQLQueryAndParams
-    from ..expression.ddl.extension import PostgresCreateExtensionStatement, PostgresDropExtensionStatement
+    from ..expression.statements.ddl.extension import PostgresCreateExtensionStatement, PostgresDropExtensionStatement
 
 
 class PostgresExtensionMixin:
@@ -19,6 +18,9 @@ class PostgresExtensionMixin:
 
     Known extensions definition with minimum version requirements and descriptions.
     """
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def supports_extension_introspection(self) -> bool:
         """PostgreSQL answers for its extensions from ``pg_extension``.
@@ -126,6 +128,71 @@ class PostgresExtensionMixin:
             "features": {
                 "similarity": {"min_version": "1.0"},
                 "index": {"min_version": "1.0"},
+            },
+        },
+        "pgroonga": {
+            "min_version": "2.0",
+            "description": "PGroonga multilingual full text search (Groonga)",
+            "category": "text",
+            "documentation": "https://pgroonga.github.io/reference/",
+            "repository": "https://github.com/pgroonga/pgroonga",
+            "features": {
+                "match": {"min_version": "2.0"},
+                "query": {"min_version": "2.0"},
+                "match_in": {"min_version": "2.0"},
+                "prefix": {"min_version": "2.0"},
+                "regexp": {"min_version": "2.0"},
+                "score": {"min_version": "2.0"},
+                "snippet": {"min_version": "2.0"},
+                "jsonb": {"min_version": "2.0"},
+                "similar_search": {"min_version": "2.0"},
+                "rls": {"min_version": "2.3.3"},
+                "equal_query": {"min_version": "3.0.0"},
+                "semantic_search": {"min_version": "4.0.5"},
+            },
+        },
+        "pg_hint_plan": {
+            "min_version": "1.3",
+            "description": "pg_hint_plan optimizer hints",
+            "category": "performance",
+            "documentation": "https://github.com/ossc-db/pg_hint_plan",
+            "repository": "https://github.com/ossc-db/pg_hint_plan",
+            "features": {
+                "hints": {"min_version": "1.3"},
+                # Measured from upstream release notes (1.4.0 added Memoize,
+                # 1.8.0 added DisableIndex) and pg-ts18: PG 18.7 + 1.8.1 renders
+                # both; the gates track phrases that take effect, not doc rows.
+                "memoize": {"min_version": "1.4"},
+                "disable_index": {"min_version": "1.8"},
+            },
+        },
+        "unaccent": {
+            "min_version": "1.0",
+            "description": "Accent-insensitive text normalization",
+            "category": "text",
+            "documentation": "https://www.postgresql.org/docs/current/unaccent.html",
+            "features": {
+                "function": {"min_version": "1.0"},
+            },
+        },
+        "pg_jsonschema": {
+            "min_version": "0.3",
+            "description": "JSON Schema validation for json/jsonb",
+            "category": "validation",
+            "documentation": "https://github.com/supabase/pg_jsonschema",
+            "repository": "https://github.com/supabase/pg_jsonschema",
+            "features": {
+                "validation": {"min_version": "0.3"},
+            },
+        },
+        "timescaledb": {
+            "min_version": "2.0",
+            "description": "Time-series hypertables and policies",
+            "category": "time_series",
+            "documentation": "https://docs.timescale.com/",
+            "repository": "https://github.com/timescale/timescaledb",
+            "features": {
+                "hypertable": {"min_version": "2.0"},
             },
         },
         "fuzzystrmatch": {
@@ -278,7 +345,9 @@ class PostgresExtensionMixin:
             "description": "Index integrity checking",
             "category": "monitoring",
             "documentation": "https://www.postgresql.org/docs/current/amcheck.html",
-            "features": {},
+            "features": {
+                "integrity": {"min_version": "1.0"},
+            },
             "requires_dialect": False,
         },
         "pageinspect": {
@@ -286,8 +355,19 @@ class PostgresExtensionMixin:
             "description": "Page-level inspection",
             "category": "monitoring",
             "documentation": "https://www.postgresql.org/docs/current/pageinspect.html",
-            "features": {},
+            "features": {
+                "page": {"min_version": "1.0"},
+            },
             "requires_dialect": False,
+        },
+        "pgstattuple": {
+            "min_version": "1.0",
+            "description": "Tuple-level statistics",
+            "category": "monitoring",
+            "documentation": "https://www.postgresql.org/docs/current/pgstattuple.html",
+            "features": {
+                "tuple_stats": {"min_version": "1.0"},
+            },
         },
         # Replication
         "pglogical": {
@@ -303,7 +383,10 @@ class PostgresExtensionMixin:
             "min_version": "1.0",
             "description": "Logical replication inspection",
             "category": "replication",
-            "features": {},
+            "documentation": "https://www.postgresql.org/docs/current/pglogicalinspect.html",
+            "features": {
+                "snapshot": {"min_version": "1.0"},
+            },
             "requires_dialect": False,
         },
         # Security & Auditing
@@ -633,7 +716,7 @@ class PostgresExtensionMixin:
 
     def format_create_extension_statement(
         self, expr: "PostgresCreateExtensionStatement"
-    ) -> "SQLQueryAndParams":
+    ) -> Tuple[str, tuple]:
         """Format CREATE EXTENSION expression.
 
         Args:
@@ -667,7 +750,7 @@ class PostgresExtensionMixin:
 
     def format_drop_extension_statement(
         self, expr: "PostgresDropExtensionStatement"
-    ) -> "SQLQueryAndParams":
+    ) -> Tuple[str, tuple]:
         """Format DROP EXTENSION expression.
 
         Args:
@@ -694,3 +777,4 @@ class PostgresExtensionMixin:
             parts.append("RESTRICT")
 
         return " ".join(parts), ()
+

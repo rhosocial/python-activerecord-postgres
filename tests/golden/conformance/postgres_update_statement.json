@@ -1,0 +1,1 @@
+{"kind":"postgres_update_statement","params":{"table":{"kind":"parameter","params":{"value":1,"inline":false}},"assignments":{"x":"y"},"from_":null,"where":null,"returning":null,"hints":[]}}

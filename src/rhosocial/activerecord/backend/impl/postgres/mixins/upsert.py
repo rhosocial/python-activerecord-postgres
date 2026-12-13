@@ -13,6 +13,19 @@ class PostgresUpsertMixin:
     All features are native, using version number for detection.
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_upsert_gate(self, expr: object) -> bool:
+        """One check: upsert is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_upsert():
+            raise UnsupportedFeatureError(self.name, "upsert")
+        return True
+
     def supports_upsert(self) -> bool:
         return self.version_at_least((9, 5, 0))
 
@@ -42,7 +55,9 @@ class PostgresUpsertMixin:
             Tuple of (SQL string, params tuple)
 
         """
-        from rhosocial.activerecord.backend.expression import bases
+        self.validate_upsert_gate(expr)
+
+        from rhosocial.activerecord.backend.expression.bases import BaseExpression
 
         all_params = []
         parts = ["ON CONFLICT"]
@@ -67,7 +82,7 @@ class PostgresUpsertMixin:
                 if getattr(expr_val, 'table', None) == 'EXCLUDED':
                     val_sql = f'EXCLUDED.{self.format_identifier(expr_val.name)}'
                     update_parts.append(f"{self.format_identifier(col)} = {val_sql}")
-                elif isinstance(expr_val, bases.BaseExpression):
+                elif isinstance(expr_val, BaseExpression):
                     val_sql, val_params = expr_val.to_sql()
                     update_parts.append(f"{self.format_identifier(col)} = {val_sql}")
                     all_params.extend(val_params)

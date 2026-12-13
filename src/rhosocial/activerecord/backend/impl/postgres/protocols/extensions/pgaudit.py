@@ -38,14 +38,14 @@ class PostgresPgauditSupport(Protocol):
         """Whether pgaudit supports session auditing."""
         ...
 
-    def format_pgaudit_set_role(self, role: str) -> str:
-        """Format audit role assignment."""
+    def render_pgaudit_set_role(self, expr: str) -> str:
+        """Format audit expr assignment."""
         ...
 
-    def format_pgaudit_log_level(self, level: str = "log") -> str:
-        """Format audit log level configuration."""
+    def render_pgaudit_log_level(self, expr: str = "log") -> str:
+        """Format audit log expr configuration."""
         ...
 
-    def format_pgaudit_include_catalog(self, include: bool = True) -> str:
-        """Format include catalog statements."""
+    def render_pgaudit_include_catalog(self, expr: bool = True) -> str:
+        """Format expr catalog statements."""
         ...

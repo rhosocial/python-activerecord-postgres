@@ -17,25 +17,30 @@ from rhosocial.activerecord.backend.expression import (
     ExplainFormat,
     ExplainOptions,
     InsertStatement,
-    Literal,
+    Parameter,
     LogicalPredicate,
     QueryStatement,
-    RawSQL,
     UpdateStatement,
     ValuesSource,
     ColumnNotNullConstraint,
 )
 from rhosocial.activerecord.backend.expression.objects import Table
-from rhosocial.activerecord.backend.expression.statements import PartitionClause, PartitionStrategy
+from rhosocial.activerecord.backend.expression.statements import (
+    PartitionByHashClause,
+    PartitionByListClause,
+    PartitionByRangeClause,
+)
 from rhosocial.activerecord.backend.impl.postgres.expression import (
     PostgresAttachPartitionStatement,
     PostgresCreatePartitionStatement,
     PostgresDetachPartitionStatement,
     PostgresPartitionMetadataQueryStatement,
 )
+from rhosocial.activerecord.backend.expression.functions import cast
 from rhosocial.activerecord.backend.expression.types import (
-    BigIntType, TextType, TimestampType,
+    BigIntType, CustomType, TextType, TimestampType,
 )
+from rhosocial.activerecord.backend.impl.postgres.expression.types import PostgresRegClassType
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnConstraint,
 )
@@ -70,9 +75,8 @@ def _create_list_parent_expression(dialect):
             ColumnDefinition(dialect, "status", TextType(dialect=dialect), constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))]),
             ColumnDefinition(dialect, "payload", TextType(dialect=dialect), constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))]),
         ],
-        partition=PartitionClause(
+        partition=PartitionByListClause(
             dialect=dialect,
-            method=PartitionStrategy.LIST,
             keys=[Column(dialect, "status")],
         ),
     )
@@ -98,9 +102,8 @@ def _create_hash_parent_expression(dialect):
             ColumnDefinition(dialect, "bucket", BigIntType(dialect=dialect), constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))]),
             ColumnDefinition(dialect, "payload", TextType(dialect=dialect), constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))]),
         ],
-        partition=PartitionClause(
+        partition=PartitionByHashClause(
             dialect=dialect,
-            method=PartitionStrategy.HASH,
             keys=[Column(dialect, "bucket")],
         ),
     )
@@ -126,9 +129,8 @@ def _create_range_parent_expression(dialect):
             ColumnDefinition(dialect, "created_at", TimestampType(dialect=dialect), constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))]),
             ColumnDefinition(dialect, "payload", TextType(dialect=dialect), constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))]),
         ],
-        partition=PartitionClause(
+        partition=PartitionByRangeClause(
             dialect=dialect,
-            method=PartitionStrategy.RANGE,
             keys=[Column(dialect, "created_at")],
         ),
     )
@@ -152,7 +154,7 @@ def _insert_rows_expression(dialect, table_name: str, columns: list[str], rows: 
         columns=columns,
         source=ValuesSource(
             dialect,
-            [[Literal(dialect, value) for value in row] for row in rows],
+            [[Parameter(dialect, value) for value in row] for row in rows],
         ),
     )
 
@@ -161,7 +163,15 @@ def _select_tableoid_payload_expression(dialect, table_name: str):
     return QueryStatement(
         dialect,
         select=[
-            RawSQL(dialect, "tableoid::regclass::text AS partition_name"),
+            cast(
+                dialect,
+                cast(
+                    dialect,
+                    Column(dialect, "tableoid", name_need_quote=False),
+                    PostgresRegClassType(dialect),
+                ),
+                CustomType(dialect, raw="text"),
+            ).as_("partition_name"),
             Column(dialect, "payload"),
         ],
         from_=Table(dialect, table_name),
@@ -387,9 +397,8 @@ class TestAdvancedPartitionOperations:
                         ColumnDefinition(dialect, "id", BigIntType(dialect=dialect), constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))]),
                         ColumnDefinition(dialect, "created_at", TimestampType(dialect=dialect), constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))]),
                     ],
-                    partition=PartitionClause(
+                    partition=PartitionByRangeClause(
                         dialect=dialect,
-                        method=PartitionStrategy.RANGE,
                         keys=[Column(dialect, "created_at")],
                     ),
                 )
@@ -437,8 +446,8 @@ class TestAdvancedPartitionOperations:
         update = UpdateStatement(
             dialect=dialect,
             table=Table(dialect, RANGE_PARENT),
-            assignments={"created_at": Literal(dialect, "2026-02-15")},
-            where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Literal(dialect, 1)),
+            assignments={"created_at": Parameter(dialect, "2026-02-15")},
+            where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Parameter(dialect, 1)),
         )
         postgres_backend.execute(*update.to_sql())
         row = postgres_backend.fetch_one(
@@ -450,8 +459,8 @@ class TestAdvancedPartitionOperations:
         invalid_update = UpdateStatement(
             dialect=dialect,
             table=Table(dialect, RANGE_PARENT),
-            assignments={"created_at": Literal(dialect, "2026-03-15")},
-            where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Literal(dialect, 1)),
+            assignments={"created_at": Parameter(dialect, "2026-03-15")},
+            where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Parameter(dialect, 1)),
         )
         with pytest.raises(Exception):
             postgres_backend.execute(*invalid_update.to_sql())
@@ -478,8 +487,8 @@ class TestAdvancedPartitionOperations:
             where=LogicalPredicate(
                 dialect,
                 "AND",
-                ComparisonPredicate(dialect, ">=", Column(dialect, "created_at"), Literal(dialect, "2026-02-01")),
-                ComparisonPredicate(dialect, "<", Column(dialect, "created_at"), Literal(dialect, "2026-03-01")),
+                ComparisonPredicate(dialect, ">=", Column(dialect, "created_at"), Parameter(dialect, "2026-02-01")),
+                ComparisonPredicate(dialect, "<", Column(dialect, "created_at"), Parameter(dialect, "2026-03-01")),
             ),
         )
         rows = postgres_backend.fetch_all(*_json_explain_sql(dialect, query))
@@ -495,7 +504,7 @@ class TestAdvancedPartitionOperations:
     ):
         """DETACH CONCURRENTLY should execute on PG 14+ outside restricted transactions."""
         dialect = postgres_backend.dialect
-        if not dialect.supports_concurrent_detach():
+        if not dialect.supports_detach_partition_concurrently():
             pytest.skip("DETACH CONCURRENTLY requires PostgreSQL 14+")
         sql, params = PostgresDetachPartitionStatement(
             dialect=dialect,
@@ -562,8 +571,8 @@ class TestAsyncAdvancedPartitionOperations:
         update = UpdateStatement(
             dialect=dialect,
             table=Table(dialect, RANGE_PARENT),
-            assignments={"created_at": Literal(dialect, "2026-02-15")},
-            where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Literal(dialect, 1)),
+            assignments={"created_at": Parameter(dialect, "2026-02-15")},
+            where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Parameter(dialect, 1)),
         )
         await async_postgres_backend.execute(*update.to_sql())
         row = await async_postgres_backend.fetch_one(

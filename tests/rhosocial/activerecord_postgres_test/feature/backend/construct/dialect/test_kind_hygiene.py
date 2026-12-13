@@ -31,7 +31,7 @@ from enum import Enum
 
 import pytest
 
-from rhosocial.activerecord.backend.expression.bases import BaseExpression
+from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
 
 PG_EXPR_PKG = "rhosocial.activerecord.backend.impl.postgres.expression"
 CORE_EXPR_PKG = "rhosocial.activerecord.backend.expression"
@@ -77,10 +77,12 @@ def backend_classes():
 def core_kinds():
     """Core's kind set, walked from core's own package.
 
-    *Not* read from ``default_registry()``: that instance is process-global and
-    the matrix registers this backend's classes into it, so the answer would
-    depend on which test module imported first -- precisely the import-order
-    coupling this file exists to remove.
+    *Not* read from ``CORE_EXPRESSIONS``: that mapping is core's own set,
+    and a backend's classes are deliberately absent from it. Walking the
+    package answers "what core defines", which is the question here -- not
+    "what a registry happens to carry after some test module registered its
+    kinds into a process-global table", an answer that would depend on
+    import order.
     """
     return {cls.kind() for cls in _walk(CORE_EXPR_PKG).values()}
 
@@ -133,30 +135,41 @@ def test_backend_kinds_carry_the_backend_name(backend_classes, core_kinds):
 #: identity; where a family necessarily shares an entry, the deviation is
 #: recorded here with its reason instead of being left to look accidental.
 FAMILY_FORMATTERS = {
-    "rhosocial.activerecord.backend.impl.postgres.expression.ddl.mv."
+    "rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.mv."
     "PostgresChangeMaterializedViewOwnerAction": (
         "one of five ALTER MATERIALIZED VIEW actions sharing the action formatter"
     ),
-    "rhosocial.activerecord.backend.impl.postgres.expression.ddl.mv."
+    "rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.mv."
     "PostgresRenameMaterializedViewAction": "one of five ALTER MATERIALIZED VIEW actions",
-    "rhosocial.activerecord.backend.impl.postgres.expression.ddl.mv."
+    "rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.mv."
     "PostgresResetMaterializedViewPropertiesAction": "one of five ALTER MATERIALIZED VIEW actions",
-    "rhosocial.activerecord.backend.impl.postgres.expression.ddl.mv."
+    "rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.mv."
     "PostgresSetMaterializedViewPropertiesAction": "one of five ALTER MATERIALIZED VIEW actions",
-    "rhosocial.activerecord.backend.impl.postgres.expression.ddl.mv."
+    "rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.mv."
     "PostgresSetMaterializedViewSchemaAction": "one of five ALTER MATERIALIZED VIEW actions",
-    "rhosocial.activerecord.backend.impl.postgres.expression.ddl.type."
+    "rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.type."
     "PostgresAlterEnumTypeAddValueExpression": "a CREATE/ALTER/DROP TYPE statement, rendered by core's type formatter",
-    "rhosocial.activerecord.backend.impl.postgres.expression.ddl.type."
+    "rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.type."
     "PostgresDropEnumTypeExpression": "a DROP TYPE statement, rendered by core's type formatter",
-    "rhosocial.activerecord.backend.impl.postgres.expression.values."
+    "rhosocial.activerecord.backend.impl.postgres.expression.value_types.values."
     "PostgresHstoreValue": "renders the FunctionCall it wraps, deliberately verbatim",
-    "rhosocial.activerecord.backend.impl.postgres.expression.values."
+    "rhosocial.activerecord.backend.impl.postgres.expression.value_types.values."
     "PostgresLtreeValue": "renders the FunctionCall it wraps, deliberately verbatim",
-    "rhosocial.activerecord.backend.impl.postgres.expression.values."
+    "rhosocial.activerecord.backend.impl.postgres.expression.value_types.values."
     "PostgresNetworkValue": "renders the FunctionCall it wraps, deliberately verbatim",
-    "rhosocial.activerecord.backend.impl.postgres.expression.values."
+    "rhosocial.activerecord.backend.impl.postgres.expression.value_types.values."
     "PostgresRangeValue": "renders the FunctionCall it wraps, deliberately verbatim",
+    # A column class is an operation surface, not a statement: every column,
+    # including a subclass of a backend column, renders through core's shared
+    # ``format_column`` entry rather than a ``format_<kind>`` of its own.
+    "rhosocial.activerecord.backend.impl.postgres.expression.column_types."
+    "column_types.PostgresAreaGeometryColumn": (
+        "a column class renders through core's shared format_column entry"
+    ),
+    "rhosocial.activerecord.backend.impl.postgres.expression.column_types."
+    "column_types.PostgresPostgisGeometryColumn": (
+        "a column class renders through core's shared format_column entry"
+    ),
 }
 
 

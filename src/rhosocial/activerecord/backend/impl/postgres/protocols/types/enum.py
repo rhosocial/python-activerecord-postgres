@@ -7,7 +7,7 @@ This module defines the protocol for PostgreSQL-specific ENUM type management.
 from typing import Any, Protocol, runtime_checkable, List, Optional, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ...expression.ddl.type import (
+    from ...expression.statements.ddl.type import (
         PostgresCreateEnumTypeExpression,
         PostgresDropEnumTypeExpression,
         PostgresAlterEnumAddValueExpression,
@@ -28,7 +28,11 @@ class PostgresEnumTypeSupport(Protocol):
     """
 
     def create_enum_type(
-        self, name: str, values: List[str], schema: Optional[str] = None, if_not_exists: bool = False
+        self,
+        name: str,
+        values: List[str],
+        schema: Optional[str] = None,
+        if_not_exists: bool = False,
     ) -> str:
         """Generate CREATE TYPE statement for enum.
 
@@ -44,7 +48,11 @@ class PostgresEnumTypeSupport(Protocol):
         ...
 
     def drop_enum_type(
-        self, name: str, schema: Optional[str] = None, if_exists: bool = False, cascade: bool = False
+        self,
+        name: str,
+        schema: Optional[str] = None,
+        if_exists: bool = False,
+        cascade: bool = False,
     ) -> str:
         """Generate DROP TYPE statement for enum.
 
@@ -83,30 +91,18 @@ class PostgresEnumTypeSupport(Protocol):
         """
         ...
 
-    def format_enum_type_name(self, name: str, schema: Optional[str] = None) -> Tuple[str, tuple]:
-        """Format enum type name with optional schema.
+    def format_enum_values(self, expr: List[str]) -> Tuple[str, tuple]:
+        """Format enum expr list for SQL.
 
         Args:
-            name: Type name
-            schema: Optional schema name
+            expr: List of enum expr
 
         Returns:
-            Tuple of (formatted type name, empty params tuple)
+            Tuple of (SQL-formatted expr string, empty params tuple)
         """
         ...
 
-    def format_enum_values(self, values: List[str]) -> Tuple[str, tuple]:
-        """Format enum values list for SQL.
-
-        Args:
-            values: List of enum values
-
-        Returns:
-            Tuple of (SQL-formatted values string, empty params tuple)
-        """
-        ...
-
-    def format_create_enum_type(
+    def render_create_enum_type(
         self,
         expr: "PostgresCreateEnumTypeExpression",
     ) -> Tuple[str, tuple]:
@@ -120,23 +116,7 @@ class PostgresEnumTypeSupport(Protocol):
         """
         ...
 
-    def format_create_enum_type_raw(
-        self, name: str, values: List[str], schema: Optional[str] = None, if_not_exists: bool = False
-    ) -> Tuple[str, tuple]:
-        """Format CREATE TYPE statement for enum.
-
-        Args:
-            name: Type name
-            values: Allowed values
-            schema: Optional schema
-            if_not_exists: Add IF NOT EXISTS
-
-        Returns:
-            Tuple of (SQL statement string, empty params tuple)
-        """
-        ...
-
-    def format_drop_enum_type(
+    def render_drop_enum_type(
         self,
         expr: "PostgresDropEnumTypeExpression",
     ) -> Tuple[str, tuple]:
@@ -150,23 +130,7 @@ class PostgresEnumTypeSupport(Protocol):
         """
         ...
 
-    def format_drop_enum_type_raw(
-        self, name: str, schema: Optional[str] = None, if_exists: bool = False, cascade: bool = False
-    ) -> Tuple[str, tuple]:
-        """Format DROP TYPE statement.
-
-        Args:
-            name: Type name
-            schema: Optional schema
-            if_exists: Add IF EXISTS
-            cascade: Add CASCADE
-
-        Returns:
-            Tuple of (SQL statement string, empty params tuple)
-        """
-        ...
-
-    def format_alter_enum_add_value(
+    def render_alter_enum_add_value(
         self,
         expr: "PostgresAlterEnumAddValueExpression",
     ) -> Tuple[str, tuple]:
@@ -191,25 +155,7 @@ class PostgresEnumTypeSupport(Protocol):
         """
         ...
 
-    def format_alter_enum_add_value_raw(
-        self, type_name: str, new_value: str, schema: Optional[str] = None,
-        before: Optional[str] = None, after: Optional[str] = None
-    ) -> Tuple[str, tuple]:
-        """Format ALTER TYPE ADD VALUE statement.
-
-        Args:
-            type_name: Type name
-            new_value: New value to add
-            schema: Optional schema
-            before: Add before this value
-            after: Add after this value
-
-        Returns:
-            Tuple of (SQL statement string, empty params tuple)
-        """
-        ...
-
-    def format_alter_enum_type_add_value(self, expr: Any) -> Tuple[str, tuple]:
+    def render_alter_enum_type_add_value(self, expr: Any) -> Tuple[str, tuple]:
         """Format ALTER TYPE ADD VALUE statement from expression object.
 
         Args:
@@ -220,7 +166,7 @@ class PostgresEnumTypeSupport(Protocol):
         """
         ...
 
-    def format_alter_enum_type_rename_value(self, expr: Any) -> Tuple[str, tuple]:
+    def render_alter_enum_type_rename_value(self, expr: Any) -> Tuple[str, tuple]:
         """Format ALTER TYPE RENAME VALUE statement from expression object.
 
         Args:
@@ -237,16 +183,4 @@ class PostgresEnumTypeSupport(Protocol):
 
     def format_postgres_enum_values_expression(self, expr: Any) -> Tuple[str, tuple]:
         """Format enum values from expression object."""
-        ...
-
-    def format_create_enum_type_raw_expression(self, expr: Any) -> Tuple[str, tuple]:
-        """Format CREATE TYPE from expression object."""
-        ...
-
-    def format_drop_enum_type_raw_expression(self, expr: Any) -> Tuple[str, tuple]:
-        """Format DROP TYPE from expression object."""
-        ...
-
-    def format_alter_enum_add_value_raw_expression(self, expr: Any) -> Tuple[str, tuple]:
-        """Format ALTER TYPE ADD VALUE from expression object."""
         ...

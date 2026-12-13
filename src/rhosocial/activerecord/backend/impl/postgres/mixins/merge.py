@@ -8,5 +8,20 @@ class PostgresMergeMixin:
     All features are native, using version number for detection.
     """
 
+    #: The group is addressed by the capability the probe names, not by the module spelling.
+    __capability_group__ = "merge_statement"
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_merge_statement_gate(self, expr: object) -> bool:
+        """One check: merge statement is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_merge_statement():
+            raise UnsupportedFeatureError(self.name, "merge statement")
+        return True
+
     def supports_merge_statement(self) -> bool:
         return self.version_at_least((15, 0, 0))

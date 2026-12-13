@@ -10,7 +10,7 @@ from typing import Tuple, TYPE_CHECKING
 from rhosocial.activerecord.backend.expression.objects import SchemaObject, Table
 
 if TYPE_CHECKING:
-    from ...expression.ddl import PostgresCreateStatisticsStatement, PostgresDropStatisticsStatement
+    from ...expression.statements.ddl import PostgresCreateStatisticsStatement, PostgresDropStatisticsStatement
 
 
 class PostgresExtendedStatisticsMixin:
@@ -19,6 +19,9 @@ class PostgresExtendedStatisticsMixin:
     Extended statistics help the query planner make better estimates
     for combined column values.
     """
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def supports_create_statistics(self) -> bool:
         """CREATE STATISTICS is supported since PostgreSQL 10."""

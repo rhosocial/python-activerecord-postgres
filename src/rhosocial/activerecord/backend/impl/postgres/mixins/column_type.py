@@ -15,7 +15,7 @@ them answered: ``datetime.timedelta`` names ``IntervalColumn``, and the six
 complex families -- geometry, vector, bit string, range, multirange and MAC
 address -- name the core classes, which promise only the surface every column
 has. The DDL half of the six families is answered separately, in
-``data_type_suggestions.py``: this backend spells ``GEOMETRY`` / ``VARBIT`` /
+``suggestion/data_types.py``: this backend spells ``GEOMETRY`` / ``VARBIT`` /
 ``MACADDR`` for three of them and refuses the three whose parameters a bare
 annotation does not carry. A column class and a storage entry answer
 separately, and neither one's answer implies the other's.
@@ -57,15 +57,16 @@ import uuid
 from typing import Any, Dict, Optional, Type
 
 from rhosocial.activerecord.backend.adapters import (
+    AwareDatetime,
     BitString,
     Geometry,
+    IPAddress,
     MacAddress,
     Multirange,
     Range,
     Vector,
 )
 
-from rhosocial.activerecord.backend.dialect.mixins import ColumnTypeMixin
 from rhosocial.activerecord.backend.expression.column_types import (
     ArrayColumn,
     BinaryColumn,
@@ -75,6 +76,7 @@ from rhosocial.activerecord.backend.expression.column_types import (
     GeometryColumn,
     IntegerColumn,
     IntervalColumn,
+    IPAddressColumn,
     JSONColumn,
     MacAddressColumn,
     MultirangeColumn,
@@ -85,10 +87,10 @@ from rhosocial.activerecord.backend.expression.column_types import (
     UUIDColumn,
     VectorColumn,
 )
-from ..column_types import (
+from ..expression.column_types import (
     PostgresAreaGeometryColumn,
     PostgresBitStringColumn,
-    PostgisGeometryColumn,
+    PostgresPostgisGeometryColumn,
     PostgresGeometryColumn,
     PostgresHstoreColumn,
     PostgresIdentifierColumn,
@@ -100,6 +102,7 @@ from ..column_types import (
     PostgresVectorColumn,
     PostgresXmlColumn,
 )
+from ..suggestion.column_type_suggestion import PostgresColumnTypeSuggestionMixin
 from ..type_values import (
     Box,
     Circle,
@@ -172,6 +175,7 @@ POSTGRES_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
     # follows the session time zone -- §8.1 `datetime tz` row).
     datetime.date: TimestampColumn,
     datetime.time: TimestampColumn,
+    AwareDatetime: TimestampColumn,
     datetime.datetime: TimestampColumn,
     # PostgreSQL has a real `interval` type -- §1 spells it `INTERVAL` where
     # eight backends have no answer at all -- and it is not a number:
@@ -234,13 +238,14 @@ POSTGRES_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
     # similarity operation is spelled the same way on every backend. The
     # PostgreSQL operations live on backend-named subclasses (PostGIS is an
     # extension, not the core server), which is where the richer spelling
-    # belongs. The storage stays answered in `data_type_suggestions.py`.
+    # belongs. The storage stays answered in `suggestion/data_types.py`.
     Geometry: GeometryColumn,
     Vector: VectorColumn,
     BitString: BitStringColumn,
     Range: RangeColumn,
     Multirange: MultirangeColumn,
     MacAddress: MacAddressColumn,
+    IPAddress: IPAddressColumn,
 }
 
 
@@ -248,16 +253,16 @@ POSTGRES_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
 #:
 #: The protocol's second table, and the backend-owned half: a Python type this
 #: server models and the framework does not. The keys mirror
-#: ``POSTGRES_EXTRA_DATA_TYPE_SUGGESTIONS``, with one deliberate omission --
+#: ``POSTGRES_SPECIFIC_DATA_TYPE_SUGGESTIONS``, with one deliberate omission --
 #: ``PostgresRange`` / ``PostgresMultirange`` -- for the reason recorded there:
 #: their adapters register only in the CUSTOM/BOTH range modes, so a default
 #: backend has no adapter for the value and a suggestion would build a column
 #: nothing can write. The column classes exist (``PostgresRangeColumn`` and
 #: ``PostgresMultirangeColumn``) and a field can name them explicitly with
 #: ``UseColumnType`` once its adapter is in place.
-POSTGRES_EXTRA_COLUMN_TYPES: Dict[Any, Type[ColumnBase]] = {
+POSTGRES_SPECIFIC_COLUMN_TYPES: Dict[Any, Type[ColumnBase]] = {
     PostgresBitString: PostgresBitStringColumn,
-    PostgresGeometry: PostgisGeometryColumn,
+    PostgresGeometry: PostgresPostgisGeometryColumn,
     Point: PostgresGeometryColumn,
     Line: PostgresGeometryColumn,
     LineSegment: PostgresGeometryColumn,
@@ -297,7 +302,7 @@ POSTGRES_EXTRA_COLUMN_TYPES: Dict[Any, Type[ColumnBase]] = {
 }
 
 
-class PostgresColumnTypeMixin(ColumnTypeMixin):
+class PostgresColumnTypeMixin(PostgresColumnTypeSuggestionMixin):
     """The full framework-modelled-Python-type → column-class table for PostgreSQL.
 
     Composed into :class:`~rhosocial.activerecord.backend.impl.postgres.dialect.PostgresDialect`
@@ -334,21 +339,9 @@ class PostgresColumnTypeMixin(ColumnTypeMixin):
     changes the DDL spelling, not which column class a ``dict`` is.
     """
 
-    def suggested_column_types(self) -> Dict[Any, Optional[Type[ColumnBase]]]:
-        return dict(POSTGRES_COLUMN_TYPES)
-
-    def suggested_extra_column_types(self) -> Dict[Any, Type[ColumnBase]]:
-        """This server's own value classes -> their column classes.
-
-        A field annotated with a PostgreSQL value class (``Point``, ``PostgresXML``,
-        ``PostgresMoney``) resolves without a declaration. The range wrappers are
-        absent on purpose -- see :data:`POSTGRES_EXTRA_COLUMN_TYPES`.
-        """
-        return dict(POSTGRES_EXTRA_COLUMN_TYPES)
-
 
 __all__ = [
     "POSTGRES_COLUMN_TYPES",
-    "POSTGRES_EXTRA_COLUMN_TYPES",
+    "POSTGRES_SPECIFIC_COLUMN_TYPES",
     "PostgresColumnTypeMixin",
 ]

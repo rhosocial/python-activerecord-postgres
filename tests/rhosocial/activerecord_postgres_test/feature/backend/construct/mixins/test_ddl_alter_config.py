@@ -7,11 +7,12 @@ including materialized view refresh, comment, and partition expressions.
 
 import pytest
 
+from rhosocial.activerecord.backend.impl.postgres.functions import create_type_enum, drop_type
 from rhosocial.activerecord.backend.expression import (
     ArithmeticOperation,
     Column,
     ComparisonPredicate,
-    Literal,
+    Parameter,
 )
 from rhosocial.activerecord.backend.expression.statements import (
     AddColumnAction,
@@ -23,7 +24,7 @@ from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
 from rhosocial.activerecord.backend.dialect.exceptions import (
     UnsupportedFeatureError,
 )
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresVacuumStatement,  # noqa: F401
     PostgresAnalyzeStatement,  # noqa: F401
     LoggingMode,
@@ -210,7 +211,7 @@ class TestAlterColumnUsingExpression:
             "price",
             "SET DATA TYPE",
             new_value="NUMERIC(10,2)",
-            using=ArithmeticOperation(dialect, "add", Column(dialect, "price"), Literal(dialect, 1)),
+            using=ArithmeticOperation(dialect, "add", Column(dialect, "price"), Parameter(dialect, 1)),
         )
         sql, serialized = action.to_sql()
         assert 'ALTER COLUMN "price" SET DATA TYPE NUMERIC(10,2)' in sql
@@ -370,7 +371,7 @@ class TestConstraintDeferral:
         from rhosocial.activerecord.backend.expression import (
             Column,
             ComparisonPredicate,
-            Literal,
+            Parameter,
             TableCheckConstraint,
             TableConstraint,
             TableForeignKeyConstraint,
@@ -384,7 +385,7 @@ class TestConstraintDeferral:
 
         dialect = PostgresDialect((19, 0, 0))
         condition = ComparisonPredicate(
-            dialect, ">", Column(dialect, "id"), Literal(dialect, 0, inline=True)
+            dialect, ">", Column(dialect, "id"), Parameter(dialect, 0, inline=True)
         )
         check = TableConstraint(dialect, branch=TableCheckConstraint(dialect, condition), not_enforced=True)
         fk = TableConstraint(
@@ -413,7 +414,7 @@ class TestConstraintDeferral:
             TableCheckConstraint,
             TableForeignKeyConstraint,
         )
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
             PostgresAlterConstraintAction,
         )
 
@@ -450,31 +451,31 @@ class TestTypeDDL:
         assert dialect.supports_type_cascade() is True
 
     def test_create_enum(self, dialect):
-        sql, params = dialect.format_create_type_enum_statement(
+        sql, params = create_type_enum(dialect, 
             "color", ["red", "blue"]
-        )
+        ).to_sql()
         assert sql == 'CREATE TYPE "color" AS ENUM (\'red\', \'blue\')'
         assert params == ()
 
     def test_create_enum_with_schema(self, dialect):
-        sql, _ = dialect.format_create_type_enum_statement(
+        sql, _ = create_type_enum(dialect, 
             "color", ["red"], schema="app"
-        )
+        ).to_sql()
         assert sql == 'CREATE TYPE "app"."color" AS ENUM (\'red\')'
 
     def test_create_enum_empty_values(self, dialect):
-        sql, params = dialect.format_create_type_enum_statement("color", [])
+        sql, params = create_type_enum(dialect, "color", []).to_sql()
         assert sql == 'CREATE TYPE "color" AS ENUM ()'
         assert params == ()
 
     def test_drop_type(self, dialect):
-        sql, _ = dialect.format_drop_type_statement("color")
+        sql, _ = drop_type(dialect, "color").to_sql()
         assert sql == 'DROP TYPE "color"'
 
     def test_drop_type_full(self, dialect):
-        sql, _ = dialect.format_drop_type_statement(
+        sql, _ = drop_type(dialect, 
             "color", schema="app", if_exists=True, cascade=True
-        )
+        ).to_sql()
         assert sql == 'DROP TYPE IF EXISTS "app"."color" CASCADE'
 
 
@@ -503,7 +504,7 @@ class TestConstraintEnforcement:
             ColumnDefinition,
             ComparisonPredicate,
             ForeignKeyConstraint,
-            Literal,
+            Parameter,
             TableCheckConstraint,
             TableConstraint,
         )
@@ -511,7 +512,7 @@ class TestConstraintEnforcement:
 
         dialect = PostgresDialect((18, 0, 0))
         condition = ComparisonPredicate(
-            dialect, ">", Column(dialect, "age"), Literal(dialect, 0, inline=True)
+            dialect, ">", Column(dialect, "age"), Parameter(dialect, 0, inline=True)
         )
         check = TableConstraint(
             dialect,
@@ -551,7 +552,7 @@ class TestConstraintEnforcement:
             TablePrimaryKeyConstraint,
             TableUniqueConstraint,
         )
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl import PostgresExcludeConstraint
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import PostgresExcludeConstraint
 
         dialect = PostgresDialect((18, 0, 0))
         constraint = ForeignKeyConstraint(
@@ -570,7 +571,7 @@ class TestConstraintEnforcement:
                 dialect,
                 " check ",
                 check_condition=ComparisonPredicate(
-                    dialect, ">", Column(dialect, "age"), Literal(dialect, 0, inline=True)
+                    dialect, ">", Column(dialect, "age"), Parameter(dialect, 0, inline=True)
                 ),
                 validation=" not valid ",
             )
@@ -585,7 +586,7 @@ class TestConstraintEnforcement:
                             dialect,
                             ">",
                             Column(dialect, "age"),
-                            Literal(dialect, 0, inline=True),
+                            Parameter(dialect, 0, inline=True),
                         ),
                     ),
                     validation=" not valid ",
@@ -617,7 +618,7 @@ class TestConstraintEnforcement:
         from rhosocial.activerecord.backend.expression.statements import (
             ValidateConstraintAction,
         )
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
             PostgresAlterConstraintAction,
         )
 
@@ -662,7 +663,7 @@ class TestConstraintEnforcement:
             CreateTableStatement,
         )
         from rhosocial.activerecord.backend.expression.types import IntegerType
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl import PostgresExcludeConstraint
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import PostgresExcludeConstraint
 
         dialect = PostgresDialect((18, 0, 0))
         with pytest.raises(ValueError, match="at least one element"):
@@ -697,7 +698,7 @@ class TestConstraintEnforcement:
             branch=TableCheckConstraint(
                 dialect,
                 ComparisonPredicate(
-                    dialect, ">", Column(dialect, "id"), Literal(dialect, 0, inline=True)
+                    dialect, ">", Column(dialect, "id"), Parameter(dialect, 0, inline=True)
                 ),
             ),
             validation=ConstraintValidation.NOVALIDATE,
@@ -716,11 +717,10 @@ class TestConstraintEnforcement:
             Column,
             ComparisonPredicate,
             FunctionCall,
-            Literal,
-            RawSQL,
-            RawSQLPredicate,
+            Identifier,
+            Parameter,
         )
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
             PostgresExcludeConstraint,
         )
         dialect = PostgresDialect((18, 0, 0))
@@ -733,7 +733,7 @@ class TestConstraintEnforcement:
                 )
             ],
             where=ComparisonPredicate(
-                dialect, "=", Column(dialect, "active"), Literal(dialect, True, inline=True)
+                dialect, "=", Column(dialect, "active"), Parameter(dialect, True, inline=True)
             ),
         )
 
@@ -756,17 +756,19 @@ class TestConstraintEnforcement:
         with pytest.raises(ValueError, match="unbalanced"):
             PostgresExcludeConstraint(
                 dialect,
-                elements=[(RawSQL(dialect, "lower(name"), "=")],
+                elements=[(Identifier(dialect, "lower(name", name_need_quote=False), "=")],
             ).to_sql()
         with pytest.raises(ValueError, match="must not contain bind parameters"):
             PostgresExcludeConstraint(
                 dialect,
-                elements=[(RawSQL(dialect, "lower(name)", ("x",)), "=")],
+                elements=[(FunctionCall(dialect, "LOWER", Parameter(dialect, "x")), "=")],
             ).to_sql()
         with pytest.raises(ValueError, match="must not contain bind parameters"):
             PostgresExcludeConstraint(
                 dialect,
                 elements=[("name", "=")],
-                where=RawSQLPredicate(dialect, "active = %s", (True,)),
+                where=ComparisonPredicate(
+                    dialect, "=", Column(dialect, "active"), Parameter(dialect, True)
+                ),
             ).to_sql()
 

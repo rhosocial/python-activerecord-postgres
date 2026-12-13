@@ -1,0 +1,1 @@
+{"kind":"postgres_partition_tree_query_statement","params":{"root_table":"x","schema":null,"include_stats":true}}

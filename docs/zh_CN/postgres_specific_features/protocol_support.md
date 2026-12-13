@@ -2,6 +2,14 @@
 
 本文档提供了 PostgreSQL 后端支持的 SQL 方言协议的完整矩阵，以及特定版本的功能支持。
 
+> **实时查询**：下表的静态矩阵用于阅读；当前连接实际支持情况请以 CLI 的 `info` 命令为准：
+> `rhosocial-activerecord-postgres info -o json`（连接可选，未连接时仍按构造出的方言离线计算）。
+> 其 `capabilities` 段按协议分组，每项含 `supported`/`total`/`percentage` 及 `origin`；
+> `origin` 取值 `reuse`（原样继承 core）、`override`（core 定义、后端覆写）、
+> `proprietary`（后端专有）、`not-supported`（方言未实现该协议）。
+> `suggestions` 段列出方言实现的所有 `*SuggestionSupport` 协议。
+> `server.variables` 来自 `pg_settings`。`protocols` 是 `capabilities` 的兼容别名。
+
 ## 概述
 
 PostgreSQL 方言实现了 `rhosocial.activerecord.backend.dialect.protocols` 模块中的众多协议，为数据库特定功能提供细粒度的特性检测和优雅的错误处理。
@@ -150,7 +158,7 @@ PostgreSQL 分区特性超越 SQL 标准：
 
 | 特性 | 支持 | 版本 | 描述 |
 |------|------|------|------|
-| `supports_hash_partitioning()` | ✅ | ≥ 11.0 | HASH 分区方法 |
+| `supports_hash_table_partitioning()` | ✅ | ≥ 11.0 | HASH 分区方法 |
 | `supports_default_partition()` | ✅ | ≥ 11.0 | 用于不匹配行的 DEFAULT 分区 |
 | `supports_partition_key_update()` | ✅ | ≥ 11.0 | 键更新时自动行移动 |
 | `supports_concurrent_detach()` | ✅ | ≥ 14.0 | 非阻塞分区分离 |
@@ -418,7 +426,7 @@ backend.introspect_and_adapt()  # 一次数据库查询获取所有信息
 dialect = backend.dialect
 
 # 所有这些都使用缓存数据
-dialect.supports_hash_partitioning()  # 使用缓存的版本
+dialect.supports_hash_table_partitioning()  # 使用缓存的版本
 dialect.supports_pgvector_hnsw_index()  # 使用缓存的扩展版本
 dialect.supports_postgis_spatial_functions()  # 使用缓存的扩展状态
 

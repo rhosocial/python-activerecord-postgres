@@ -14,8 +14,8 @@ from the server fails here rather than in the field.
 
 import pytest
 
-from rhosocial.activerecord.backend.expression.core import Literal
-from rhosocial.activerecord.backend.expression.execution_testing import (
+from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
+from rhosocial.activerecord.backend.expression.statements.execution_testing import (
     ExecutionOutcome,
     classify_execution,
     confirm_expression_execution,
@@ -24,7 +24,7 @@ from rhosocial.activerecord.backend.expression.objects import (
     MaterializedView,
     Table,
 )
-from rhosocial.activerecord.backend.expression.query_sources import (
+from rhosocial.activerecord.backend.expression.sources.query_sources import (
     CTEClause,
     WithStatement,
 )
@@ -42,8 +42,8 @@ from rhosocial.activerecord.backend.expression.statements.ddl_view import (
 )
 from rhosocial.activerecord.backend.expression.statements.dql import QueryStatement
 
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.mv import (
-    PostgresRefreshMaterializedViewPgStatement,
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.mv import (
+    PostgresRefreshMaterializedViewStatement,
 )
 
 
@@ -53,7 +53,7 @@ def _table(d, name):
 
 def _literal(d, value=1):
     """An inlined literal: MV/CTAS bodies reject bind parameters on PostgreSQL."""
-    return Literal(d, value, inline=True)
+    return Parameter(d, value, inline=True)
 
 
 def _query(d):
@@ -151,12 +151,12 @@ class TestMasterProbeExecutionConfirmation:
             (RefreshMaterializedViewStatement, "with_data", {"with_data": True}),
             (RefreshMaterializedViewStatement, "no_data", {"no_data": True}),
             (
-                PostgresRefreshMaterializedViewPgStatement,
+                PostgresRefreshMaterializedViewStatement,
                 "with_data",
                 {"with_data": True},
             ),
             (
-                PostgresRefreshMaterializedViewPgStatement,
+                PostgresRefreshMaterializedViewStatement,
                 "no_data",
                 {"no_data": True},
             ),

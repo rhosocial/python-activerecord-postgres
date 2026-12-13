@@ -5,7 +5,8 @@ try:
 except ImportError:
     from typing_extensions import Annotated, Optional
 
-from rhosocial.activerecord.backend.expression.core import Column, Literal
+from rhosocial.activerecord.backend.expression.column_types.column import Column
+from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnDefaultConstraint,
     ColumnDefinition,
@@ -16,8 +17,7 @@ from rhosocial.activerecord.backend.expression.statements import (
     CreateTableStatement,
     GeneratedColumnType,
     IndexDefinition,
-    PartitionClause,
-    PartitionStrategy,
+    PartitionByRangeClause,
     StorageOptionsExpression,
     TableConstraint,
     TableForeignKeyConstraint,
@@ -33,7 +33,7 @@ from rhosocial.activerecord.backend.impl.postgres.expression import (
     PostgresColumnOptions,
     PostgresColumnStorage,
 )
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresCreateTableOptions,
 )
 from rhosocial.activerecord.base import (
@@ -41,7 +41,7 @@ from rhosocial.activerecord.base import (
     CollationAttribute,
     DDLAnnotation,
     DDLAnnotationHandler,
-    DDLSource,
+    ModelDDLDeclaration,
     IdentityAttribute,
     UseColumn,
     UseColumnAttributes,
@@ -58,7 +58,7 @@ DIALECT = PostgresDialect((16, 2, 0))
 SQL_TYPE = UUIDType()
 FALLBACK_SQL_TYPE = TextType()
 SQL_TYPE_MARKER = UseSqlType(SQL_TYPE, FALLBACK_SQL_TYPE)
-DEFAULT_VALUE = Literal(DIALECT, "new", inline=True)
+DEFAULT_VALUE = Parameter(DIALECT, "new", inline=True)
 DEFAULT_CONSTRAINT = UseConstraint(
     ColumnDefaultConstraint,
     name="df_status_default",
@@ -122,9 +122,8 @@ TABLE_OPTIONS = [
 STORAGE_OPTIONS = [
     StorageOptionsExpression(DIALECT, {"fillfactor": 70}),
 ]
-TABLE_PARTITION = PartitionClause(
+TABLE_PARTITION = PartitionByRangeClause(
     DIALECT,
-    PartitionStrategy.RANGE,
     [Column(DIALECT, "display_label")],
 )
 TABLE_INHERITS = ["order_audit_base"]
@@ -263,7 +262,7 @@ class AsyncSingleKey(SingleKeyDeclarations, AsyncActiveRecord):
 
 def test_models_satisfy_ddl_source_and_preserve_field_order():
     for model in (SyncDDLSource, AsyncDDLSource):
-        assert isinstance(model, DDLSource)
+        assert isinstance(model, ModelDDLDeclaration)
         assert model.ddl_field_names() == MODEL_FIELDS
         assert model.field_python_type("tenant_id") is str
         assert model.field_is_optional("optional_note") is True

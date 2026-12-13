@@ -13,7 +13,7 @@ PostgreSQL 自 10 版本起支持声明式分区，11+ 版本功能显著增强�
 ## 创建分区表
 
 ```python
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.partition import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.partition import (
     PostgresCreatePartitionStatement, PostgresPartitionValue,
 )
 
@@ -31,14 +31,12 @@ partition = PostgresCreatePartitionStatement(
 ## 多级（子）分区
 
 PostgreSQL 允许一个分区继续分区，且 HASH 父表的每个一级分支可以各自选择
-二级策略。把 `PartitionClause` 传给 `PostgresCreatePartitionStatement`，
-渲染顺序为 `FOR VALUES` → `PARTITION BY`。
+二级策略。把策略子句（如 `PartitionByRangeClause`）传给
+`PostgresCreatePartitionStatement`，渲染顺序为 `FOR VALUES` → `PARTITION BY`。
 
 ```python
 from rhosocial.activerecord.backend.expression import Column
-from rhosocial.activerecord.backend.expression.statements import (
-    PartitionClause, PartitionStrategy,
-)
+from rhosocial.activerecord.backend.expression.statements import PartitionByRangeClause
 
 # CREATE TABLE logs_p0 PARTITION OF logs
 #   FOR VALUES WITH (MODULUS 4, REMAINDER 0)
@@ -46,8 +44,8 @@ from rhosocial.activerecord.backend.expression.statements import (
 branch = PostgresCreatePartitionStatement(
     dialect, parent_table="logs", partition_name="logs_p0",
     partition_type="HASH", partition_values={"modulus": 4, "remainder": 0},
-    partition_clause=PartitionClause(
-        dialect, PartitionStrategy.RANGE, [Column(dialect, "created_at")],
+    partition_clause=PartitionByRangeClause(
+        dialect, [Column(dialect, "created_at")],
     ),
 )
 
@@ -61,20 +59,60 @@ leaf = PostgresCreatePartitionStatement(
 )
 ```
 
+PostgreSQL 没有 `SUBPARTITION BY` 关键字：嵌套声明就是子分区自己语句上的
+`PARTITION BY` 子句，这也正是 `supports_subpartitioning()` 回答 True 的含义。
+建议层把该意图承载为请求上带类型的 `PartitionSubpartition`（`strategy`、
+`keys`、`count`、`definitions`），`suggest_partition_add` 将其渲染为子分区的
+嵌套子句：
+
+```python
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionProperty, PartitionRequest, PartitionStrategy, PartitionSubpartition,
+)
+
+# 父表声明就是 build 答案的全部：嵌套子句挂不上父表，build 只报告它在哪里表达。
+build = dialect.suggest_partition_build(
+    PartitionRequest.for_build(
+        PartitionStrategy.HASH, keys=("tenant_bucket",),
+        subpartition=PartitionSubpartition(strategy=PartitionStrategy.RANGE,
+                                           keys=("created_at",)),
+    )
+)
+
+# 每个一级子分区在创建时即带上二级分区：``for_add`` 用 subpartition 声明承载嵌套分区。
+add = dialect.suggest_partition_add(
+    PartitionRequest.for_add(
+        PartitionStrategy.HASH,
+        table="logs", definitions=specs,
+        subpartition=PartitionSubpartition(strategy=PartitionStrategy.RANGE,
+                                           keys=("created_at",)),
+    )
+)
+```
+
+当请求的二级策略不在 RANGE/LIST/HASH 之内，或声明未携带任何键时，无法构成该
+子句：答案是显式的 `False`，其 `alternatives` 给出兜底类型（替换策略用
+`REBUILD`，缺少键用 `SUPPLY_FIELD`），而不是伪造一个子句。
+
 父表主键必须包含**每一级**的分区键。若一级按 `tenant_bucket` HASH、二级按
 `created_at` RANGE，父表主键应为 `(id, tenant_bucket, created_at)`；当继承的
 唯一键缺少 `created_at` 时，PostgreSQL 会拒绝“本身又分区”的一级子表。
 
-## 分区维护
+## 分区计划、建议与内省
 
-`PostgresPartitionPlan` 只描述树（父表、分区键、分支策略、命名），不写死具体
-分区名；`PostgresPartitionMaintenance`（及其异步版本）把它与目录状态对齐。
-模块不绑定任何业务表名或保留策略，这些仍由应用决定。
+`PostgresPartitionPlan` 只把树描述为数据（父表、分区键、策略、命名），不写死具体
+分区名。边界与标签由计划语法（`partition/plan.py` 与 `partition/bounds.py`）推导。
+后端不再有分区维护执行器：所有操作的“怎么做”由 `PostgresDialect` 上的后端建议
+协议提供，SQL 拼写由 DDL 表达式类负责；线上树状态由内省层提供。计划不绑定任何
+业务表名或保留策略，这些仍由应用决定。
 
 ```python
 from datetime import datetime, timezone
 from rhosocial.activerecord.backend.impl.postgres.partition import (
-    HashBranch, PostgresPartitionMaintenance, PostgresPartitionPlan, RangePolicy,
+    HashBranch, PostgresPartitionPlan, RangePolicy,
+)
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionRequest, PartitionStrategy,
 )
 
 start = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -92,23 +130,80 @@ plan = PostgresPartitionPlan(
     ),
 )
 
-maintenance = PostgresPartitionMaintenance(backend)
-report = maintenance.ensure(plan)                   # 幂等补建缺失分区
-report.missing                                      # (父表, 缺失分区) 列表
-maintenance.list(plan).orphans                      # 计划外的分区
-maintenance.validate(plan).issues                   # 缺口 / 重叠 / 策略不符
-maintenance.drop_before(plan, cutoff, dry_run=True) # 按分支策略回收
+specs = tuple(plan.iter_specs())                   # 推导出的分支/叶子 spec
+
+# 每个建议只接收一个 PartitionRequest：策略是词表成员（PartitionStrategy），
+# 计划字段映射为 keys / table / definitions，按生命周期动词选择对应构造器。
+build = dialect.suggest_partition_build(
+    PartitionRequest.for_build(PartitionStrategy.HASH, keys=plan.columns)
+)
+adds = dialect.suggest_partition_add(
+    PartitionRequest.for_add(
+        PartitionStrategy.HASH, table=plan.parent, definitions=specs
+    )
+)
+retention = dialect.suggest_partition_retention(
+    PartitionRequest.for_retention(
+        PartitionStrategy.RANGE, table=plan.parent, definitions=specs
+    )
+)
 ```
 
-* `ensure` 只补建缺失项；PostgreSQL 的 DDL 是事务性的，每个单元（一个一级
-  分支及其叶子，或单层计划的全部叶子）独立提交。
-* `list` 递归读取 `pg_inherits` / `pg_class`，并原样保留服务器给出的 bound 文本。
-* `drop_before` 只删除真正的叶子；自身已分区的一级分支不会被级联删除，默认
-  `dry_run=True`。
-* `drop_branch(plan, plan.branches[0])` 是删除整个一级分支的显式操作。
+* `iter_specs()` 把树展开为具体 spec；每个 spec 携带渲染 DDL 所需的父表、
+  方法、边界与层级。
+* `suggest_partition_build` / `suggest_partition_add` / `suggest_partition_drop`
+  及其它建议协议返回 DDL 表达式节点，按普通后端表达式的方式执行即可。
+* `backend.introspector.get_partition_state("logs")`（内省）从 `pg_inherits` /
+  `pg_class` 读取父表及其子分区，返回一个 `PartitionState`：父表的 `scheme`
+  与分区键列，以及每个子分区一个 `PartitionBound`，其 `lower`/`upper`（RANGE）、
+  `values`（LIST）、`modulus`/`remainder`（HASH）与 `is_default`（DEFAULT）
+  承载结构化事实；服务器原始的 bound 拼写保留在 `state.raw["partitions"]` 的
+  `{name, text}` 行中。
 * 单层计划（只给 `policy=RangePolicy(...)`、不给 `branches`）生成按月日志表
   所需的扁平形态。
 
+
+## CREATE TABLE / DROP TABLE 计划
+
+表生命周期建议返回的是有序计划，而不仅是扁平的语句列表：
+
+```python
+from rhosocial.activerecord.backend.suggestion import CreateTableRequest
+
+answer = dialect.suggest_create_table(CreateTableRequest(table=Table(dialect, "orders")))
+answer.step_roles        # 按执行顺序排列的 TableStepRole
+answer.step_statements   # 仅包含已携带 SQL 的步骤
+answer.failure_policy    # PostgreSQL 上为 FailurePolicy.ATOMIC
+```
+
+每个 `TableStep` 带有一个角色，并在答案已知时携带对应语句：
+
+| 角色 | PostgreSQL 含义 |
+|------|-----------------|
+| `GENERATED_KEY_OBJECT` | 生成键在建表*之前*需要的序列（答案已命名时为 `CREATE SEQUENCE`，否则是占位步骤，由调用方命名） |
+| `TABLE` | 父表声明；该步骤不带语句，CREATE/DROP TABLE 语句由派生层构建 |
+| `PARTITION_CHILD` | 携带的分区计划中每个分区一条 `CREATE TABLE ... PARTITION OF ...`——PostgreSQL 的分区本身就是一张表 |
+| `INDEX` / `COMMENT` | 独立语句，仅在布局为 split 时出现 |
+| `CONSTRAINT` | 外键，推迟到最后一步，因为两张表都必须先存在 |
+| `SEQUENCE` | 在表*之后*删除的序列 |
+
+创建顺序为 `generated_key_object -> table -> partition_child... -> index ->
+comment -> constraint`；删除计划是其逆序：
+`dependent_constraint -> table -> sequence`。
+
+PostgreSQL 的 `transactional_ddl` 为 `True`，因此链报告 `FailurePolicy.ATOMIC`，
+不带任何 advisory。advisory 词汇（`NON_TRANSACTIONAL_CHAIN`、
+`EXTERNAL_INTERFERENCE`、`NO_SUCCESS_GUARANTEE`）面向 DDL 无法加入事务的后端；
+advisory 永远不会把答案变成拒绝。
+
+对于 DROP TABLE，`sequence_dispositions` 按序列名报告引擎的答案：
+列所拥有的序列为 `dropped_with_table`（PostgreSQL 的 `OWNED BY` 会随表删除），
+属主在别处为 `external_owner`，未实现属主语义时为 `kept`。只有外部序列才会
+生成显式的 `DROP SEQUENCE` 步骤。
+
+拒绝时答案保持 `status=refused` / `state=absent`，并报告 `alternatives` 与
+`reason`，而不是静默替换——例如 PostgreSQL 无法表达的生成键偏好仍会给出
+SERIAL 或 IDENTITY 作为替代。
 
 ## 分区管理
 
@@ -118,7 +213,7 @@ PostgreSQL 不支持 `ATTACH PARTITION CONCURRENTLY`。PostgreSQL 14+ 支持
 ### ATTACH / DETACH PARTITION
 
 ```python
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.partition import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.partition import (
     PostgresAttachPartitionStatement, PostgresDetachPartitionStatement,
 )
 

@@ -3,12 +3,12 @@
 
 from __future__ import annotations
 
-from typing import Any, List, Optional, Tuple, Type, TYPE_CHECKING
+from typing import Any, List, Optional, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.dialect.mixins.ddl_domain import DomainMixin
 from rhosocial.activerecord.backend.expression.objects import Domain
-from rhosocial.activerecord.backend.expression.statements.ddl_domain import (
+from rhosocial.activerecord.backend.expression.statements import (
     AddDomainCheckAction,
     AlterDomainStatement,
     CreateDomainStatement,
@@ -24,8 +24,7 @@ from rhosocial.activerecord.backend.expression.statements.ddl_domain import (
     SetDomainDefaultAction,
     SetDomainNotNullAction,
 )
-from ...expression.ddl.domain import (
-    _PostgresUnsupportedDomainAction,
+from ...expression.statements.ddl.domain import (
     PostgresAddDomainCheckAction,
     PostgresChangeDomainOwnerAction,
     PostgresCreateDomainExpression,
@@ -33,11 +32,12 @@ from ...expression.ddl.domain import (
     PostgresDropDomainExpression,
     PostgresRenameDomainConstraintAction,
     PostgresSetDomainSchemaAction,
+    PostgresUnsupportedDomainAction,
     PostgresValidateDomainConstraintAction,
 )
 
 if TYPE_CHECKING:
-    from ...expression.ddl.domain import PostgresLegacySqlExpression
+    from ...expression.statements.ddl.domain import PostgresLegacySqlExpression
 
 
 __all__ = ["PostgresDomainMixin"]
@@ -45,6 +45,9 @@ __all__ = ["PostgresDomainMixin"]
 
 class PostgresDomainMixin(DomainMixin):
     """PostgreSQL DOMAIN DDL support."""
+
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
 
     if TYPE_CHECKING:
         name: str
@@ -99,8 +102,11 @@ class PostgresDomainMixin(DomainMixin):
     def supports_domain_default(self) -> bool:
         return self.supports_domains()
 
-    def supports_domain_nullability(self, nullability: DomainNullability) -> bool:
-        return self.supports_domains() and nullability in set(DomainNullability)
+    def supports_domain_nullable(self) -> bool:
+        return self.supports_domains()
+
+    def supports_domain_not_null(self) -> bool:
+        return self.supports_domains()
 
     def supports_domain_checks(self) -> bool:
         return self.supports_domains()
@@ -113,20 +119,6 @@ class PostgresDomainMixin(DomainMixin):
 
     def supports_domain_collation(self) -> bool:
         return self.supports_domains()
-
-    def supports_alter_domain_action(
-        self,
-        action_type: Type[DomainAlterAction],
-    ) -> bool:
-        if not self.supports_domains():
-            return False
-        try:
-            return issubclass(action_type, self._POSTGRES_DOMAIN_ACTIONS)
-        except TypeError:
-            return False
-
-    def supports_multiple_domain_alter_actions(self) -> bool:
-        return False
 
     def supports_drop_domain_if_exists(self) -> bool:
         return self.supports_domains()
@@ -188,10 +180,13 @@ class PostgresDomainMixin(DomainMixin):
             clauses = list(expr.checks)
         if clauses and not self.supports_domain_checks():
             raise UnsupportedFeatureError(self.name, "DOMAIN CHECK")
-        if any(
-            isinstance(clause, DomainCheckConstraint) and clause.name is not None
-            for clause in clauses
-        ) and not self.supports_named_domain_checks():
+        if (
+            any(
+                isinstance(clause, DomainCheckConstraint) and clause.name is not None
+                for clause in clauses
+            )
+            and not self.supports_named_domain_checks()
+        ):
             raise UnsupportedFeatureError(self.name, "named DOMAIN CHECK")
         if len(clauses) > 1 and not self.supports_multiple_domain_checks():
             raise UnsupportedFeatureError(self.name, "multiple domain CHECK constraints")
@@ -210,8 +205,15 @@ class PostgresDomainMixin(DomainMixin):
                     f"unknown DOMAIN nullability {expr.nullability!r}; the members "
                     f"are {[m.value for m in DomainNullability]}"
                 ) from None
-        if nullability is not DomainNullability.UNSPECIFIED:
-            if not self.supports_domain_nullability(nullability):
+        if nullability is DomainNullability.NULLABLE:
+            if not self.supports_domain_nullable():
+                raise UnsupportedFeatureError(
+                    self.name,
+                    f"DOMAIN {nullability}",
+                )
+            parts.append(str(nullability))
+        elif nullability is DomainNullability.NOT_NULL:
+            if not self.supports_domain_not_null():
                 raise UnsupportedFeatureError(
                     self.name,
                     f"DOMAIN {nullability}",
@@ -239,27 +241,26 @@ class PostgresDomainMixin(DomainMixin):
                 "ALTER DOMAIN",
                 suggestion="requires PostgreSQL 9.6+",
             )
-        if len(expr.actions) > 1 and not self.supports_multiple_domain_alter_actions():
-            raise UnsupportedFeatureError(self.name, "multiple ALTER DOMAIN actions")
-        action_parts: List[str] = []
-        action_params: List[Any] = []
-        for action in expr.actions:
-            if not isinstance(action, _PostgresUnsupportedDomainAction) and not self.supports_alter_domain_action(
-                type(action)
-            ):
-                raise UnsupportedFeatureError(
-                    self.name,
-                    f"ALTER DOMAIN action {action.action_kind}",
-                )
-            action_sql, params = action.to_sql()
-            action_parts.append(action_sql)
-            action_params.extend(params)
+        action = expr.action
+        if not isinstance(action, DomainAlterAction):
+            raise TypeError(
+                f"AlterDomainStatement.action must be a DomainAlterAction implementation, "
+                f"got {type(action).__name__}"
+            )
+        if not isinstance(action, PostgresUnsupportedDomainAction) and not isinstance(
+            action, self._POSTGRES_DOMAIN_ACTIONS
+        ):
+            raise UnsupportedFeatureError(
+                self.name,
+                f"ALTER DOMAIN action {action.action_kind}",
+            )
+        action_sql, action_params = action.to_sql()
         return (
-            f"ALTER DOMAIN {expr.domain.to_sql()[0]} {', '.join(action_parts)}",
+            f"ALTER DOMAIN {expr.domain.to_sql()[0]} {action_sql}",
             tuple(action_params),
         )
 
-    def format_postgres_alter_domain_statement(
+    def render_postgres_alter_domain_statement(
         self,
         expr: AlterDomainStatement,
     ) -> Tuple[str, tuple]:
@@ -276,8 +277,7 @@ class PostgresDomainMixin(DomainMixin):
         """
         if not isinstance(expr.domain, Domain):
             raise TypeError(
-                f"DropDomainStatement.domain must be a Domain, "
-                f"got {type(expr.domain).__name__}"
+                f"DropDomainStatement.domain must be a Domain, " f"got {type(expr.domain).__name__}"
             )
         if not self.supports_domains() or not self.supports_drop_domain():
             raise UnsupportedFeatureError(
@@ -330,7 +330,7 @@ class PostgresDomainMixin(DomainMixin):
     ) -> Tuple[str, tuple]:
         if not self.supports_domains() or not self.supports_alter_domain():
             raise UnsupportedFeatureError(self.name, "ALTER DOMAIN action")
-        if not self.supports_alter_domain_action(type(expr)):
+        if not isinstance(expr, self._POSTGRES_DOMAIN_ACTIONS):
             raise UnsupportedFeatureError(
                 self.name,
                 f"ALTER DOMAIN action {expr.action_kind}",
@@ -347,11 +347,11 @@ class PostgresDomainMixin(DomainMixin):
                 raise UnsupportedFeatureError(self.name, "ALTER DOMAIN DROP DEFAULT")
             return "DROP DEFAULT", ()
         if isinstance(expr, SetDomainNotNullAction):
-            if not self.supports_domain_nullability(expr.nullability):
+            if not self.supports_domain_not_null():
                 raise UnsupportedFeatureError(self.name, "ALTER DOMAIN SET NOT NULL")
             return "SET NOT NULL", ()
         if isinstance(expr, DropDomainNotNullAction):
-            if not self.supports_domain_nullability(expr.nullability):
+            if not self.supports_domain_nullable():
                 raise UnsupportedFeatureError(self.name, "ALTER DOMAIN DROP NOT NULL")
             return "DROP NOT NULL", ()
         if isinstance(expr, PostgresAddDomainCheckAction):
@@ -410,6 +410,6 @@ class PostgresDomainMixin(DomainMixin):
 
     def format_postgres_unsupported_domain_action(
         self,
-        expr: "_PostgresUnsupportedDomainAction",
+        expr: "PostgresUnsupportedDomainAction",
     ) -> Tuple[str, tuple]:
         raise ValueError(f"Unsupported ALTER DOMAIN action: {expr.action}")

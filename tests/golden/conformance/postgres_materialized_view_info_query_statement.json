@@ -1,0 +1,1 @@
+{"kind":"postgres_materialized_view_info_query_statement","params":{"view_name":"x","schema":null,"include_columns":true}}

@@ -175,7 +175,13 @@ def _messages(caplog) -> str:
 
 
 def _driver_error_cases():
-    """Return (error, framework error, log fragment) triples for mapped branches."""
+    """Return (error, framework error, log fragment, resets transaction) tuples.
+
+    The last flag says whether the backend itself resets the transaction. Only
+    a lost connection qualifies: its server transaction no longer exists. A
+    statement error (constraint, deadlock, lock timeout, syntax) leaves the
+    transaction aborted for its owner to roll back.
+    """
     errors = psycopg.errors
     return {
         "unique_violation": (
@@ -184,41 +190,49 @@ def _driver_error_cases():
             ),
             IntegrityError,
             "Unique constraint violation",
+            False,
         ),
         "foreign_key_violation": (
             errors.IntegrityError("insert violates foreign key constraint fk_orders_user"),
             IntegrityError,
             "Foreign key constraint violation",
+            False,
         ),
         "integrity_other": (
             errors.IntegrityError("integrity constraint failed"),
             IntegrityError,
             "Integrity error",
+            False,
         ),
         "deadlock": (
             errors.OperationalError("deadlock detected"),
             DeadlockError,
             "Deadlock error",
+            False,
         ),
         "operational_other": (
             errors.OperationalError("server closed the connection unexpectedly"),
             OperationalError,
             "Operational error",
+            True,
         ),
         "programming": (
             errors.ProgrammingError("syntax error at or near SELECT"),
             QueryError,
             "Programming error",
+            False,
         ),
         "postgres_other": (
             errors.Error("some PostgreSQL failure"),
             DatabaseError,
             "PostgreSQL error",
+            False,
         ),
         "unexpected": (
             UnexpectedError("unexpected failure"),
             UnexpectedError,
             "Unexpected error",
+            False,
         ),
     }
 
@@ -276,6 +290,8 @@ class TestSyncExecutionLogging:
         """The batch record carries counts, never parameter values."""
         cursor = FakeCursor(rowcount=1)
         sync_backend._connection = FakeConnection(cursor)
+        # This test is about batch logging, not the connection pre-ping.
+        sync_backend._get_cursor = MagicMock(return_value=cursor)
         caplog.set_level(logging.DEBUG, logger=POSTGRES_LOGGER)
 
         params_list = [
@@ -313,7 +329,7 @@ class TestSyncExecutionLogging:
 
     def test_handle_error_maps_driver_errors(self, sync_backend, driver_error, monkeypatch, caplog):
         """Each mapped error branch logs at DEBUG and raises the framework error."""
-        error, framework_error, fragment = driver_error
+        error, framework_error, fragment, resets_transaction = driver_error
 
         manager = sync_backend._transaction_manager
         manager._transaction_level = 1
@@ -326,9 +342,9 @@ class TestSyncExecutionLogging:
             sync_backend._handle_error(error)
 
         assert fragment in _messages(caplog)
-        # Driver errors recover through the manager and reset the connection;
-        # a non-driver error (UnexpectedError) must leave the transaction alone.
-        expected_rollback_calls = 0 if isinstance(error, UnexpectedError) else 1
+        # Only a lost connection resets the manager and connection; a
+        # statement error leaves the aborted transaction to its owner.
+        expected_rollback_calls = 1 if resets_transaction else 0
         assert connection.rollback_calls == expected_rollback_calls
 
     def test_defer_constraint_logs_deferred_name(self, sync_backend, monkeypatch, caplog):
@@ -367,6 +383,8 @@ class TestAsyncExecutionLogging:
         """The async batch record carries counts, never parameter values."""
         cursor = FakeAsyncCursor(rowcount=1)
         async_backend._connection = FakeAsyncConnection(cursor)
+        # This test is about batch logging, not the connection pre-ping.
+        async_backend._get_cursor = AsyncMock(return_value=cursor)
         caplog.set_level(logging.DEBUG, logger=POSTGRES_LOGGER)
 
         params_list = [
@@ -406,7 +424,7 @@ class TestAsyncExecutionLogging:
         self, async_backend, driver_error, monkeypatch, caplog
     ):
         """Each mapped error branch logs at DEBUG and raises the framework error."""
-        error, framework_error, fragment = driver_error
+        error, framework_error, fragment, resets_transaction = driver_error
 
         async def _noop() -> None:
             return None
@@ -422,9 +440,9 @@ class TestAsyncExecutionLogging:
             await async_backend._handle_error(error)
 
         assert fragment in _messages(caplog)
-        # Driver errors recover through the manager and reset the connection;
-        # a non-driver error (UnexpectedError) must leave the transaction alone.
-        expected_rollback_calls = 0 if isinstance(error, UnexpectedError) else 1
+        # Only a lost connection resets the manager and connection; a
+        # statement error leaves the aborted transaction to its owner.
+        expected_rollback_calls = 1 if resets_transaction else 0
         assert connection.rollback_calls == expected_rollback_calls
 
     @pytest.mark.asyncio
@@ -449,7 +467,8 @@ class TestCLILogging:
     """CLI modules bind their module-level logger to the shared backend logger."""
 
     def test_cli_modules_use_postgres_logger(self):
-        assert _load("cli_info").logger.name == POSTGRES_LOGGER
+        # The info adapter is thin: it renders through the shared command, so
+        # only the query CLI still owns a module-level logger.
         assert _load("cli_query").logger.name == POSTGRES_LOGGER
 
 
@@ -473,5 +492,4 @@ class TestModuleReexecution:
         importlib.reload(module)
 
         assert _load("base").PostgresBackendMixin._logger_name == POSTGRES_LOGGER
-        assert _load("cli_info").logger.name == POSTGRES_LOGGER
         assert _load("cli_query").logger.name == POSTGRES_LOGGER

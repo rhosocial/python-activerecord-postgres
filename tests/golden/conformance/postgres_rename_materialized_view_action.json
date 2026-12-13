@@ -1,0 +1,1 @@
+{"kind":"postgres_rename_materialized_view_action","params":{"new_name":"x"}}

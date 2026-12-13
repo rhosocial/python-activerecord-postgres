@@ -36,7 +36,7 @@ from rhosocial.activerecord.backend.introspection.status import ExtensionInfo
 from .connection import add_connection_args, resolve_connection_config_from_args
 from .output import OUTPUT_CHOICES, create_provider
 
-#: CLI type -> the dialect capability switch that answers for it.
+#: CLI type -> the dialect support switch that answers for it.
 #:
 #: The advertised list is derived from this mapping, so a type cannot be
 #: offered without saying which switch decides whether the connected server
@@ -60,7 +60,12 @@ _TYPE_CAPABILITIES = {
     "sequences": "supports_sequence_introspection",
     # The schema-object families that were previously reachable only through
     # hand-written catalog SQL. Each reads its own pg_catalog relation.
-    "partitions": "supports_partition_introspection",
+    # Partition metadata is the one family whose switch lives in the partition
+    # protocol rather than this introspection mixin: core asks every dialect
+    # ``supports_partition_metadata_introspection`` there, PostgreSQL answers
+    # PG 10+, and this listing is the question that switch gates. There is no
+    # second partition spelling here.
+    "partitions": "supports_partition_metadata_introspection",
     "routines": "supports_routine_introspection",
     "types": "supports_type_introspection",
     "operators": "supports_operator_introspection",
@@ -562,9 +567,17 @@ def _handle_introspect_sync(args, backend: PostgresBackend, provider):
 
         elif args.type == "partitions":
             # The parent table is the question, so NAME was already required
-            # by _validate_name; the listing carries each child's bound.
-            partitions = introspector.list_partitions(args.name, schema=None)
-            data = _serialize_for_output(partitions)
+            # by _validate_name. The neutral state answers the scheme and every
+            # partition's bound; ``scheme=None`` is the table saying it is not
+            # partitioned at all, which a listing of children could not say.
+            state = introspector.get_partition_state(args.name, schema=None)
+            if state.scheme is None:
+                print(
+                    f"Error: Table '{args.name}' is not partitioned",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            data = _serialize_for_output([state])
             provider.display_results(data, title=f"Partitions of {args.name}")
 
         elif args.type == "routines":
@@ -730,7 +743,7 @@ async def _handle_introspect_async(args, backend: AsyncPostgresBackend, provider
     try:
         await backend.connect()
         # Same reason as the sync handler: the dialect must know the server
-        # before a capability switch -- or a formatter -- can answer.
+        # before a support switch -- or a formatter -- can answer.
         await backend.introspect_and_adapt()
         _require_capability(backend, args)
         _refuse_unused_arguments(args)
@@ -832,8 +845,14 @@ async def _handle_introspect_async(args, backend: AsyncPostgresBackend, provider
                 provider.display_results(data, title="Sequences")
 
         elif args.type == "partitions":
-            partitions = await introspector.list_partitions(args.name, schema=None)
-            data = _serialize_for_output(partitions)
+            state = await introspector.get_partition_state(args.name, schema=None)
+            if state.scheme is None:
+                print(
+                    f"Error: Table '{args.name}' is not partitioned",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            data = _serialize_for_output([state])
             provider.display_results(data, title=f"Partitions of {args.name}")
 
         elif args.type == "routines":

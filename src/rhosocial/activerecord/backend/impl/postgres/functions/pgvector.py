@@ -23,11 +23,13 @@ The vector type requires the pgvector extension:
 
 from typing import List, Optional, Union, TYPE_CHECKING
 
-from rhosocial.activerecord.backend.expression import bases, core
+from rhosocial.activerecord.backend.expression.functions import CastExpression
+from rhosocial.activerecord.backend.expression.sources import Subquery
+from rhosocial.activerecord.backend.expression.value_types import Parameter
+from rhosocial.activerecord.backend.expression.bases import BaseExpression
 from rhosocial.activerecord.backend.expression.operators import (
     ArithmeticOperation,
     BinaryExpression,
-    RawSQL,
 )
 from rhosocial.activerecord.backend.impl.postgres.type_values.pgvector import PostgresVector
 from rhosocial.activerecord.backend.impl.postgres.expression.types import (
@@ -48,10 +50,10 @@ def _typed_vector(
     dialect: "SQLDialectBase",
     text: str,
     dimensions: Optional[int],
-) -> "bases.BaseExpression":
+) -> "BaseExpression":
     """The vector text as a value node, cast to the vector type it spells.
 
-    ``Literal`` is the value node: it carries the value and the
+    ``Parameter`` is the value node: it carries the value and the
     bind-or-inline flag, and the casting operation is not part of it
     (expression-dialect §4.3 -- a value node declares no result type).
     The cast is therefore its own node, built here once instead of being
@@ -62,7 +64,7 @@ def _typed_vector(
         if dimensions is not None
         else PostgresVectorType(dialect)
     )
-    return core.CastExpression(dialect, core.Literal(dialect, text), target)
+    return CastExpression(dialect, Parameter(dialect, text), target)
 
 
 
@@ -71,8 +73,8 @@ def _typed_vector(
 
 def vector_l2_distance(
     dialect: "SQLDialectBase",
-    left: Union[PostgresVector, List[float], str, "bases.BaseExpression"],
-    right: Union[PostgresVector, List[float], str, "bases.BaseExpression"],
+    left: Union[PostgresVector, List[float], str, "BaseExpression"],
+    right: Union[PostgresVector, List[float], str, "BaseExpression"],
 ) -> BinaryExpression:
     """L2 (Euclidean) distance operator: left <-> right.
 
@@ -90,7 +92,7 @@ def vector_l2_distance(
         >>> d = PostgresDialect()
         >>> expr = vector_l2_distance(d, "embedding", [1.0, 2.0, 3.0])
     """
-    if isinstance(left, bases.BaseExpression):
+    if isinstance(left, BaseExpression):
         left_expr = left
     elif isinstance(left, PostgresVector):
         left_expr = _typed_vector(
@@ -102,9 +104,9 @@ def vector_l2_distance(
             dialect, vec.to_postgres_string(), vec.dimensions
         )
     else:
-        left_expr = core.Literal(dialect, left)
+        left_expr = Parameter(dialect, left)
 
-    if isinstance(right, bases.BaseExpression):
+    if isinstance(right, BaseExpression):
         right_expr = right
     elif isinstance(right, PostgresVector):
         right_expr = _typed_vector(
@@ -116,15 +118,15 @@ def vector_l2_distance(
             dialect, vec.to_postgres_string(), vec.dimensions
         )
     else:
-        right_expr = core.Literal(dialect, right)
+        right_expr = Parameter(dialect, right)
 
     return BinaryExpression(dialect, "<->", left_expr, right_expr)
 
 
 def vector_cosine_distance(
     dialect: "SQLDialectBase",
-    left: Union[PostgresVector, List[float], str, "bases.BaseExpression"],
-    right: Union[PostgresVector, List[float], str, "bases.BaseExpression"],
+    left: Union[PostgresVector, List[float], str, "BaseExpression"],
+    right: Union[PostgresVector, List[float], str, "BaseExpression"],
 ) -> BinaryExpression:
     """Cosine distance operator: left <=> right.
 
@@ -137,7 +139,7 @@ def vector_cosine_distance(
     Returns:
         BinaryExpression for the cosine distance
     """
-    if isinstance(left, bases.BaseExpression):
+    if isinstance(left, BaseExpression):
         left_expr = left
     elif isinstance(left, PostgresVector):
         left_expr = _typed_vector(
@@ -149,9 +151,9 @@ def vector_cosine_distance(
             dialect, vec.to_postgres_string(), vec.dimensions
         )
     else:
-        left_expr = core.Literal(dialect, left)
+        left_expr = Parameter(dialect, left)
 
-    if isinstance(right, bases.BaseExpression):
+    if isinstance(right, BaseExpression):
         right_expr = right
     elif isinstance(right, PostgresVector):
         right_expr = _typed_vector(
@@ -163,15 +165,15 @@ def vector_cosine_distance(
             dialect, vec.to_postgres_string(), vec.dimensions
         )
     else:
-        right_expr = core.Literal(dialect, right)
+        right_expr = Parameter(dialect, right)
 
     return BinaryExpression(dialect, "<=>", left_expr, right_expr)
 
 
 def vector_inner_product(
     dialect: "SQLDialectBase",
-    left: Union[PostgresVector, List[float], str, "bases.BaseExpression"],
-    right: Union[PostgresVector, List[float], str, "bases.BaseExpression"],
+    left: Union[PostgresVector, List[float], str, "BaseExpression"],
+    right: Union[PostgresVector, List[float], str, "BaseExpression"],
 ) -> BinaryExpression:
     """Inner product (negative) operator: left <#> right.
 
@@ -187,7 +189,7 @@ def vector_inner_product(
     Returns:
         BinaryExpression for the inner product
     """
-    if isinstance(left, bases.BaseExpression):
+    if isinstance(left, BaseExpression):
         left_expr = left
     elif isinstance(left, PostgresVector):
         left_expr = _typed_vector(
@@ -199,9 +201,9 @@ def vector_inner_product(
             dialect, vec.to_postgres_string(), vec.dimensions
         )
     else:
-        left_expr = core.Literal(dialect, left)
+        left_expr = Parameter(dialect, left)
 
-    if isinstance(right, bases.BaseExpression):
+    if isinstance(right, BaseExpression):
         right_expr = right
     elif isinstance(right, PostgresVector):
         right_expr = _typed_vector(
@@ -213,18 +215,18 @@ def vector_inner_product(
             dialect, vec.to_postgres_string(), vec.dimensions
         )
     else:
-        right_expr = core.Literal(dialect, right)
+        right_expr = Parameter(dialect, right)
 
     return BinaryExpression(dialect, "<#>", left_expr, right_expr)
 
 
 def vector_distance(
     dialect: "SQLDialectBase",
-    column: Union[str, "bases.BaseExpression"],
-    query_vector: Union[PostgresVector, List[float], str, "bases.BaseExpression"],
+    column: Union[str, "BaseExpression"],
+    query_vector: Union[PostgresVector, List[float], str, "BaseExpression"],
     metric: str = "cosine",
-) -> BinaryExpression:
-    """Distance operator for a vector column, dispatching by metric.
+):
+    """Collect arguments for a vector distance operator; the formatter dispatches.
 
     Unlike the raw operator factories, a plain string ``column`` is wrapped in
     ``Column`` (a column reference), so passing a column name is safe.
@@ -239,31 +241,10 @@ def vector_distance(
     Returns:
         BinaryExpression for the requested distance
     """
-    if metric not in _METRIC_OPERATORS:
-        raise ValueError(
-            f"Unsupported vector metric '{metric}'; expected one of "
-            f"{tuple(_METRIC_OPERATORS)}"
-        )
-    column_expr = (
-        core.Column(dialect, column) if isinstance(column, str) else column
-    )
-    if isinstance(query_vector, bases.BaseExpression):
-        query_expr = query_vector
-    elif isinstance(query_vector, PostgresVector):
-        query_expr = _typed_vector(
-            dialect, query_vector.to_postgres_string(), query_vector.dimensions
-        )
-    elif isinstance(query_vector, list):
-        vec = PostgresVector(values=query_vector)
-        query_expr = _typed_vector(
-            dialect, vec.to_postgres_string(), vec.dimensions
-        )
-    else:
-        query_expr = core.Literal(dialect, query_vector)
+    from ..expression.statements.ddl import PostgresVectorDistanceExpression
 
-    return BinaryExpression(
-        dialect, _METRIC_OPERATORS[metric],
-        column_expr, query_expr,
+    return PostgresVectorDistanceExpression(
+        dialect, column, query_vector, metric
     )
 
 
@@ -271,8 +252,8 @@ def vector_distance(
 
 def vector_cosine_similarity(
     dialect: "SQLDialectBase",
-    column: Union[str, "bases.BaseExpression"],
-    query_vector: Union[PostgresVector, List[float], str, "bases.BaseExpression"],
+    column: Union[str, "BaseExpression"],
+    query_vector: Union[PostgresVector, List[float], str, "BaseExpression"],
 ) -> ArithmeticOperation:
     """Cosine similarity expression: 1 - (column <=> query_vector).
 
@@ -294,11 +275,10 @@ def vector_cosine_similarity(
     # ``ArithmeticOperation`` only parenthesizes an ``ArithmeticOperation``
     # operand; a ``BinaryExpression`` carrying ``<=>`` is not one, so without
     # this wrapper it renders ``1 - col <=> x`` and the server reads that as
-    # ``(1 - col) <=> x``. The text is ours (a rendered expression, never user
-    # input) and the bind parameters are carried through unchanged.
-    dist_sql, dist_params = cosine_dist.to_sql()
-    grouped_dist = RawSQL(dialect, f"({dist_sql})", dist_params)
-    one = core.Literal(dialect, 1)
+    # ``(1 - col) <=> x``. ``Subquery`` supplies the parentheses as a typed
+    # node and keeps the bind parameters unchanged.
+    grouped_dist = Subquery(dialect, cosine_dist)
+    one = Parameter(dialect, 1)
     return ArithmeticOperation(dialect, "sub", one, grouped_dist)
 
 
@@ -308,7 +288,7 @@ def vector_literal(
     dialect: "SQLDialectBase",
     values: List[float],
     dimensions: Optional[int] = None,
-) -> "bases.BaseExpression":
+) -> "BaseExpression":
     """Construct a vector literal expression with type cast.
 
     Args:

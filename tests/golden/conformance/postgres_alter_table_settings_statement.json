@@ -1,0 +1,1 @@
+{"kind":"postgres_alter_table_settings_statement","params":{"table_name":"x","schema":null,"mode":null,"access_method":null}}

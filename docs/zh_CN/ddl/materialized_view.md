@@ -11,8 +11,8 @@
 
 | 表达式 | 用途 | PostgreSQL 专有选项 |
 |---|---|---|
-| `PostgresCreateMaterializedViewExpression` | `CREATE MATERIALIZED VIEW` | `schema`、`if_not_exists`、`storage_options`、`tablespace`、`column_aliases`、`with_data` |
-| `PostgresRefreshMaterializedViewPgStatement` | `REFRESH MATERIALIZED VIEW` | `schema`、`concurrently`、`with_data` |
+| `PostgresCreateMaterializedViewStatement` | `CREATE MATERIALIZED VIEW` | `schema`、`if_not_exists`、`storage_options`、`tablespace`、`column_aliases`、`with_data` |
+| `PostgresRefreshMaterializedViewStatement` | `REFRESH MATERIALIZED VIEW` | `schema`、`concurrently`、`with_data` |
 | `PostgresAlterMaterializedViewStatement` | `ALTER MATERIALIZED VIEW` | `schema`、动作列表 |
 | `PostgresDropMaterializedViewExpression` | `DROP MATERIALIZED VIEW` | `schema`、`if_exists`、`cascade` |
 
@@ -26,8 +26,8 @@
 from rhosocial.activerecord.backend.expression import Column, FunctionCall, QueryStatement
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.impl.postgres.storage_parameters import PostgresStorageParameter
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
-    PostgresCreateMaterializedViewExpression,
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
+    PostgresCreateMaterializedViewStatement,
 )
 
 summary = QueryStatement(
@@ -41,7 +41,7 @@ summary = QueryStatement(
     group_by_having=GroupByHavingClause(dialect, group_by=[Column(dialect, "product_id")]),
 )
 
-create = PostgresCreateMaterializedViewExpression(
+create = PostgresCreateMaterializedViewStatement(
     dialect=dialect,
     view_name="sales_summary",
     query=summary,
@@ -68,7 +68,7 @@ SELECT ... WITH DATA
 ### `WITH NO DATA`
 
 ```python
-create = PostgresCreateMaterializedViewExpression(
+create = PostgresCreateMaterializedViewStatement(
     dialect=dialect, view_name="sales_daily", query=daily, with_data=False
 )
 ```
@@ -100,7 +100,7 @@ PostgresStorageParameter.PARALLEL_WORKERS.min_version     # (11, 0, 0)
   因为 `add_reloption_kind()` / `add_*_reloption()` 是服务端导出的扩展点。
 
 ```python
-create = PostgresCreateMaterializedViewExpression(
+create = PostgresCreateMaterializedViewStatement(
     dialect=dialect,
     view_name="columnar_summary",
     query=summary,
@@ -112,20 +112,20 @@ create = PostgresCreateMaterializedViewExpression(
 ## 刷新
 
 ```python
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
-    PostgresRefreshMaterializedViewPgStatement,
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
+    PostgresRefreshMaterializedViewStatement,
 )
 
 # 普通刷新
-PostgresRefreshMaterializedViewPgStatement(dialect=dialect, name="sales_summary")
+PostgresRefreshMaterializedViewStatement(dialect=dialect, name="sales_summary")
 
 # 并发刷新——要求存在 UNIQUE 索引；PG < 9.4 会被拒绝
-PostgresRefreshMaterializedViewPgStatement(
+PostgresRefreshMaterializedViewStatement(
     dialect=dialect, name="sales_summary", schema="reporting", concurrently=True
 )
 
 # 填充 WITH NO DATA 的视图
-PostgresRefreshMaterializedViewPgStatement(
+PostgresRefreshMaterializedViewStatement(
     dialect=dialect, name="sales_daily", with_data=True
 )
 ```
@@ -139,7 +139,7 @@ PostgreSQL 恰好支持 5 种动作，**不含** `SET TABLESPACE`
 （物化视图创建后无法迁移到其他表空间）。
 
 ```python
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresAlterMaterializedViewStatement,
     PostgresChangeMaterializedViewOwnerAction,
     PostgresRenameMaterializedViewAction,
@@ -179,7 +179,7 @@ ALTER MATERIALIZED VIEW "reporting"."sales_summary" OWNER TO CURRENT_USER
 ## 删除
 
 ```python
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresDropMaterializedViewExpression,
 )
 
@@ -228,10 +228,10 @@ dialect.supports_materialized_view_storage_options()     # PG >= 9.3
 dialect.supports_alter_materialized_view()               # PG >= 9.3
 ```
 
-这些探针全部由 `PostgresMaterializedViewSupport` 声明。所有物化视图格式化器
+这些探针全部由 `PostgresMaterializedViewSupport` 声明。所有物化视图格式化函数
 都位于 `PostgresMaterializedViewMixin`，它在 `PostgresDialect` 的 MRO 中
 **排在**核心 `ViewMixin` **之前**——回归测试会断言该顺序，因为一旦排到核心
-mixin 之后，其格式化器会静默失效。
+mixin 之后，其格式化函数会静默失效。
 
 ## 相关文档
 

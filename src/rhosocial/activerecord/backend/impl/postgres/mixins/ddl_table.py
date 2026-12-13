@@ -1,9 +1,11 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/ddl_table.py
-import re
 from typing import Any, Dict, List, Tuple
 
 from rhosocial.activerecord.backend.expression.objects import Table
-from rhosocial.activerecord.backend.expression.statements.ddl_table import ColumnPrimaryKeyConstraint
+from rhosocial.activerecord.backend.expression.statements import (
+    ColumnDefinition,
+    CreateTableOptions,
+)
 from rhosocial.activerecord.backend.expression.types import (
     BigIntType,
     IntegerType,
@@ -25,8 +27,27 @@ SERIAL_TYPES: Dict[type, str] = {
 }
 
 
+def _is_column_type_sql(text: str) -> bool:
+    """Return whether ``text`` may be interpolated as a column type.
+
+    The accepted alphabet is the one a ``to_sql()`` type spelling uses: ASCII
+    letters and digits, underscore, whitespace, parentheses, comma and
+    square brackets. Anything else would let a type spelling change the
+    statement's shape, so it is refused rather than escaped.
+    """
+    if not text:
+        return False
+    return all(
+        (char.isascii() and char.isalnum()) or char == "_" or char.isspace() or char in "(),[]"
+        for char in text
+    )
+
+
 class PostgresTableMixin:
     """PostgreSQL table extended features implementation."""
+
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
 
     def _serial_type_sql(self, data_type: Any) -> str:
         """The SERIAL pseudo-type for an auto-increment integer column.
@@ -50,8 +71,13 @@ class PostgresTableMixin:
         )
 
     def supports_if_not_exists_table(self) -> bool:
-        """CREATE TABLE IF NOT EXISTS is supported since PostgreSQL 9.5+."""
-        return self.version_at_least((9, 5, 0))
+        """``CREATE TABLE IF NOT EXISTS`` arrived in PostgreSQL 9.1.
+
+        The qualifier is absent from the 9.0 synopsis and present from 9.1
+        on; the earlier ``9.5`` floor here was wrong. Every supported version
+        (9.6 is the baseline) has it.
+        """
+        return self.version_at_least((9, 1, 0))
 
     def supports_if_exists_table(self) -> bool:
         """DROP TABLE IF EXISTS is supported in all versions."""
@@ -60,7 +86,6 @@ class PostgresTableMixin:
     def supports_temporary_table(self) -> bool:
         """TEMPORARY tables are supported in all versions."""
         return True
-
 
     def supports_create_table_as_bind_parameters(self) -> bool:
         """PostgreSQL accepts bind parameters in a CTAS body.
@@ -71,6 +96,7 @@ class PostgresTableMixin:
         view's body, which is stored and run again later.
         """
         return True
+
     def supports_unlogged_table(self) -> bool:
         """CREATE UNLOGGED TABLE is supported since PostgreSQL 9.5.
 
@@ -90,15 +116,19 @@ class PostgresTableMixin:
         """TABLESPACE specification is supported in all versions."""
         return True
 
-    def supports_alter_column_properties(self) -> bool:
-        """PostgreSQL supports ALTER COLUMN property changes."""
+    def supports_alter_column_default(self) -> bool:
+        """PostgreSQL supports ALTER COLUMN SET/DROP DEFAULT."""
+        return True
+
+    def supports_alter_column_nullability(self) -> bool:
+        """PostgreSQL supports ALTER COLUMN SET/DROP NOT NULL."""
         return True
 
     def supports_create_table_like(self) -> bool:
         """PostgreSQL supports CREATE TABLE (LIKE ...) with INCLUDING/EXCLUDING options."""
         return True
 
-    def format_create_table_options(self, expr) -> Tuple[str, tuple]:
+    def format_create_table_options(self, expr: "CreateTableOptions") -> Tuple[str, tuple]:
         """Format the CREATE header modifiers for PostgreSQL.
 
         Accepts both the generic ``CreateTableOptions`` (renders ``OR REPLACE``)
@@ -107,7 +137,7 @@ class PostgresTableMixin:
         from rhosocial.activerecord.backend.dialect.exceptions import (
             UnsupportedFeatureError,
         )
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl.table_options import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.table_options import (
             PostgresCreateTableOptions,
         )
 
@@ -138,9 +168,10 @@ class PostgresTableMixin:
             # Validate through the PartitionClause -> format_partition_clause chain.
             expr.partition.to_sql()
 
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl.table_options import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.table_options import (
             PostgresCreateTableOptions,
         )
+
         if (
             isinstance(expr.table_options, PostgresCreateTableOptions)
             and expr.table_options.unlogged
@@ -149,6 +180,7 @@ class PostgresTableMixin:
             from rhosocial.activerecord.backend.dialect.exceptions import (
                 UnsupportedFeatureError,
             )
+
             raise UnsupportedFeatureError(
                 self.name,
                 "CREATE UNLOGGED TEMPORARY TABLE",
@@ -231,53 +263,55 @@ class PostgresTableMixin:
 
         return " ".join(parts), tuple(table_params) + tuple(source_params)
 
-    def format_column_definition(self, col_def) -> Tuple[str, tuple]:
+    def format_column_definition(self, expr: "ColumnDefinition") -> Tuple[str, tuple]:
         """Format a single column definition with PostgreSQL-specific syntax.
 
         Accepts both the generic ``ColumnDefinition`` and the PostgreSQL
         ``PostgresColumnDefinition``; the latter's PostgreSQL-only attributes
         (``compression`` / ``storage`` / ``statistics``) are rendered here.
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl.column import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.column import (
             PostgresColumnDefinition,
         )
 
         all_params: List[Any] = []
-        type_sql, _ = col_def.data_type.to_sql()
-        if not re.fullmatch(r"[A-Za-z0-9_\s(),\[\]]+", type_sql):
+        type_sql, _ = expr.data_type.to_sql()
+        if not _is_column_type_sql(type_sql):
             raise ValueError(
                 f"Invalid data type '{type_sql}': "
                 "must contain only alphanumeric characters, underscores, spaces, "
                 "parentheses, commas, and brackets."
             )
-        col_sql = f"{self.format_identifier(col_def.name)} {type_sql}"
+        col_sql = f"{self.format_identifier(expr.name)} {type_sql}"
 
-        attr_sql, attr_params = self.format_column_attributes(col_def)
+        attr_sql, attr_params = self.format_column_attributes(expr)
         col_sql += attr_sql
         all_params.extend(attr_params)
-        for constraint in col_def.constraints:
+        for constraint in expr.constraints:
             suffix, params = self.format_column_constraint(constraint)
             col_sql += suffix
             all_params.extend(params)
-        if col_def.comment is not None:
+        if expr.comment is not None:
             # PostgreSQL has no inline COMMENT syntax (the de-facto
             # vendor form is the standalone COMMENT ON statement); a comment
             # on a column definition is never silently dropped.
             from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+
             raise UnsupportedFeatureError(
-                self.name, "COLUMN COMMENT",
+                self.name,
+                "COLUMN COMMENT",
                 "PostgreSQL has no inline column comment; use a standalone "
                 "COMMENT ON COLUMN statement.",
             )
-        if col_def.generated_expression is not None:
-            gen_sql, gen_params = col_def.generated_expression.to_sql()
+        if expr.generated_expression is not None:
+            gen_sql, gen_params = expr.generated_expression.to_sql()
             col_sql += gen_sql
             all_params.extend(gen_params)
-        if isinstance(col_def, PostgresColumnDefinition):
-            if col_def.compression:
-                col_sql += f" COMPRESSION {col_def.compression}"
-            if col_def.storage is not None:
-                col_sql += f" STORAGE {col_def.storage}"
-            if col_def.statistics is not None:
-                col_sql += f" STATISTICS {col_def.statistics}"
+        if isinstance(expr, PostgresColumnDefinition):
+            if expr.compression:
+                col_sql += f" COMPRESSION {expr.compression}"
+            if expr.storage is not None:
+                col_sql += f" STORAGE {expr.storage}"
+            if expr.statistics is not None:
+                col_sql += f" STATISTICS {expr.statistics}"
         return col_sql, tuple(all_params)

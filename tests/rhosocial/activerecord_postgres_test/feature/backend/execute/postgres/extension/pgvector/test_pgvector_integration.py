@@ -3,10 +3,10 @@
 These tests require a PostgreSQL database with the pgvector extension installed.
 Tests will be automatically skipped if the extension is not available.
 
-Vector literal values use Literal.cast(PostgresVectorType(self.dialect)) for inline embedding because
+Vector literal values use Parameter.cast(PostgresVectorType(self.dialect)) for inline embedding because
 psycopg does not natively support the vector type for bound parameters.
-pgvector distance operators (<->, <=>, <#>) still require RawSQL
-because ComparisonPredicate does not yet support .as_() alias.
+pgvector distance operators (<->, <=>, <#>) are built with typed expression
+factories and Subquery supplies the alias.
 """
 
 import pytest
@@ -28,12 +28,17 @@ from rhosocial.activerecord.backend.expression import (
     QueryStatement,
     Column,
     UpdateStatement,
-    RawSQL,
     ColumnPrimaryKeyConstraint,
 )
 from rhosocial.activerecord.backend.expression.objects import Table
+from rhosocial.activerecord.backend.expression.sources import Subquery
+from rhosocial.activerecord.backend.impl.postgres.functions.pgvector import (
+    vector_cosine_distance,
+    vector_inner_product,
+    vector_l2_distance,
+)
 from rhosocial.activerecord.backend.expression.statements import ValuesSource
-from rhosocial.activerecord.backend.expression.core import Literal
+from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.expression import cast
 from rhosocial.activerecord.backend.expression.predicates import ComparisonPredicate
 from rhosocial.activerecord.backend.expression.query_parts import OrderByClause
@@ -135,8 +140,8 @@ def vector_env(postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[4.0, 5.0, 6.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[4.0, 5.0, 6.0]"), PostgresVectorType(dialect))],
             ],
         ),
     )
@@ -159,9 +164,9 @@ def vector_env(postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "[1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[0.0, 1.0, 0.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[0.0, 0.0, 1.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[0.0, 1.0, 0.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[0.0, 0.0, 1.0]"), PostgresVectorType(dialect))],
             ],
         ),
     )
@@ -184,9 +189,9 @@ def vector_env(postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "[1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[1.0, 1.0, 0.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[0.0, 0.0, 1.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[1.0, 1.0, 0.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[0.0, 0.0, 1.0]"), PostgresVectorType(dialect))],
             ],
         ),
     )
@@ -209,8 +214,8 @@ def vector_env(postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[-1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[-1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
             ],
         ),
     )
@@ -300,10 +305,10 @@ class TestPgvectorIntegration:
         backend, dialect = vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        distance_expr = RawSQL(
-            dialect, "embedding <-> '[1.0, 0.0, 0.0]' AS distance"
-        )
+        distance_expr = Subquery(
+            dialect,
+            vector_l2_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("distance")
 
         query = QueryStatement(
             dialect=dialect,
@@ -311,8 +316,7 @@ class TestPgvectorIntegration:
             from_=Table(dialect, "test_vector_l2"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <-> '[1.0, 0.0, 0.0]'")],
+                [vector_l2_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -329,10 +333,10 @@ class TestPgvectorIntegration:
         backend, dialect = vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        distance_expr = RawSQL(
-            dialect, "embedding <=> '[1.0, 0.0, 0.0]' AS distance"
-        )
+        distance_expr = Subquery(
+            dialect,
+            vector_cosine_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("distance")
 
         query = QueryStatement(
             dialect=dialect,
@@ -340,8 +344,7 @@ class TestPgvectorIntegration:
             from_=Table(dialect, "test_vector_cosine"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <=> '[1.0, 0.0, 0.0]'")],
+                [vector_cosine_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -358,10 +361,10 @@ class TestPgvectorIntegration:
         backend, dialect = vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        ip_expr = RawSQL(
-            dialect, "embedding <#> '[1.0, 0.0, 0.0]' AS ip"
-        )
+        ip_expr = Subquery(
+            dialect,
+            vector_inner_product(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("ip")
 
         query = QueryStatement(
             dialect=dialect,
@@ -369,8 +372,7 @@ class TestPgvectorIntegration:
             from_=Table(dialect, "test_vector_ip"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <#> '[1.0, 0.0, 0.0]'")],
+                [vector_inner_product(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -402,7 +404,7 @@ class TestPgvectorIntegration:
                 columns=["embedding"],
                 source=ValuesSource(
                     dialect,
-                    [[cast(dialect, Literal(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))]],
+                    [[cast(dialect, Parameter(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))]],
                 ),
             )
             sql, params = insert_expr.to_sql()
@@ -413,9 +415,9 @@ class TestPgvectorIntegration:
                 dialect=dialect,
                 table=Table(dialect, "test_vector_update"),
                 assignments={"embedding": (
-                    cast(dialect, Literal(dialect, "[4.0, 5.0, 6.0]"), PostgresVectorType(dialect))
+                    cast(dialect, Parameter(dialect, "[4.0, 5.0, 6.0]"), PostgresVectorType(dialect))
                 )},
-                where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Literal(dialect, 1)),
+                where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Parameter(dialect, 1)),
             )
             sql, params = update_expr.to_sql()
             backend.execute(sql, params)
@@ -426,7 +428,7 @@ class TestPgvectorIntegration:
                 dialect=dialect,
                 select=[Column(dialect, "embedding")],
                 from_=Table(dialect, "test_vector_update"),
-                where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Literal(dialect, 1)),
+                where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Parameter(dialect, 1)),
             )
             sql, params = query.to_sql()
             result = backend.execute(sql, params, options=opts)
@@ -457,7 +459,7 @@ class TestPgvectorIntegration:
         try:
             # Insert 10 rows of vector data
             rows = [
-                [cast(dialect, Literal(dialect, f"[{i}.0, {i+1}.0, {i+2}.0]"), PostgresVectorType(dialect))]
+                [cast(dialect, Parameter(dialect, f"[{i}.0, {i+1}.0, {i+2}.0]"), PostgresVectorType(dialect))]
                 for i in range(10)
             ]
             insert_expr = InsertStatement(
@@ -483,7 +485,7 @@ class TestPgvectorIntegration:
                 select=[Column(dialect, "indexname")],
                 from_=Table(dialect, "pg_indexes"),
                 where=ComparisonPredicate(
-                    dialect, "=", Column(dialect, "tablename"), Literal(dialect, "test_vector_ivfflat")
+                    dialect, "=", Column(dialect, "tablename"), Parameter(dialect, "test_vector_ivfflat")
                 ),
             )
             sql, params = query.to_sql()
@@ -520,7 +522,7 @@ class TestPgvectorIntegration:
         try:
             # Insert 10 rows of vector data
             rows = [
-                [cast(dialect, Literal(dialect, f"[{i}.0, {i+1}.0, {i+2}.0]"), PostgresVectorType(dialect))]
+                [cast(dialect, Parameter(dialect, f"[{i}.0, {i+1}.0, {i+2}.0]"), PostgresVectorType(dialect))]
                 for i in range(10)
             ]
             insert_expr = InsertStatement(
@@ -546,7 +548,7 @@ class TestPgvectorIntegration:
                 select=[Column(dialect, "indexname")],
                 from_=Table(dialect, "pg_indexes"),
                 where=ComparisonPredicate(
-                    dialect, "=", Column(dialect, "tablename"), Literal(dialect, "test_vector_hnsw")
+                    dialect, "=", Column(dialect, "tablename"), Parameter(dialect, "test_vector_hnsw")
                 ),
             )
             sql, params = query.to_sql()
@@ -584,7 +586,7 @@ class TestPgvectorIntegration:
                 columns=["embedding"],
                 source=ValuesSource(
                     dialect,
-                    [[cast(dialect, Literal(dialect, "[1.0, 2.0]"), PostgresVectorType(dialect))]],
+                    [[cast(dialect, Parameter(dialect, "[1.0, 2.0]"), PostgresVectorType(dialect))]],
                 ),
             )
             sql, params = insert_expr.to_sql()
@@ -643,8 +645,8 @@ async def async_vector_env(async_postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[4.0, 5.0, 6.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[4.0, 5.0, 6.0]"), PostgresVectorType(dialect))],
             ],
         ),
     )
@@ -667,9 +669,9 @@ async def async_vector_env(async_postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "[1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[0.0, 1.0, 0.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[0.0, 0.0, 1.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[0.0, 1.0, 0.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[0.0, 0.0, 1.0]"), PostgresVectorType(dialect))],
             ],
         ),
     )
@@ -692,9 +694,9 @@ async def async_vector_env(async_postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "[1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[1.0, 1.0, 0.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[0.0, 0.0, 1.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[1.0, 1.0, 0.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[0.0, 0.0, 1.0]"), PostgresVectorType(dialect))],
             ],
         ),
     )
@@ -717,8 +719,8 @@ async def async_vector_env(async_postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))],
-                [cast(dialect, Literal(dialect, "[-1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))],
+                [cast(dialect, Parameter(dialect, "[-1.0, 0.0, 0.0]"), PostgresVectorType(dialect))],
             ],
         ),
     )
@@ -814,10 +816,10 @@ class TestAsyncPgvectorIntegration:
         backend, dialect = async_vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        distance_expr = RawSQL(
-            dialect, "embedding <-> '[1.0, 0.0, 0.0]' AS distance"
-        )
+        distance_expr = Subquery(
+            dialect,
+            vector_l2_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("distance")
 
         query = QueryStatement(
             dialect=dialect,
@@ -825,8 +827,7 @@ class TestAsyncPgvectorIntegration:
             from_=Table(dialect, "test_vector_l2_async"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <-> '[1.0, 0.0, 0.0]'")],
+                [vector_l2_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -842,10 +843,10 @@ class TestAsyncPgvectorIntegration:
         backend, dialect = async_vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        distance_expr = RawSQL(
-            dialect, "embedding <=> '[1.0, 0.0, 0.0]' AS distance"
-        )
+        distance_expr = Subquery(
+            dialect,
+            vector_cosine_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("distance")
 
         query = QueryStatement(
             dialect=dialect,
@@ -853,8 +854,7 @@ class TestAsyncPgvectorIntegration:
             from_=Table(dialect, "test_vector_cosine_async"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <=> '[1.0, 0.0, 0.0]'")],
+                [vector_cosine_distance(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -870,10 +870,10 @@ class TestAsyncPgvectorIntegration:
         backend, dialect = async_vector_env
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        ip_expr = RawSQL(
-            dialect, "embedding <#> '[1.0, 0.0, 0.0]' AS ip"
-        )
+        ip_expr = Subquery(
+            dialect,
+            vector_inner_product(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0]),
+        ).as_("ip")
 
         query = QueryStatement(
             dialect=dialect,
@@ -881,8 +881,7 @@ class TestAsyncPgvectorIntegration:
             from_=Table(dialect, "test_vector_ip_async"),
             order_by=OrderByClause(
                 dialect,
-                # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-                [RawSQL(dialect, "embedding <#> '[1.0, 0.0, 0.0]'")],
+                [vector_inner_product(dialect, Column(dialect, "embedding"), [1.0, 0.0, 0.0])],
             ),
         )
         sql, params = query.to_sql()
@@ -911,7 +910,7 @@ class TestAsyncPgvectorIntegration:
                 columns=["embedding"],
                 source=ValuesSource(
                     dialect,
-                    [[cast(dialect, Literal(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))]],
+                    [[cast(dialect, Parameter(dialect, "[1.0, 2.0, 3.0]"), PostgresVectorType(dialect))]],
                 ),
             )
             sql, params = insert_expr.to_sql()
@@ -921,9 +920,9 @@ class TestAsyncPgvectorIntegration:
                 dialect=dialect,
                 table=Table(dialect, "test_vector_update_async"),
                 assignments={"embedding": (
-                    cast(dialect, Literal(dialect, "[4.0, 5.0, 6.0]"), PostgresVectorType(dialect))
+                    cast(dialect, Parameter(dialect, "[4.0, 5.0, 6.0]"), PostgresVectorType(dialect))
                 )},
-                where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Literal(dialect, 1)),
+                where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Parameter(dialect, 1)),
             )
             sql, params = update_expr.to_sql()
             await backend.execute(sql, params)
@@ -933,7 +932,7 @@ class TestAsyncPgvectorIntegration:
                 dialect=dialect,
                 select=[Column(dialect, "embedding")],
                 from_=Table(dialect, "test_vector_update_async"),
-                where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Literal(dialect, 1)),
+                where=ComparisonPredicate(dialect, "=", Column(dialect, "id"), Parameter(dialect, 1)),
             )
             sql, params = query.to_sql()
             result = await backend.execute(sql, params, options=opts)
@@ -963,7 +962,7 @@ class TestAsyncPgvectorIntegration:
 
         try:
             rows = [
-                [cast(dialect, Literal(dialect, f"[{i}.0, {i+1}.0, {i+2}.0]"), PostgresVectorType(dialect))]
+                [cast(dialect, Parameter(dialect, f"[{i}.0, {i+1}.0, {i+2}.0]"), PostgresVectorType(dialect))]
                 for i in range(10)
             ]
             insert_expr = InsertStatement(
@@ -988,7 +987,7 @@ class TestAsyncPgvectorIntegration:
                 select=[Column(dialect, "indexname")],
                 from_=Table(dialect, "pg_indexes"),
                 where=ComparisonPredicate(
-                    dialect, "=", Column(dialect, "tablename"), Literal(dialect, "test_vector_ivfflat_async")
+                    dialect, "=", Column(dialect, "tablename"), Parameter(dialect, "test_vector_ivfflat_async")
                 ),
             )
             sql, params = query.to_sql()
@@ -1023,7 +1022,7 @@ class TestAsyncPgvectorIntegration:
 
         try:
             rows = [
-                [cast(dialect, Literal(dialect, f"[{i}.0, {i+1}.0, {i+2}.0]"), PostgresVectorType(dialect))]
+                [cast(dialect, Parameter(dialect, f"[{i}.0, {i+1}.0, {i+2}.0]"), PostgresVectorType(dialect))]
                 for i in range(10)
             ]
             insert_expr = InsertStatement(
@@ -1048,7 +1047,7 @@ class TestAsyncPgvectorIntegration:
                 select=[Column(dialect, "indexname")],
                 from_=Table(dialect, "pg_indexes"),
                 where=ComparisonPredicate(
-                    dialect, "=", Column(dialect, "tablename"), Literal(dialect, "test_vector_hnsw_async")
+                    dialect, "=", Column(dialect, "tablename"), Parameter(dialect, "test_vector_hnsw_async")
                 ),
             )
             sql, params = query.to_sql()
@@ -1085,7 +1084,7 @@ class TestAsyncPgvectorIntegration:
                 columns=["embedding"],
                 source=ValuesSource(
                     dialect,
-                    [[cast(dialect, Literal(dialect, "[1.0, 2.0]"), PostgresVectorType(dialect))]],
+                    [[cast(dialect, Parameter(dialect, "[1.0, 2.0]"), PostgresVectorType(dialect))]],
                 ),
             )
             sql, params = insert_expr.to_sql()

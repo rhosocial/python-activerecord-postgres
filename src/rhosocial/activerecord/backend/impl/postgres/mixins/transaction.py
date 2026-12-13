@@ -6,11 +6,11 @@ from typing import Any, Dict, Tuple, TYPE_CHECKING
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.transaction import (
+    from rhosocial.activerecord.backend.expression.statements import (
         BeginTransactionStatement,
         SetTransactionStatement,
     )
-    from rhosocial.activerecord.backend.impl.postgres.expression.transaction import (
+    from rhosocial.activerecord.backend.impl.postgres.expression.statements import (
         PostgresSetConstraintsStatement,
     )
 
@@ -20,6 +20,9 @@ class PostgresTransactionMixin:
 
     All features are native, using version number for detection.
     """
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def supports_transaction_mode(self) -> bool:
         return True

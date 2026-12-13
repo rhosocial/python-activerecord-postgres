@@ -12,7 +12,7 @@ ConstraintMixin (rhosocial.activerecord.backend.dialect.mixins); the switches
 this backend relies on are re-declared locally and carry the measurement that
 fixed them.
 
-Two measured formatting rules that are **not** capability switches, because
+Two measured formatting rules that are **not** support switches, because
 ``supports_*`` cannot express "supported but only in this spelling":
 
 ``NULLS NOT DISTINCT`` must PRECEDE the column list.  PostgreSQL 19beta4::
@@ -35,7 +35,6 @@ supported code, and the same wording on every version measured (17 / 18 / 19)::
 :meth:`PostgresConstraintMixin.supports_fk_match`.
 """
 
-import re
 from typing import Any, List, Tuple, TYPE_CHECKING, cast
 
 from rhosocial.activerecord.backend.expression.statements import (
@@ -70,6 +69,27 @@ else:
 
     class _ConstraintMixinBase:
         pass
+
+
+#: The alphabet an EXCLUDE element operator is spelled with. PostgreSQL's own
+#: operator names use exactly these characters, and anything outside the set
+#: would let an operator value change the statement's shape.
+_EXCLUDE_OPERATOR_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789_+-*/<>=~!@#%^&|?$"
+
+
+def _is_exclude_operator(text: str) -> bool:
+    """Return whether ``text`` is a non-empty run of operator characters."""
+    return bool(text) and all(char in _EXCLUDE_OPERATOR_CHARACTERS for char in text)
+
+
+def _normalise_exclude_operator(operator: str) -> str:
+    """Normalise one declared operator atom before validating it.
+
+    A caller may spell an operator with surrounding or embedded whitespace.
+    That whitespace belongs to the atom's spelling, not to assembled SQL, and
+    is removed here so the allowlist check below sees the operator itself.
+    """
+    return "".join(operator.strip().lower().split())
 
 
 class PostgresConstraintMixin(_ConstraintMixinBase):
@@ -136,6 +156,9 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
     # ``ON UPDATE`` is the clause that actually distinguishes PostgreSQL from
     # several other backends (Oracle has no ON UPDATE action at all), so it
     # must not be left riding on a shared core default.
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def supports_fk_on_delete(self) -> bool:
         """True: ``ON DELETE`` referential actions are supported.
@@ -486,11 +509,11 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
             TableConstraintBranch,
         )
 
-        if not (isinstance(branch, type)
-                and issubclass(branch, (ColumnConstraintBranch, TableConstraintBranch))):
-            raise TypeError(
-                f"constraint kind must be a constraint branch class, got {branch!r}"
-            )
+        if not (
+            isinstance(branch, type)
+            and issubclass(branch, (ColumnConstraintBranch, TableConstraintBranch))
+        ):
+            raise TypeError(f"constraint kind must be a constraint branch class, got {branch!r}")
         if (
             branch in (TableCheckConstraint, TableForeignKeyConstraint)
             and self.supports_constraint_enforced()
@@ -524,11 +547,11 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
             TableConstraintBranch,
         )
 
-        if not (isinstance(branch, type)
-                and issubclass(branch, (ColumnConstraintBranch, TableConstraintBranch))):
-            raise TypeError(
-                f"constraint kind must be a constraint branch class, got {branch!r}"
-            )
+        if not (
+            isinstance(branch, type)
+            and issubclass(branch, (ColumnConstraintBranch, TableConstraintBranch))
+        ):
+            raise TypeError(f"constraint kind must be a constraint branch class, got {branch!r}")
         boundary = {
             TableForeignKeyConstraint: (18, 0, 0),
             TableCheckConstraint: (19, 0, 0),
@@ -694,7 +717,7 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         """
         return True
 
-    def format_column_constraint(self, constraint: "ColumnConstraint") -> Tuple[str, Tuple]:
+    def format_column_constraint(self, expr: "ColumnConstraint") -> Tuple[str, Tuple]:
         """Refuse the enforcement trait outright, then render as core does.
 
         PostgreSQL has no column-level ``[NOT] ENFORCED`` at all: the clause is
@@ -718,21 +741,19 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         hand.  Overriding the column-level seam makes the family the override's
         own business and leaves the shared hook alone.
         """
-        if constraint.enforced or constraint.not_enforced:
+        if expr.enforced or expr.not_enforced:
             from rhosocial.activerecord.backend.dialect.exceptions import (
                 UnsupportedFeatureError,
             )
 
-            kind = self._KIND_SQL.get(
-                type(constraint.branch), type(constraint.branch).__name__
-            )
+            kind = self._KIND_SQL.get(type(expr.branch), type(expr.branch).__name__)
             feature = f"{kind} NOT ENFORCED on a column constraint"
             raise UnsupportedFeatureError(
                 self.name,
                 feature,
                 f"{self.name} does not support {feature}.",
             )
-        return cast(Tuple[str, tuple], super().format_column_constraint(constraint))
+        return cast(Tuple[str, tuple], super().format_column_constraint(expr))
 
     def format_table_constraint(self, expr: "TableConstraint") -> Tuple[str, tuple]:
         """Narrow the enforcement trait to CHECK and FOREIGN KEY, then render.
@@ -748,7 +769,7 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
             self._require_constraint_enforced(type(expr.branch))
         return cast(Tuple[str, tuple], super().format_table_constraint(expr))
 
-    def format_alter_constraint_action(self, action: "AlterConstraintAction") -> Tuple[str, tuple]:
+    def format_alter_constraint_action(self, expr: "AlterConstraintAction") -> Tuple[str, tuple]:
         """Gate the ``ALTER CONSTRAINT`` verb on the measured per-kind boundary.
 
         Core already refuses a branch that is neither CHECK nor FOREIGN KEY and
@@ -757,11 +778,13 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         FOREIGN KEY from 18, CHECK from 19 -- which is what this override adds
         before delegating.
         """
-        self._require_enforceable_constraint(action.constraint_branch)
-        return cast(Tuple[str, tuple], super().format_alter_constraint_action(action))
+        self._require_enforceable_constraint(expr.constraint_branch)
+        return cast(Tuple[str, tuple], super().format_alter_constraint_action(expr))
 
-    def format_validate_constraint_action(self, action: "ValidateConstraintAction") -> Tuple[str, tuple]:
-        return cast(Tuple[str, tuple], super().format_validate_constraint_action(action))
+    def format_validate_constraint_action(
+        self, expr: "ValidateConstraintAction"
+    ) -> Tuple[str, tuple]:
+        return cast(Tuple[str, tuple], super().format_validate_constraint_action(expr))
 
     @staticmethod
     def _validate_exclude_expression_sql(expression_sql: str, context: str) -> None:
@@ -801,7 +824,8 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
             raise ValueError(f"{context} has unbalanced quotes or parentheses")
 
     def format_table_exclude_constraint(
-        self, constraint: TableExcludeConstraint,
+        self,
+        expr: TableExcludeConstraint,
     ) -> Tuple[str, tuple]:
         """Render PostgreSQL's EXCLUDE body.
 
@@ -820,14 +844,14 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         than trusted from the caller, and every free-form fragment (an element
         expression, the predicate) goes through
         :meth:`_validate_exclude_expression_sql`, because ``EXCLUDE`` is the
-        one constraint production where PostgreSQL takes expression text.
+        one expr production where PostgreSQL takes expression text.
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl.exclude_constraint import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.exclude_constraint import (
             PostgresExcludeBranch,
         )
 
         valid_using = frozenset({"gist", "btree", "spgist", "hash", "brin"})
-        using = constraint.index_method or "gist"
+        using = expr.index_method or "gist"
         if not isinstance(using, str):
             raise ValueError("EXCLUDE index access method must be a string")
         using = using.strip().lower()
@@ -836,11 +860,11 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
                 f"Invalid index access method '{using}': must be one of {sorted(valid_using)}"
             )
 
-        if isinstance(constraint, PostgresExcludeBranch):
-            elements = list(constraint.elements)
-            where = constraint.where
+        if isinstance(expr, PostgresExcludeBranch):
+            elements = list(expr.elements)
+            where = expr.where
         else:
-            elements = [(column, constraint.operator) for column in constraint.columns]
+            elements = [(column, expr.operator) for column in expr.columns]
             where = None
         if not elements:
             raise ValueError("EXCLUDE constraint requires at least one element")
@@ -852,10 +876,8 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
             expression, operator = element
             if not isinstance(operator, str):
                 raise ValueError("EXCLUDE operator must be a string")
-            operator = "".join(operator.strip().lower().split())
-            if operator in {"is", "isnot"} or re.fullmatch(
-                r"[a-z0-9_+\-*/<>=~!@#%^&|?$]+", operator
-            ) is None:
+            operator = _normalise_exclude_operator(operator)
+            if operator in {"is", "isnot"} or not _is_exclude_operator(operator):
                 raise ValueError(f"Invalid exclude operator '{operator}'")
             if isinstance(expression, str):
                 if not expression.strip():
@@ -868,7 +890,9 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
             else:
                 to_sql = getattr(expression, "to_sql", None)
                 if not callable(to_sql):
-                    raise TypeError("EXCLUDE element expression must be an identifier or SQL expression")
+                    raise TypeError(
+                        "EXCLUDE element expression must be an identifier or SQL expression"
+                    )
                 if expression.dialect is not self:
                     raise ValueError("EXCLUDE element expression must use the PostgreSQL dialect")
                 expression_sql, expression_params = to_sql()

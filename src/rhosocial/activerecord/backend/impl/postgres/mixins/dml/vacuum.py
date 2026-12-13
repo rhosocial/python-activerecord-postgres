@@ -10,7 +10,7 @@ from typing import Tuple, TYPE_CHECKING
 from rhosocial.activerecord.backend.expression.objects import Table
 
 if TYPE_CHECKING:
-    from ...expression.ddl import PostgresVacuumStatement, PostgresAnalyzeStatement
+    from ...expression.statements.ddl import PostgresVacuumStatement, PostgresAnalyzeStatement
 
 
 class PostgresVacuumMixin:
@@ -18,6 +18,9 @@ class PostgresVacuumMixin:
 
     All features are native, using version number for detection.
     """
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def supports_parallel_vacuum(self) -> bool:
         """Parallel VACUUM is native feature, PG 13+."""

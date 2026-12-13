@@ -1,0 +1,184 @@
+# src/rhosocial/activerecord/backend/impl/postgres/suggestion/data_adapter_suggestion.py
+"""PostgreSQL's default type-adapter suggestions.
+
+The method builds the portable baseline through this backend's adapter
+registry, then layers the curated PostgreSQL mappings on top. Value classes and
+the merge helper are imported inside the method: the module itself answers one
+question and should not pull the type-value tree in at import time.
+"""
+
+import logging
+
+from rhosocial.activerecord.backend.suggestion.definitions import (
+    DataAdapterSuggestion,
+)
+
+
+class PostgresDataAdapterSuggestionMixin:
+    """Default type adapter suggestions for PostgreSQL."""
+
+    def suggest_data_adapters(self) -> DataAdapterSuggestion:
+        """
+        [Backend Implementation] Provides default type adapter suggestions for PostgreSQL.
+
+        This method defines a curated set of type adapter suggestions for common Python
+        types, mapping them to their typical PostgreSQL-compatible representations as
+        demonstrated in test fixtures. It explicitly retrieves necessary `SQLTypeAdapter`
+        instances from the backend's `adapter_registry`. If an adapter for a specific
+        (Python type, DB driver type) pair is not registered, no suggestion will be
+        made for that Python type.
+
+        Returns:
+            DataAdapterSuggestion: A frozen table where keys are original Python
+            types (`TypeRegistry`'s `py_type`), and values are tuples containing a
+            `SQLTypeAdapter` instance and the target Python type (`TypeRegistry`'s
+            `db_type`) expected by the driver.
+
+        Note:
+            PostgreSQL XML and BitString types are NOT included here due to str->str
+            mapping conflicts with the base string handling. Users must explicitly
+            specify adapters for these types when needed.
+        """
+        # Core no longer supplies a default table through ``suggest_data_adapters``
+        # (the base hook raises); build the portable baseline the same way the
+        # other backends do, resolved through this backend's adapter registry.
+        from rhosocial.activerecord.backend.adapters.portable import PORTABLE_TYPE_MAPPINGS
+        from rhosocial.activerecord.backend.base.type_adaption import (
+            merge_adapter_suggestions,
+        )
+
+        base = merge_adapter_suggestions({}, PORTABLE_TYPE_MAPPINGS, self.adapter_registry)
+
+        # Define a list of desired Python type to DB driver type mappings.
+        # This list reflects types seen in test fixtures and common usage,
+        # along with their preferred database-compatible Python types for the driver.
+        # Types that are natively compatible with the DB driver (e.g., Python str, int, float)
+        # and for which no specific conversion logic is needed are omitted from this list.
+        # The consuming layer should assume pass-through behavior for any Python type
+        # that does not have an explicit adapter suggestion.
+        #
+        # Exception: If a user requires specific processing for a natively compatible type
+        # (e.g., custom serialization/deserialization for JSON strings beyond basic conversion),
+        # they would need to implement and register their own specialized adapter.
+        # This backend's default suggestions do not cater to such advanced processing needs.
+        from datetime import date, datetime, time
+        from decimal import Decimal
+        from uuid import UUID
+        from enum import Enum
+
+        # Import PostgreSQL-specific types
+        from ..type_values.range import PostgresRange, PostgresMultirange
+        from ..type_values.geometric import Point, Line, LineSegment, Box, Path, Polygon, Circle
+        from rhosocial.activerecord.backend.adapters.bitstring import BitString
+        from rhosocial.activerecord.backend.adapters.geometry import Geometry
+        from rhosocial.activerecord.backend.adapters.network import IPAddress, MacAddress
+        from rhosocial.activerecord.backend.adapters.range import Multirange, Range
+        from rhosocial.activerecord.backend.adapters.vector import Vector
+        from ..type_values.text_search import PostgresTsVector, PostgresTsQuery
+        from ..type_values.monetary import PostgresMoney
+        from ..type_values.network_address import PostgresMacaddr, PostgresMacaddr8
+        from ..type_values.pg_lsn import PostgresLsn
+        from ..type_values.json import PostgresJsonPath
+        from ..type_values.object_identifier import (
+            OID,
+            RegClass,
+            RegType,
+            RegProc,
+            RegProcedure,
+            RegOper,
+            RegOperator,
+            RegConfig,
+            RegDictionary,
+            RegNamespace,
+            RegRole,
+            RegCollation,
+            XID,
+            XID8,
+            CID,
+            TID,
+        )
+
+        type_mappings = [
+            # === Standard Python Types ===
+            (bool, bool),  # Python bool -> DB driver bool (PostgreSQL BOOLEAN)
+            # Why str for date/time?
+            # PostgreSQL has native DATE, TIME, TIMESTAMP types but accepts string representations
+            (datetime, str),  # Python datetime -> DB driver str (PostgreSQL TIMESTAMP)
+            (date, str),  # Python date -> DB driver str (PostgreSQL DATE)
+            (time, str),  # Python time -> DB driver str (PostgreSQL TIME)
+            (Decimal, Decimal),  # Python Decimal -> DB driver Decimal (PostgreSQL NUMERIC/DECIMAL)
+            (UUID, str),  # Python UUID -> DB driver str (PostgreSQL UUID type)
+            (dict, str),  # Python dict -> DB driver str (PostgreSQL JSON/JSONB)
+            (list, list),  # Python list -> DB driver list (PostgreSQL arrays - psycopg handles natively)
+            (Enum, str),  # Python Enum -> DB driver str (PostgreSQL TEXT)
+            # === PostgreSQL Range Types ===
+            (PostgresRange, str),  # PostgreSQL range types (int4range, daterange, etc.)
+            (PostgresMultirange, str),  # PostgreSQL multirange types (PG 14+)
+            # === PostgreSQL Geometric Types ===
+            # All geometric types map to str representation
+            (Point, str),  # 2D point (x, y)
+            (Line, str),  # Infinite line {A, B, C}
+            (LineSegment, str),  # Line segment [(x1,y1),(x2,y2)]
+            (Box, str),  # Rectangular box (x1,y1),(x2,y2)
+            (Path, str),  # Sequence of points (open or closed)
+            (Polygon, str),  # Closed path
+            (Circle, str),  # Circle <(x,y),r>
+            # === PostgreSQL Text Search Types ===
+            (PostgresTsVector, str),  # Text search vector
+            (PostgresTsQuery, str),  # Text search query
+            # === PostgreSQL Monetary Type ===
+            (PostgresMoney, str),  # MONEY type with locale-aware formatting
+            # === PostgreSQL Network Address Types ===
+            (PostgresMacaddr, str),  # 6-byte MAC address
+            (PostgresMacaddr8, str),  # 8-byte MAC address
+            # === PostgreSQL pg_lsn Type ===
+            (PostgresLsn, str),  # Log Sequence Number
+            # === PostgreSQL JSON Path Type ===
+            (PostgresJsonPath, str),  # JSON path expression
+            # === PostgreSQL Object Identifier Types ===
+            (OID, int),  # Unsigned 4-byte integer for internal object identification
+            (RegClass, str),  # Relation (table/view/sequence) name
+            (RegType, str),  # Data type name
+            (RegProc, str),  # Function name
+            (RegProcedure, str),  # Function name with argument types
+            (RegOper, str),  # Operator name
+            (RegOperator, str),  # Operator name with argument types
+            (RegConfig, str),  # Text search configuration name
+            (RegDictionary, str),  # Text search dictionary name
+            (RegNamespace, str),  # Namespace (schema) name
+            (RegRole, str),  # Role (user/group) name
+            (RegCollation, str),  # Collation name
+            # === PostgreSQL Transaction/Command Identifiers ===
+            (XID, int),  # 32-bit transaction identifier
+            (XID8, int),  # 64-bit transaction identifier (PG 13+)
+            (CID, int),  # Command identifier
+            # === PostgreSQL Tuple Identifier ===
+            (TID, str),  # Tuple identifier (block number, offset)
+            # === Neutral families (text/wire forms in this backend's adapters) ===
+            (Geometry, str),  # WKT/EWKT text (covers the seven concrete shapes)
+            (Vector, str),  # pgvector text input, e.g. ``[1.0,2.0]``
+            (BitString, str),  # ``bit``/``varbit`` binary-digit text
+            (Range, str),  # PostgreSQL range literal
+            (Multirange, str),  # PostgreSQL multirange literal
+            (MacAddress, str),  # canonical lowercase colon text
+            (IPAddress, str),  # canonical IPv4/IPv6 text for inet columns
+            # Note: PostgresXML and PostgresBitString are NOT included here
+            # because they both map to str, which conflicts with base string handling.
+            # Users must explicitly specify adapters for these types.
+        ]
+
+        suggestions = merge_adapter_suggestions(base, type_mappings, self.adapter_registry)
+
+        # Report any mapping this backend's registry cannot satisfy.
+        for py_type, db_type in type_mappings:
+            if py_type not in suggestions:
+                self.log(
+                    logging.DEBUG,
+                    f"No adapter found for ({py_type.__name__}, {db_type.__name__}). "
+                    "Suggestion will not be provided for this type.",
+                )
+
+        return DataAdapterSuggestion(table=suggestions)
+
+
+__all__ = ["PostgresDataAdapterSuggestionMixin"]

@@ -22,23 +22,26 @@ from rhosocial.activerecord.backend.expression import (
     Column,
     CreateMaterializedViewStatement,
     DropMaterializedViewStatement,
-    Literal,
+    Parameter,
     QueryStatement,
     RefreshMaterializedViewStatement,
 )
 from rhosocial.activerecord.backend.expression.objects import MaterializedView, Table
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresMaterializedViewAlterAction,
     PostgresAlterMaterializedViewStatement,
     PostgresChangeMaterializedViewOwnerAction,
-    PostgresCreateMaterializedViewExpression,
+    PostgresCreateMaterializedViewStatement,
     PostgresDropMaterializedViewExpression,
-    PostgresRefreshMaterializedViewPgStatement,
+    PostgresRefreshMaterializedViewStatement,
     PostgresRenameMaterializedViewAction,
     PostgresResetMaterializedViewPropertiesAction,
     PostgresSetMaterializedViewPropertiesAction,
     PostgresSetMaterializedViewSchemaAction,
+)
+from rhosocial.activerecord.backend.impl.postgres.mixins.extensions.pg_hint_plan import (
+    PostgresHintedStatementsMixin,
 )
 from rhosocial.activerecord.backend.impl.postgres.mixins.materialized_view import (
     PostgresMaterializedViewMixin,
@@ -90,10 +93,26 @@ class TestMaterializedViewMixinResolution:
         mro = PostgresDialect.__mro__
         assert mro.index(PostgresMaterializedViewMixin) < mro.index(ViewMixin)
 
-    def test_create_mv_formatter_owned_by_pg_mixin(self):
-        """T-02: CREATE MATERIALIZED VIEW must be formatted by the PG mixin."""
-        owner = _dialect().format_create_materialized_view_statement.__qualname__
-        assert owner.startswith("PostgresMaterializedViewMixin.")
+    def test_create_mv_formatter_is_pg_body_under_the_hint_wrapper(self):
+        """T-02: CREATE MATERIALIZED VIEW's PG body is live under the hint wrapper.
+
+        ``PostgresHintedStatementsMixin`` owns the entry point now that the
+        statement can carry a head hint; it prefixes the comment and delegates
+        through ``super()``. The PG body must still win over core's -- the
+        storage-option clause below is the proof, because core's formatter has
+        no ``WITH (storage_parameter ...)`` arm.
+        """
+        dialect = _dialect()
+        mro = PostgresDialect.__mro__
+        assert mro.index(PostgresHintedStatementsMixin) < mro.index(
+            PostgresMaterializedViewMixin
+        ), "the hint wrapper must precede the PG body it wraps"
+        assert (
+            "format_create_materialized_view_statement"
+            in PostgresMaterializedViewMixin.__dict__
+        )
+        sql, _ = _create(dialect, storage_options={"fillfactor": 70}).to_sql()
+        assert "WITH (fillfactor = 70)" in sql
 
     def test_drop_mv_formatter_owned_by_pg_mixin(self):
         """T-03: the DROP path is PG-owned (schema aware) and keeps the core SQL shape."""
@@ -116,12 +135,22 @@ class TestMaterializedViewMixinResolution:
         """T-04: a declared PG-only capability must have a PG-owned formatter behind it.
 
         This is the generic guard against "capability probe says True but the
-        formatter never runs" (the exact shape of the G1 defect).
+        formatter never runs" (the exact shape of the G1 defect). The hint
+        wrapper is the entry point when pg_hint_plan owns the statement's
+        prefix; the clause rendered below proves the PG body behind it ran.
         """
         dialect = _dialect()
         assert getattr(dialect, capability)() is True
         owner = getattr(dialect, formatter).__qualname__
-        assert owner.startswith("PostgresMaterializedViewMixin.")
+        assert owner.startswith(
+            ("PostgresHintedStatementsMixin.", "PostgresMaterializedViewMixin.")
+        ), owner
+        if capability == "supports_materialized_view_tablespace":
+            sql, _ = _create(dialect, tablespace="fast").to_sql()
+            assert 'TABLESPACE "fast"' in sql
+        else:
+            sql, _ = _create(dialect, storage_options={"fillfactor": 70}).to_sql()
+            assert "WITH (fillfactor = 70)" in sql
 
 
 class TestCreateMaterializedViewFormatting:
@@ -287,13 +316,13 @@ class TestRefreshMaterializedViewFormatting:
         """T-15: the PostgreSQL expression is gated identically."""
         dialect = _dialect(PG_93)
         with pytest.raises(UnsupportedFeatureError):
-            PostgresRefreshMaterializedViewPgStatement(
+            PostgresRefreshMaterializedViewStatement(
                 dialect=dialect, view=MaterializedView(dialect, 'sales_summary'), concurrently=True
             ).to_sql()
 
     def test_pg_expression_renders_concurrently_since_94(self):
         dialect = _dialect()
-        sql, _ = PostgresRefreshMaterializedViewPgStatement(
+        sql, _ = PostgresRefreshMaterializedViewStatement(
             dialect=dialect, view=MaterializedView(dialect, 'sales_summary'), concurrently=True, with_data=True
         ).to_sql()
         assert sql == 'REFRESH MATERIALIZED VIEW CONCURRENTLY "sales_summary" WITH DATA'
@@ -320,19 +349,19 @@ class TestRefreshMaterializedViewFormatting:
             "concurrent": lambda: RefreshMaterializedViewStatement(
                 dialect=dialect, view=MaterializedView(dialect, 'mv'), concurrent=True
             ),
-            "if_not_exists": lambda: PostgresCreateMaterializedViewExpression(
+            "if_not_exists": lambda: PostgresCreateMaterializedViewStatement(
                 dialect=dialect,
                 view=MaterializedView(dialect, 'mv'),
                 query=_source_query(dialect),
                 if_not_exists=True,
             ),
-            "tablespace": lambda: PostgresCreateMaterializedViewExpression(
+            "tablespace": lambda: PostgresCreateMaterializedViewStatement(
                 dialect=dialect,
                 view=MaterializedView(dialect, 'mv'),
                 query=_source_query(dialect),
                 tablespace="fast_ssd",
             ),
-            "storage_options": lambda: PostgresCreateMaterializedViewExpression(
+            "storage_options": lambda: PostgresCreateMaterializedViewStatement(
                 dialect=dialect,
                 view=MaterializedView(dialect, 'mv'),
                 query=_source_query(dialect),
@@ -355,21 +384,21 @@ class TestMaterializedViewSchemaQualification:
     def test_refresh_schema_qualified_and_quoted(self):
         """T-17."""
         dialect = _dialect()
-        sql, _ = PostgresRefreshMaterializedViewPgStatement(
+        sql, _ = PostgresRefreshMaterializedViewStatement(
             dialect=dialect, view=MaterializedView(dialect, 'mv_sales', schema_name='reporting')).to_sql()
         assert sql == 'REFRESH MATERIALIZED VIEW "reporting"."mv_sales"'
 
     def test_mixed_case_and_reserved_word_quoted(self):
         """T-18: the previous bare f-string concatenation broke here."""
         dialect = _dialect()
-        sql, _ = PostgresRefreshMaterializedViewPgStatement(
+        sql, _ = PostgresRefreshMaterializedViewStatement(
             dialect=dialect, view=MaterializedView(dialect, 'Order Summary', schema_name='Reporting')).to_sql()
         assert sql == 'REFRESH MATERIALIZED VIEW "Reporting"."Order Summary"'
 
     def test_create_mv_schema_qualified(self):
         """T-19."""
         dialect = _dialect()
-        sql, _ = PostgresCreateMaterializedViewExpression(
+        sql, _ = PostgresCreateMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, 'mv_sales', schema_name='reporting'),
             query=_source_query(dialect),
@@ -396,11 +425,11 @@ class TestMaterializedViewSchemaQualification:
     def test_rejects_empty_names(self):
         dialect = _dialect()
         with pytest.raises(ValueError):
-            PostgresCreateMaterializedViewExpression(
+            PostgresCreateMaterializedViewStatement(
                 dialect=dialect, view=MaterializedView(dialect, '  '), query=_source_query(dialect)
             )
         with pytest.raises(ValueError):
-            PostgresCreateMaterializedViewExpression(
+            PostgresCreateMaterializedViewStatement(
                 dialect=dialect, view=MaterializedView(dialect, 'mv', schema_name=''), query=_source_query(dialect))
 
 
@@ -410,7 +439,7 @@ class TestCreateMaterializedViewIfNotExists:
     def test_if_not_exists_rendered(self):
         """T-22."""
         dialect = _dialect()
-        sql, _ = PostgresCreateMaterializedViewExpression(
+        sql, _ = PostgresCreateMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, 'sales_summary'),
             query=_source_query(dialect),
@@ -424,7 +453,7 @@ class TestCreateMaterializedViewIfNotExists:
     def test_if_not_exists_false_omitted(self):
         """T-23."""
         dialect = _dialect()
-        sql, _ = PostgresCreateMaterializedViewExpression(
+        sql, _ = PostgresCreateMaterializedViewStatement(
             dialect=dialect, view=MaterializedView(dialect, 'sales_summary'), query=_source_query(dialect)
         ).to_sql()
         assert "IF NOT EXISTS" not in sql
@@ -433,7 +462,7 @@ class TestCreateMaterializedViewIfNotExists:
         """T-24."""
         dialect = _dialect(PG_93)
         with pytest.raises(UnsupportedFeatureError):
-            PostgresCreateMaterializedViewExpression(
+            PostgresCreateMaterializedViewStatement(
                 dialect=dialect,
                 view=MaterializedView(dialect, 'sales_summary'),
                 query=_source_query(dialect),
@@ -450,10 +479,10 @@ class TestMaterializedViewExceptionContract:
             lambda dialect: RefreshMaterializedViewStatement(
                 dialect=dialect, view=MaterializedView(dialect, 'mv'), concurrent=True
             ),
-            lambda dialect: PostgresRefreshMaterializedViewPgStatement(
+            lambda dialect: PostgresRefreshMaterializedViewStatement(
                 dialect=dialect, view=MaterializedView(dialect, 'mv'), concurrently=True
             ),
-            lambda dialect: PostgresCreateMaterializedViewExpression(
+            lambda dialect: PostgresCreateMaterializedViewStatement(
                 dialect=dialect, view=MaterializedView(dialect, 'mv'), query=_source_query(dialect), if_not_exists=True
             ),
         ],
@@ -485,13 +514,13 @@ class TestMaterializedViewExceptionContract:
 class TestAlterMaterializedView:
     """G6: ALTER MATERIALIZED VIEW actions."""
 
-    def _alter(self, dialect, *actions, **kwargs):
+    def _alter(self, dialect, action, **kwargs):
         schema = kwargs.pop("schema", None)
         name = kwargs.pop("view_name", "sales_summary")
         return PostgresAlterMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, name, schema_name=schema),
-            actions=list(actions),
+            action=action,
             **kwargs,
         )
 
@@ -553,18 +582,19 @@ class TestAlterMaterializedView:
             ).to_sql()
             assert sql.endswith(f"OWNER TO {keyword.upper()}")
 
-    def test_multiple_actions(self):
-        """T-33."""
+    def test_two_changes_are_two_statements(self):
+        """Two changes are two statements, each carrying one action."""
         dialect = _dialect()
-        sql, _ = self._alter(
-            dialect,
-            PostgresRenameMaterializedViewAction(dialect, "sales_summary_v2"),
-            PostgresSetMaterializedViewPropertiesAction(dialect, {"fillfactor": 90}),
+        rename_sql, _ = self._alter(
+            dialect, PostgresRenameMaterializedViewAction(dialect, "sales_summary_v2")
         ).to_sql()
-        assert sql == (
-            'ALTER MATERIALIZED VIEW "sales_summary" RENAME TO "sales_summary_v2";\n'
-            'ALTER MATERIALIZED VIEW "sales_summary" SET (fillfactor = 90)'
-        )
+        props_sql, _ = self._alter(
+            dialect, PostgresSetMaterializedViewPropertiesAction(dialect, {"fillfactor": 90})
+        ).to_sql()
+
+        assert rename_sql == 'ALTER MATERIALIZED VIEW "sales_summary" RENAME TO "sales_summary_v2"'
+        assert props_sql == 'ALTER MATERIALIZED VIEW "sales_summary" SET (fillfactor = 90)'
+        assert ";" not in rename_sql + props_sql
 
     def test_alter_target_schema_qualified(self):
         """T-34."""
@@ -581,7 +611,7 @@ class TestAlterMaterializedView:
 
     def test_set_tablespace_not_offered(self):
         """T-35: PostgreSQL cannot relocate a MV to another tablespace."""
-        import rhosocial.activerecord.backend.impl.postgres.expression.ddl.mv as mv_module
+        import rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.mv as mv_module
 
         assert not hasattr(mv_module, "PostgresSetMaterializedViewTablespaceAction")
         assert not any(
@@ -595,18 +625,18 @@ class TestAlterMaterializedView:
             )
         )
 
-    def test_requires_at_least_one_action(self):
+    def test_requires_an_action_object(self):
         dialect = _dialect()
-        with pytest.raises(ValueError):
+        with pytest.raises(TypeError):
             PostgresAlterMaterializedViewStatement(
-                dialect=dialect, view=MaterializedView(dialect, 'mv'), actions=[]
+                dialect=dialect, view=MaterializedView(dialect, 'mv'), action=[]
             )
 
     def test_rejects_non_action_objects(self):
         dialect = _dialect()
         with pytest.raises(TypeError):
             PostgresAlterMaterializedViewStatement(
-                dialect=dialect, view=MaterializedView(dialect, 'mv'), actions=[object()]
+                dialect=dialect, view=MaterializedView(dialect, 'mv'), action=object()
             )
 
     def test_rejects_unlisted_storage_parameters(self):
@@ -619,7 +649,7 @@ class TestAlterMaterializedView:
             with pytest.raises(ValueError):
                 PostgresResetMaterializedViewPropertiesAction(dialect, [bogus])
             with pytest.raises(ValueError):
-                PostgresCreateMaterializedViewExpression(
+                PostgresCreateMaterializedViewStatement(
                     dialect=dialect,
                     view=MaterializedView(dialect, 'mv'),
                     query=_source_query(dialect),
@@ -629,7 +659,7 @@ class TestAlterMaterializedView:
     def test_allows_unlisted_storage_parameters_explicitly(self):
         """Escape hatch for table access method options and toast.* names."""
         dialect = _dialect()
-        expression = PostgresCreateMaterializedViewExpression(
+        expression = PostgresCreateMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, 'mv'),
             query=_source_query(dialect),
@@ -790,9 +820,9 @@ class TestMaterializedViewProtocolAndSurface:
         from rhosocial.activerecord.backend.impl.postgres import expression as pg_expression
 
         for name in (
-            "PostgresCreateMaterializedViewExpression",
+            "PostgresCreateMaterializedViewStatement",
             "PostgresDropMaterializedViewExpression",
-            "PostgresRefreshMaterializedViewPgStatement",
+            "PostgresRefreshMaterializedViewStatement",
             "PostgresAlterMaterializedViewStatement",
             "PostgresRenameMaterializedViewAction",
             "PostgresSetMaterializedViewSchemaAction",
@@ -810,17 +840,17 @@ class TestMaterializedViewProtocolAndSurface:
         query = _source_query(dialect)
         expressions = [
             _create(dialect),
-            PostgresCreateMaterializedViewExpression(
+            PostgresCreateMaterializedViewStatement(
                 dialect=dialect, view=MaterializedView(dialect, 'mv'), query=query
             ),
             DropMaterializedViewStatement(dialect=dialect, view=MaterializedView(dialect, 'mv')),
             PostgresDropMaterializedViewExpression(dialect=dialect, view=MaterializedView(dialect, 'mv')),
             RefreshMaterializedViewStatement(dialect=dialect, view=MaterializedView(dialect, 'mv')),
-            PostgresRefreshMaterializedViewPgStatement(dialect=dialect, view=MaterializedView(dialect, 'mv')),
+            PostgresRefreshMaterializedViewStatement(dialect=dialect, view=MaterializedView(dialect, 'mv')),
             PostgresAlterMaterializedViewStatement(
                 dialect=dialect,
                 view=MaterializedView(dialect, 'mv'),
-                actions=[PostgresRenameMaterializedViewAction(dialect, "mv2")],
+                action=PostgresRenameMaterializedViewAction(dialect, "mv2"),
             ),
         ]
         for expression in expressions:
@@ -831,7 +861,7 @@ class TestMaterializedViewProtocolAndSurface:
         """T-40: examples rely on the name=/concurrently= aliases."""
         dialect = _dialect()
         view = MaterializedView(dialect, "sales_summary", schema_name="reporting")
-        expression = PostgresRefreshMaterializedViewPgStatement(
+        expression = PostgresRefreshMaterializedViewStatement(
             dialect=dialect, view=view, concurrently=True
         )
         assert expression.name == view.name == "sales_summary"
@@ -859,11 +889,22 @@ class TestMaterializedViewProtocolAndSurface:
         assert _dialect(version).supports_materialized_view_concurrent_refresh() is expected
 
     def test_pg_only_capability_has_pg_owned_formatter_for_refresh(self):
-        """T-04 (refresh half): CONCURRENTLY gating lives in the PG mixin."""
+        """T-04 (refresh half): CONCURRENTLY gating lives in the PG mixin.
+
+        The hint wrapper sits in front of the PostgreSQL body when
+        pg_hint_plan owns the statement's prefix; it delegates through
+        ``super()``, so the gating method is still the PG mixin's.
+        """
         dialect = _dialect()
         assert dialect.supports_materialized_view_concurrent_refresh() is True
         owner = dialect.format_refresh_materialized_view_pg_statement.__qualname__
-        assert owner.startswith("PostgresMaterializedViewMixin.")
+        assert owner.startswith(
+            ("PostgresHintedStatementsMixin.", "PostgresMaterializedViewMixin.")
+        ), owner
+        assert (
+            "format_refresh_materialized_view_pg_statement"
+            in PostgresMaterializedViewMixin.__dict__
+        )
 
 
 class TestCreateMaterializedViewRefusesBoundParameters:
@@ -884,7 +925,7 @@ class TestCreateMaterializedViewRefusesBoundParameters:
         dialect = _dialect()
         query = QueryStatement(
             dialect=dialect,
-            select=[Literal(dialect, 1)],
+            select=[Parameter(dialect, 1)],
             from_=Table(dialect, "sales"),
         )
         expr = _create(dialect, query=query)
@@ -898,7 +939,7 @@ class TestCreateMaterializedViewRefusesBoundParameters:
         dialect = _dialect()
         query = QueryStatement(
             dialect=dialect,
-            select=[Literal(dialect, 1, inline=True)],
+            select=[Parameter(dialect, 1, inline=True)],
             from_=Table(dialect, "sales"),
         )
         sql, params = _create(dialect, query=query).to_sql()

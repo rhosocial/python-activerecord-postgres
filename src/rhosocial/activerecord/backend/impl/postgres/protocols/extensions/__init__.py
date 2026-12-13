@@ -7,6 +7,15 @@ from .hstore import PostgresHstoreSupport
 from .ltree import PostgresLtreeSupport
 from .intarray import PostgresIntarraySupport
 from .pg_trgm import PostgresPgTrgmSupport
+from .pgroonga import PostgresPgRoongaSupport
+from .pg_hint_plan import PostgresPgHintPlanSupport
+from .unaccent import PostgresUnaccentSupport
+from .amcheck import PostgresAmcheckSupport
+from .pageinspect import PostgresPageinspectSupport
+from .pgstattuple import PostgresPgstattupleSupport
+from .pg_logicalinspect import PostgresPgLogicalinspectSupport
+from .pg_jsonschema import PostgresPgJsonSchemaSupport
+from .timescaledb import PostgreTimescaleDBSupport
 from .earthdistance import PostgresEarthdistanceSupport
 from .tablefunc import PostgresTablefuncSupport
 from .pg_stat_statements import PostgresPgStatStatementsSupport
@@ -38,6 +47,15 @@ __all__ = [
     "PostgresLtreeSupport",
     "PostgresIntarraySupport",
     "PostgresPgTrgmSupport",
+    "PostgresPgRoongaSupport",
+    "PostgresPgHintPlanSupport",
+    "PostgresUnaccentSupport",
+    "PostgresAmcheckSupport",
+    "PostgresPageinspectSupport",
+    "PostgresPgstattupleSupport",
+    "PostgresPgLogicalinspectSupport",
+    "PostgresPgJsonSchemaSupport",
+    "PostgreTimescaleDBSupport",
     "PostgresEarthdistanceSupport",
     "PostgresTablefuncSupport",
     "PostgresPgStatStatementsSupport",

@@ -2,11 +2,21 @@
 """PostgreSQL COMMENT ON DDL implementation."""
 
 from enum import Enum
-from typing import Tuple
+from typing import Tuple, TYPE_CHECKING
+
+from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+
+if TYPE_CHECKING:
+    from ...expression.statements.ddl.comment import PostgresCommentOnStatement
 
 
 class PostgresCommentMixin:
     """PostgreSQL COMMENT ON implementation."""
+
+    #: The group is addressed by the capability the probe names, not by the module spelling.
+    __capability_group__ = "comment_on"
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = "validate_comment_on"
 
     def supports_comment_on(self) -> bool:
         """Whether standalone ``COMMENT ON`` statements are supported.
@@ -17,7 +27,16 @@ class PostgresCommentMixin:
         """
         return True
 
-    def format_comment_on_statement(self, expr) -> Tuple[str, tuple]:
+    # One-check validator mirroring core's CommentMixin: returns True or raises
+    # the same UnsupportedFeatureError as core.
+
+    def validate_comment_on(self, expr: "PostgresCommentOnStatement") -> bool:
+        """One check: standalone ``COMMENT ON`` is supported. Returns True or raises."""
+        if not self.supports_comment_on():
+            raise UnsupportedFeatureError(self.name, "COMMENT ON")
+        return True
+
+    def format_comment_on_statement(self, expr: "PostgresCommentOnStatement") -> Tuple[str, tuple]:
         """Format COMMENT ON statement (PostgreSQL-specific).
 
         Accepts a :class:`~rhosocial.activerecord.backend.expression.objects.SchemaObject`
@@ -36,6 +55,8 @@ class PostgresCommentMixin:
         Returns:
             Tuple of (SQL string, parameters)
         """
+        self.validate_comment_on(expr)
+
         if expr.comment is None:
             comment_value = "NULL"
         else:

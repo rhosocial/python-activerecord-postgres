@@ -16,6 +16,14 @@ import pytest
 from rhosocial.activerecord.backend.impl.postgres.cli import status as mod
 from rhosocial.activerecord.backend.introspection.status import ServerOverview
 
+from support.rich_env import no_rich
+
+# The parser and the serialization helpers are content: their answers are the
+# same in either run, but the module also renders through the rich display, so
+# it belongs to the no-rich side as a whole. The with-rich smoke is in
+# ``test_cli_rich_smoke.py``.
+pytestmark = no_rich
+
 
 # ---------------------------------------------------------------------------
 # create_parser

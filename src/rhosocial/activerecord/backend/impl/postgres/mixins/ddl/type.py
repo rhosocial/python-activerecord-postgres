@@ -3,11 +3,11 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Sequence, Tuple, Union, cast, TYPE_CHECKING
+from typing import List, Optional, Tuple, cast, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.dialect.mixins.user_defined_type import UserDefinedTypeMixin
-from rhosocial.activerecord.backend.expression.statements.ddl_type import (
+from rhosocial.activerecord.backend.expression.statements import (
     AlterTypeStatement,
     CreateTypeStatement,
     DropTypeStatement,
@@ -16,7 +16,7 @@ from rhosocial.activerecord.backend.expression.statements.ddl_type import (
 )
 from rhosocial.activerecord.backend.expression.objects import Type
 from rhosocial.activerecord.backend.expression.types import DataType
-from ...expression.ddl.type import (
+from ...expression.statements.ddl.type import (
     PostgresAddEnumValueAction,
     PostgresAddTypeAttributeAction,
     PostgresAlterTypeAttributeAction,
@@ -37,7 +37,8 @@ from ...expression.ddl.type import (
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
-    from ...expression.ddl.type import PostgresCompositeTypeAttribute
+    from ...expression.statements.ddl.extension_index import PostgresDropTypeNameExpression
+    from ...expression.statements.ddl.type import PostgresCompositeTypeAttribute
 
 
 __all__ = ["PostgresTypeMixin"]
@@ -45,6 +46,9 @@ __all__ = ["PostgresTypeMixin"]
 
 class PostgresTypeMixin(UserDefinedTypeMixin):
     """PostgreSQL user-defined TYPE DDL support."""
+
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
 
     if TYPE_CHECKING:
         name: str
@@ -198,37 +202,6 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
             return ()
         return self._POSTGRES_TYPE_DEFINITIONS
 
-    def supports_type_definition(
-        self,
-        definition_type: Type[TypeDefinition],
-    ) -> bool:
-        if not self.supports_type_objects():
-            return False
-        try:
-            return any(
-                issubclass(definition_type, supported)
-                for supported in self.supported_type_definitions()
-            )
-        except TypeError:
-            return False
-
-    def supports_type_alter_action(
-        self,
-        action_type: Type[TypeAlterAction],
-    ) -> bool:
-        if not self.supports_type_objects():
-            return False
-        try:
-            if not issubclass(action_type, self._POSTGRES_TYPE_ACTIONS):
-                return False
-        except TypeError:
-            return False
-        if issubclass(action_type, PostgresRenameEnumValueAction):
-            return self.version_at_least((10, 0, 0))
-        if issubclass(action_type, PostgresSetTypePropertiesAction):
-            return self.version_at_least((13, 0, 0))
-        return True
-
     def supports_create_type_if_not_exists(self) -> bool:
         return False
 
@@ -239,9 +212,6 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
         return False
 
     def supports_drop_type_if_exists(self) -> bool:
-        return self.supports_type_objects()
-
-    def supports_multiple_type_alter_actions(self) -> bool:
         return self.supports_type_objects()
 
     def supports_drop_type_cascade(self) -> bool:
@@ -259,20 +229,6 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
     def supports_type_cascade(self) -> bool:
         return self.supports_drop_type_cascade()
 
-    def format_create_type_enum_statement(
-        self,
-        name: str,
-        values: Sequence[str],
-        schema: Optional[str] = None,
-    ) -> Tuple[str, tuple]:
-        dialect = self._as_dialect()
-        expr = CreateTypeStatement(
-            dialect,
-            Type(dialect, name, schema_name=schema),
-            PostgresEnumTypeDefinition(dialect, values),
-        )
-        return self.format_create_type_statement(expr)
-
     def format_create_type_statement(
         self,
         expr: CreateTypeStatement,
@@ -285,8 +241,7 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
         """
         if not isinstance(expr.type, Type):
             raise TypeError(
-                f"CreateTypeStatement.type must be a Type, "
-                f"got {type(expr.type).__name__}"
+                f"CreateTypeStatement.type must be a Type, " f"got {type(expr.type).__name__}"
             )
         if not self.supports_type_objects() or not self.supports_create_type():
             raise UnsupportedFeatureError(self.name, "CREATE TYPE")
@@ -294,7 +249,7 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
             raise UnsupportedFeatureError(self.name, "CREATE TYPE IF NOT EXISTS")
         if expr.or_replace and not self.supports_create_type_or_replace():
             raise UnsupportedFeatureError(self.name, "CREATE OR REPLACE TYPE")
-        if not self.supports_type_definition(type(expr.definition)):
+        if not issubclass(type(expr.definition), self.supported_type_definitions()):
             raise UnsupportedFeatureError(
                 self.name,
                 f"TYPE definition {expr.definition.definition_kind}",
@@ -336,77 +291,62 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
         """
         if not isinstance(expr.type, Type):
             raise TypeError(
-                f"AlterTypeStatement.type must be a Type, "
-                f"got {type(expr.type).__name__}"
+                f"AlterTypeStatement.type must be a Type, " f"got {type(expr.type).__name__}"
             )
         if not self.supports_type_objects() or not self.supports_alter_type():
             raise UnsupportedFeatureError(self.name, "ALTER TYPE")
         if expr.if_exists and not self.supports_alter_type_if_exists():
             raise UnsupportedFeatureError(self.name, "ALTER TYPE IF EXISTS")
-        if len(expr.actions) > 1 and not self.supports_multiple_type_alter_actions():
-            raise UnsupportedFeatureError(self.name, "multiple ALTER TYPE actions")
-        if len(expr.actions) > 1 and any(
-            not isinstance(action, self._COMBINABLE_TYPE_ACTIONS)
-            for action in expr.actions
-        ):
+        action = expr.action
+        if not isinstance(action, TypeAlterAction):
+            raise TypeError(
+                f"AlterTypeStatement.action must be a TypeAlterAction implementation, "
+                f"got {type(action).__name__}"
+            )
+        self._validate_type_action_version(action)
+        if not isinstance(action, self._POSTGRES_TYPE_ACTIONS):
             raise UnsupportedFeatureError(
                 self.name,
-                "multiple ALTER TYPE actions",
-                suggestion="PostgreSQL combines only composite attribute actions",
+                f"ALTER TYPE action {action.action_kind}",
             )
-        action_parts: List[str] = []
-        action_params: List[object] = []
-        for action in expr.actions:
-            self._validate_type_action_version(action)
-            if not self.supports_type_alter_action(type(action)):
-                raise UnsupportedFeatureError(
-                    self.name,
-                    f"ALTER TYPE action {action.action_kind}",
-                )
-            action_sql, params = action.to_sql()
-            action_parts.append(action_sql)
-            action_params.extend(params)
+        action_sql, action_params = action.to_sql()
         parts = ["ALTER TYPE"]
         if expr.if_exists:
             parts.append("IF EXISTS")
         parts.append(expr.type.to_sql()[0])
-        parts.append(", ".join(action_parts))
+        parts.append(action_sql)
         return " ".join(parts), tuple(action_params)
 
-    def format_drop_type_statement(
-        self,
-        expr: Optional[Union[DropTypeStatement, str]] = None,
-        schema_name: Optional[str] = None,
-        if_exists: bool = False,
-        cascade: bool = False,
-        restrict: bool = False,
-        *,
-        schema: Optional[str] = None,
-        name: Optional[str] = None,
+    def format_postgres_drop_type_name_expression(
+        self, expr: "PostgresDropTypeNameExpression"
     ) -> Tuple[str, tuple]:
-        if expr is not None and name is not None:
-            raise ValueError("expr and name are mutually exclusive")
-        if expr is None:
-            if name is None:
-                raise TypeError("expr or name is required")
-            expr = name
-        if isinstance(expr, str):
-            if schema is not None and schema_name is not None and schema != schema_name:
-                raise ValueError("schema and schema_name must match when both are provided")
-            resolved_schema = schema if schema is not None else schema_name
-            expr = PostgresDropTypeExpression(
-                self._as_dialect(),
-                Type(self._as_dialect(), expr, schema_name=resolved_schema),
-                if_exists=if_exists,
-                cascade=cascade,
-                restrict=restrict,
-            )
+        """Validate schema arguments and render a name-addressed DROP TYPE."""
+        if (
+            expr.schema is not None
+            and expr.schema_name is not None
+            and expr.schema != expr.schema_name
+        ):
+            raise ValueError("schema and schema_name must match when both are provided")
+        resolved = expr.schema if expr.schema is not None else expr.schema_name
+        node = PostgresDropTypeExpression(
+            self._as_dialect(),
+            Type(self._as_dialect(), expr.name, schema_name=resolved),
+            if_exists=expr.if_exists,
+            cascade=expr.cascade,
+            restrict=expr.restrict,
+        )
+        return self.format_drop_type_statement(node)
+
+    def format_drop_type_statement(self, expr: DropTypeStatement) -> Tuple[str, tuple]:
+        """Render a DROP TYPE expression node.
+
+        Scalar argument handling belongs to ``functions.ddl_type.drop_type``.
+        """
         if not self.supports_type_objects() or not self.supports_drop_type():
             raise UnsupportedFeatureError(self.name, "DROP TYPE")
         if not isinstance(expr.type, Type):
             raise TypeError(
-                f"{type(expr).__name__}.type must be a Type, "
-                f"got {type(expr.type).__name__}"
+                f"{type(expr).__name__}.type must be a Type, " f"got {type(expr.type).__name__}"
             )
         if expr.if_exists and not self.supports_drop_type_if_exists():
             raise UnsupportedFeatureError(self.name, "DROP TYPE IF EXISTS")
@@ -439,7 +379,7 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
         self,
         expr: TypeDefinition,
     ) -> Tuple[str, tuple]:
-        if not self.supports_type_definition(type(expr)):
+        if not issubclass(type(expr), self.supported_type_definitions()):
             raise UnsupportedFeatureError(
                 self.name,
                 f"TYPE definition {expr.definition_kind}",
@@ -451,9 +391,7 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
             )
             return f"AS ({attributes})", ()
         if isinstance(expr, PostgresEnumTypeDefinition):
-            labels = ", ".join(
-                self._format_postgres_enum_value(label) for label in expr.labels
-            )
+            labels = ", ".join(self._format_postgres_enum_value(label) for label in expr.labels)
             return f"AS ENUM ({labels})", ()
         if isinstance(expr, PostgresRangeTypeDefinition):
             if expr.multirange_type_name is not None and self.version < (14, 0, 0):
@@ -488,7 +426,7 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
         expr: TypeAlterAction,
     ) -> Tuple[str, tuple]:
         self._validate_type_action_version(expr)
-        if not self.supports_type_alter_action(type(expr)):
+        if not isinstance(expr, self._POSTGRES_TYPE_ACTIONS):
             raise UnsupportedFeatureError(
                 self.name,
                 f"ALTER TYPE action {expr.action_kind}",
@@ -583,7 +521,9 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
                         raise ValueError("STORAGE property cannot be None")
                     rendered_value = self.format_identifier(value)
                 else:
-                    rendered_value = "NONE" if value is None else self._format_qualified_identifier(value)
+                    rendered_value = (
+                        "NONE" if value is None else self._format_qualified_identifier(value)
+                    )
                 clauses.append(f"{name} = {rendered_value}")
             return f"SET ({', '.join(clauses)})", ()
         raise UnsupportedFeatureError(

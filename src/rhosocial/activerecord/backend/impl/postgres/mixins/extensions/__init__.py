@@ -7,6 +7,15 @@ from .hstore import PostgresHstoreMixin
 from .ltree import PostgresLtreeMixin
 from .intarray import PostgresIntarrayMixin
 from .pg_trgm import PostgresPgTrgmMixin
+from .pgroonga import PostgresPgroongaMixin
+from .pg_hint_plan import PostgresHintedStatementsMixin, PostgresPgHintPlanMixin
+from .unaccent import PostgresUnaccentMixin
+from .amcheck import PostgresAmcheckMixin
+from .pageinspect import PostgresPageinspectMixin
+from .pgstattuple import PostgresPgstattupleMixin
+from .pg_logicalinspect import PostgresPgLogicalinspectMixin
+from .pg_jsonschema import PostgresPgJsonSchemaMixin
+from .timescaledb import PostgreTimescaleDBMixin
 from .earthdistance import PostgresEarthdistanceMixin
 from .tablefunc import PostgresTablefuncMixin
 from .pg_stat_statements import PostgresPgStatStatementsMixin
@@ -38,6 +47,16 @@ __all__ = [
     "PostgresLtreeMixin",
     "PostgresIntarrayMixin",
     "PostgresPgTrgmMixin",
+    "PostgresPgroongaMixin",
+    "PostgresHintedStatementsMixin",
+    "PostgresPgHintPlanMixin",
+    "PostgresUnaccentMixin",
+    "PostgresAmcheckMixin",
+    "PostgresPageinspectMixin",
+    "PostgresPgstattupleMixin",
+    "PostgresPgLogicalinspectMixin",
+    "PostgresPgJsonSchemaMixin",
+    "PostgreTimescaleDBMixin",
     "PostgresEarthdistanceMixin",
     "PostgresTablefuncMixin",
     "PostgresPgStatStatementsMixin",

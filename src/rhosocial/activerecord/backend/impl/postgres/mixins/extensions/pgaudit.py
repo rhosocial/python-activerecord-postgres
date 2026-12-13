@@ -19,6 +19,19 @@ class PostgresPgauditMixin:
     for audit setup, not data query function expressions.
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_pgaudit_gate(self, expr: object) -> bool:
+        """One check: pgaudit is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_pgaudit():
+            raise UnsupportedFeatureError(self.name, "pgaudit")
+        return True
+
     def supports_pgaudit(self) -> bool:
         """Check if pgaudit extension is available."""
         return self.is_extension_installed("pgaudit")
@@ -27,36 +40,36 @@ class PostgresPgauditMixin:
         """Check if pgaudit supports session auditing."""
         return self.check_extension_feature("pgaudit", "session")
 
-    def format_pgaudit_set_role(self, role: str) -> str:
-        """Format audit role assignment.
+    def render_pgaudit_set_role(self, expr: str) -> str:
+        """Format audit expr assignment.
 
         Args:
-            role: Audit role name
+            expr: Audit expr name
 
         Returns:
             SQL ALTER ROLE statement
         """
-        return f"ALTER ROLE {role} SET pgaudit.role = '{role}'"
+        return f"ALTER ROLE {expr} SET pgaudit.expr = '{expr}'"
 
-    def format_pgaudit_log_level(self, level: str = "log") -> str:
-        """Format audit log level configuration.
+    def render_pgaudit_log_level(self, expr: str = "log") -> str:
+        """Format audit log expr configuration.
 
         Args:
-            level: Log level (log, notice, info)
+            expr: Log expr (log, notice, info)
 
         Returns:
             SQL SET statement
         """
-        return f"SET pgaudit.log = '{level}'"
+        return f"SET pgaudit.log = '{expr}'"
 
-    def format_pgaudit_include_catalog(self, include: bool = True) -> str:
-        """Format include catalog statements.
+    def render_pgaudit_include_catalog(self, expr: bool = True) -> str:
+        """Format expr catalog statements.
 
         Args:
-            include: Include catalog statements
+            expr: Include catalog statements
 
         Returns:
             SQL SET statement
         """
-        inc = "all" if include else "none"
+        inc = "all" if expr else "none"
         return f"SET pgaudit.log_catalog = '{inc}'"

@@ -16,11 +16,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from rhosocial.activerecord.backend.errors import ConnectionError, QueryError
-from rhosocial.activerecord.backend.impl.postgres.cli import info as info_mod
 from rhosocial.activerecord.backend.impl.postgres.cli import introspect as introspect_mod
 from rhosocial.activerecord.backend.impl.postgres.cli import query as query_mod
 from rhosocial.activerecord.backend.impl.postgres.cli import status as status_mod
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
+from rhosocial.activerecord.backend.introspection.types import (
+    PartitionBound,
+    PartitionScheme,
+    PartitionState,
+)
 from rhosocial.activerecord.backend.introspection.status import (
     ConnectionInfo,
     DatabaseBriefInfo,
@@ -32,6 +36,12 @@ from rhosocial.activerecord.backend.introspection.status import (
     StorageInfo,
     UserInfo,
 )
+
+from support.rich_env import no_rich
+
+# The content assertions are this module's subject; the style-only smokes live
+# in ``test_cli_rich_smoke.py``. One environment at a time, not both halves.
+pytestmark = no_rich
 
 
 def _args(**overrides):
@@ -285,233 +295,6 @@ class TestStatusAsyncHandler:
 
 
 # ===========================================================================
-# info
-# ===========================================================================
-
-
-class TestInfoParser:
-    def test_defaults(self):
-        args = _subparser(info_mod.create_parser).parse_args([])
-        assert args.output == "table"
-        assert args.verbose == 0
-        assert args.version is None
-        assert args.rich_ascii is False
-
-    @pytest.mark.parametrize("output", info_mod.INFO_OUTPUT_CHOICES)
-    def test_output_choices(self, output):
-        assert _subparser(info_mod.create_parser).parse_args(["-o", output]).output == output
-
-    def test_output_rejects_csv(self):
-        with pytest.raises(SystemExit):
-            _subparser(info_mod.create_parser).parse_args(["-o", "csv"])
-
-    def test_version_and_verbosity(self):
-        args = _subparser(info_mod.create_parser).parse_args(["--version", "15.4.1", "-vv"])
-        assert args.version == "15.4.1"
-        assert args.verbose == 2
-
-
-class _Proto:
-    def supports_alpha(self):
-        return True
-
-    def supports_beta(self):
-        return False
-
-    def is_gamma_available(self):
-        return True
-
-    def supports_explain_format(self, fmt):
-        return fmt in ("TEXT", "JSON")
-
-    def supports_needs_arg(self, required):
-        return True
-
-    def helper_not_a_check(self):
-        return True
-
-
-class _ProtoDialect:
-    def supports_alpha(self):
-        return True
-
-    def supports_beta(self):
-        return 0
-
-    def is_gamma_available(self):
-        return 1
-
-    def supports_explain_format(self, fmt):
-        return fmt in ("TEXT", "JSON")
-
-    def supports_needs_arg(self, required):
-        return True
-
-
-class TestInfoHelpers:
-    @pytest.mark.parametrize(
-        "text,expected",
-        [
-            ("15.4.1", (15, 4, 1)),
-            ("13", (13, 0, 0)),
-            ("15.2", (15, 2, 0)),
-            ("9.6.1", (9, 6, 1)),
-            ("16.0.0", (16, 0, 0)),
-        ],
-    )
-    def test_parse_version(self, text, expected):
-        assert info_mod.parse_version(text) == expected
-
-    def test_get_protocol_support_methods(self):
-        assert info_mod.get_protocol_support_methods(_Proto) == [
-            "is_gamma_available",
-            "supports_alpha",
-            "supports_beta",
-            "supports_explain_format",
-            "supports_needs_arg",
-        ]
-
-    def test_check_protocol_support(self):
-        result = info_mod.check_protocol_support(_ProtoDialect(), _Proto)
-        assert result["supports_alpha"] is True
-        assert result["supports_beta"] is False
-        assert result["is_gamma_available"] is True
-        assert result["supports_needs_arg"] is False
-        explain = result["supports_explain_format"]
-        assert explain["supported"] == 2
-        assert explain["total"] == 6
-        assert explain["args"]["TEXT"] is True
-        assert explain["args"]["DOT"] is False
-
-    def test_check_protocol_support_missing_method(self):
-        class _Empty:
-            pass
-
-        result = info_mod.check_protocol_support(object(), _Proto)
-        assert set(result) == set(info_mod.get_protocol_support_methods(_Proto))
-        assert all(value is False for value in result.values())
-
-    @pytest.mark.parametrize(
-        "methods,expected",
-        [
-            ({"a": True, "b": False}, (1, 2)),
-            ({"a": {"supported": 2, "total": 6}}, (2, 6)),
-            ({"a": True, "b": {"supported": 3, "total": 3}}, (4, 4)),
-        ],
-    )
-    def test_calculate_protocol_stats(self, methods, expected):
-        assert info_mod._calculate_protocol_stats(methods) == expected
-
-    def test_build_protocol_info(self):
-        info = info_mod._build_protocol_info(_ProtoDialect(), "G", [_Proto], 0)
-        stats = info["_Proto"]
-        assert set(stats) == {"supported", "total", "percentage"}
-        assert stats["total"] == 10
-        assert stats["percentage"] == 40.0
-
-    def test_build_protocol_info_verbose_includes_methods(self):
-        info = info_mod._build_protocol_info(_ProtoDialect(), "G", [_Proto], 2)
-        assert "methods" in info["_Proto"]
-
-    @pytest.mark.parametrize(
-        "pct,expected",
-        [
-            (100, ("green", "[OK]")),
-            (75, ("yellow", "[~]")),
-            (25, ("red", "[~]")),
-            (0, ("red", "[X]")),
-        ],
-    )
-    def test_get_status_style(self, pct, expected):
-        assert info_mod._get_status_style(pct) == expected
-
-    @pytest.mark.parametrize(
-        "method,expected",
-        [("supports_explain_format", "explain format"), ("supports_x", "x")],
-    )
-    def test_format_method_display(self, method, expected):
-        assert info_mod._format_method_display(method) == expected
-
-    def test_constants(self):
-        assert info_mod.DIALECT_SPECIFIC_GROUPS == {"PostgreSQL Native", "PostgreSQL Extensions"}
-        assert info_mod.SUPPORT_METHOD_ALL_ARGS["supports_explain_format"] == [
-            "TEXT",
-            "JSON",
-            "XML",
-            "YAML",
-            "TREE",
-            "DOT",
-        ]
-
-
-class TestInfoHandle:
-    def test_default_version_without_connection(self, capsys):
-        args = _args(output="json", version=None)
-        with patch.object(info_mod, "create_provider") as factory, patch.object(
-            info_mod, "_build_protocol_info", return_value={}
-        ):
-            info_mod.handle(args)
-        factory.assert_called_once_with("json", ascii_borders=False)
-        payload = json.loads(capsys.readouterr().out)
-        assert payload["database"] == {
-            "type": "postgresql",
-            "version": "13.0.0",
-            "version_tuple": [13, 0, 0],
-            "connected": False,
-        }
-        assert payload["features"]["extensions"] == {}
-
-    def test_version_override(self, capsys):
-        args = _args(output="json", version="15.2.3")
-        with patch.object(info_mod, "create_provider"), patch.object(
-            info_mod, "_build_protocol_info", return_value={}
-        ):
-            info_mod.handle(args)
-        payload = json.loads(capsys.readouterr().out)
-        assert payload["database"]["version"] == "15.2.3"
-        assert payload["database"]["version_tuple"] == [15, 2, 3]
-
-    def test_connected_path_reports_extensions(self, capsys):
-        dialect = PostgresDialect(version=(15, 2, 3))
-        ext = SimpleNamespace(installed=True, available=True, version="1.3", schema="public")
-        dialect._extensions = {"pgcrypto": ext}
-        backend = MagicMock()
-        backend.dialect = dialect
-        backend.get_server_version.return_value = (15, 2, 3)
-        args = _args(output="json", database="mydb")
-        with patch.object(info_mod, "create_provider"), patch.object(
-            info_mod, "_build_protocol_info", return_value={}
-        ), patch.object(info_mod, "resolve_connection_config_from_args", return_value="cfg"), patch(
-            "rhosocial.activerecord.backend.impl.postgres.backend.PostgresBackend",
-            return_value=backend,
-        ) as backend_cls:
-            info_mod.handle(args)
-        backend_cls.assert_called_once_with(connection_config="cfg")
-        payload = json.loads(capsys.readouterr().out)
-        assert payload["database"]["connected"] is True
-        assert payload["database"]["version"] == "15.2.3"
-        assert payload["features"]["extensions"]["pgcrypto"] == {
-            "installed": True,
-            "available": True,
-            "version": "1.3",
-            "schema": "public",
-        }
-        backend.disconnect.assert_called_once_with()
-
-    def test_connection_failure_falls_back_to_defaults(self, capsys):
-        args = _args(output="json", database="mydb", version="14.1.0")
-        with patch.object(info_mod, "create_provider"), patch.object(
-            info_mod, "_build_protocol_info", return_value={}
-        ), patch.object(
-            info_mod, "resolve_connection_config_from_args", side_effect=RuntimeError("no db")
-        ):
-            info_mod.handle(args)
-        payload = json.loads(capsys.readouterr().out)
-        assert payload["database"]["connected"] is False
-        assert payload["database"]["version"] == "14.1.0"
-
-
-# ===========================================================================
 # introspect
 # ===========================================================================
 
@@ -699,7 +482,7 @@ _SYNC_CASES = [
         False,
     ),
     ("sequences", None, "list_sequences", dict(schema=None), "Sequences", False),
-    ("partitions", "orders", "list_partitions", dict(schema=None), "Partitions of orders", False),
+    ("partitions", "orders", "get_partition_state", dict(schema=None), "Partitions of orders", True),
     ("routines", None, "list_routines", dict(schema=None, routine_name=None), "Routines", False),
     ("types", None, "list_types", dict(schema=None, type_name=None), "Types", False),
     (
@@ -755,6 +538,13 @@ class TestIntrospectSyncHandler:
         backend = MagicMock()
         backend._connection = False
         sample = [{"k": "v"}]
+        if method == "get_partition_state":
+            # The family reads the neutral state's scheme, so the fake answers
+            # a PartitionState rather than the bare listing it used to.
+            sample = PartitionState(
+                scheme=PartitionScheme.RANGE,
+                bounds=(PartitionBound(name="orders_p2026_11"),),
+            )
         getattr(backend.introspector, method).return_value = sample
         provider = MagicMock()
         introspect_mod._handle_introspect_sync(_args(type=kind, name=name), backend, provider)
@@ -764,14 +554,29 @@ class TestIntrospectSyncHandler:
             "list_columns",
             "list_indexes",
             "list_foreign_keys",
-            "list_partitions",
+            "get_partition_state",
             "list_column_data_profiles",
         ):
             getattr(backend.introspector, method).assert_called_once_with(name, **kwargs)
         else:
             getattr(backend.introspector, method).assert_called_once_with(**kwargs)
         expected = [sample] if wrapped else sample
-        provider.display_results.assert_called_once_with(expected, title=title)
+        provider.display_results.assert_called_once_with(
+            introspect_mod._serialize_for_output(expected), title=title
+        )
+
+    def test_partitions_reports_an_unpartitioned_table(self):
+        """``scheme=None`` is the "not partitioned" answer; ``None`` is not one."""
+        backend = MagicMock()
+        backend._connection = False
+        backend.introspector.get_partition_state.return_value = PartitionState(
+            scheme=None
+        )
+        with pytest.raises(SystemExit) as exc:
+            introspect_mod._handle_introspect_sync(
+                _args(type="partitions", name="users"), backend, MagicMock()
+            )
+        assert exc.value.code == 1
 
     def test_extensions_family(self):
         backend = MagicMock()
@@ -900,11 +705,13 @@ class TestIntrospectAsyncHandler:
         provider.display_results.assert_called_once_with([{"value": 2}], title="Values of t.c")
 
     async def test_async_unsupported_capability_exits(self):
+        class NoTableIntrospectionDialect(PostgresDialect):
+            def supports_table_introspection(self) -> bool:
+                return False
+
         backend = AsyncMock()
         backend._connection = False
-        dialect = MagicMock()
-        dialect.supports_table_introspection = MagicMock(return_value=False)
-        backend.dialect = dialect
+        backend.dialect = NoTableIntrospectionDialect(version=(16, 0))
         with pytest.raises(SystemExit) as exc:
             await introspect_mod._handle_introspect_async(
                 _args(type="tables"), backend, MagicMock()
@@ -1306,61 +1113,6 @@ class TestStatusRichDisplay:
         assert "WAL" not in out
 
 
-class TestInfoRichDisplay:
-    def _legacy_info(self):
-        return {
-            "postgresql": {"version": "16.0"},
-            "extensions": {
-                "pgcrypto": SimpleNamespace(
-                    installed=True, available=True, version="1.3", schema="public"
-                ),
-                "hstore": SimpleNamespace(
-                    installed=False, available=True, version="1.4", schema=None
-                ),
-            },
-            "protocols": {
-                "Query Features": {
-                    "ProtoA": {
-                        "percentage": 100.0,
-                        "supported": 1,
-                        "total": 1,
-                        "methods": {
-                            "supports_x": True,
-                            "supports_explain_format": {"args": {"TEXT": True, "YAML": False}},
-                        },
-                    }
-                },
-                "PostgreSQL Native": {"ProtoB": {"percentage": 0.0, "supported": 0, "total": 2}},
-            },
-        }
-
-    def test_connected_detailed_render(self, fake_rich):
-        extensions = self._legacy_info()["extensions"]
-        info_mod._display_info_rich(self._legacy_info(), 2, "16.0", extensions, is_connected=True)
-        out = " ".join(fake_rich.printed)
-        for label in (
-            "Environment Information",
-            "actual connection",
-            "Extension Support",
-            "Installed",
-            "Available (not installed)",
-            "Protocol Support",
-            "Detailed",
-            "dialect-specific",
-            "ProtoA",
-            "ProtoB",
-            "explain format",
-        ):
-            assert label in out
-
-    def test_disconnected_family_overview(self, fake_rich):
-        info_mod._display_info_rich(self._legacy_info(), 0, "13.0.0", None, is_connected=False)
-        out = " ".join(fake_rich.printed)
-        assert "default value" in out
-        assert "Family Overview" in out
-
-
-# ===========================================================================
 # introspect: remaining per-object and error branches
 # ===========================================================================
 

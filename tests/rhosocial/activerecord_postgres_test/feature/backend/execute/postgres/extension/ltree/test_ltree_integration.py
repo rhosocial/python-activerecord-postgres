@@ -28,13 +28,17 @@ from rhosocial.activerecord.backend.expression import (
     Column,
     CreateIndexStatement,
     OrderByClause,
-    RawSQL,
+    BinaryExpression,
     ColumnPrimaryKeyConstraint,
 )
 from rhosocial.activerecord.backend.expression.objects import Index, Table
 from rhosocial.activerecord.backend.expression.statements import ValuesSource
-from rhosocial.activerecord.backend.expression.core import Literal, FunctionCall
+from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
+from rhosocial.activerecord.backend.expression.functions.function_call import FunctionCall
+from rhosocial.activerecord.backend.expression.functions import count
 from rhosocial.activerecord.backend.expression import cast
+from rhosocial.activerecord.backend.expression.sources import Subquery
+from rhosocial.activerecord.backend.impl.postgres.functions.ltree import ltree_literal
 from rhosocial.activerecord.backend.expression.predicates import (
     ComparisonPredicate,
     LogicalPredicate,
@@ -47,7 +51,13 @@ from rhosocial.activerecord.backend.expression.types import (
 from rhosocial.activerecord.backend.impl.postgres.expression.types import (
     PostgresSerialType,
     PostgresLtreeType,
+    PostgresLqueryType,
+    PostgresLtxtqueryType,
 )
+
+
+def _typed_ltree_value(dialect, value, target_type=PostgresLtreeType):
+    return cast(dialect, ltree_literal(dialect, value), target_type(dialect))
 
 
 # --- Sync fixture and tests ---
@@ -94,11 +104,11 @@ def ltree_env(postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "Top"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.Science"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.Science.Physics"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.History"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.Science"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.Science.Physics"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.History"), PostgresLtreeType(dialect))],
             ],
         ),
     )
@@ -133,22 +143,22 @@ def ltree_env(postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "root"), PostgresLtreeType(dialect)), Literal(dialect, "Root")],
+                [cast(dialect, Parameter(dialect, "root"), PostgresLtreeType(dialect)), Parameter(dialect, "Root")],
                 [
-                    cast(dialect, Literal(dialect, "root.level1"), PostgresLtreeType(dialect)),
-                    Literal(dialect, "Level 1")
+                    cast(dialect, Parameter(dialect, "root.level1"), PostgresLtreeType(dialect)),
+                    Parameter(dialect, "Level 1")
                 ],
                 [
-                    cast(dialect, Literal(dialect, "root.level1.level2a"), PostgresLtreeType(dialect)),
-                    Literal(dialect, "Level 2a")
+                    cast(dialect, Parameter(dialect, "root.level1.level2a"), PostgresLtreeType(dialect)),
+                    Parameter(dialect, "Level 2a")
                 ],
                 [
-                    cast(dialect, Literal(dialect, "root.level1.level2b"), PostgresLtreeType(dialect)),
-                    Literal(dialect, "Level 2b")
+                    cast(dialect, Parameter(dialect, "root.level1.level2b"), PostgresLtreeType(dialect)),
+                    Parameter(dialect, "Level 2b")
                 ],
                 [
-                    cast(dialect, Literal(dialect, "root.other"), PostgresLtreeType(dialect)),
-                    Literal(dialect, "Other branch")
+                    cast(dialect, Parameter(dialect, "root.other"), PostgresLtreeType(dialect)),
+                    Parameter(dialect, "Other branch")
                 ],
             ],
         ),
@@ -182,7 +192,7 @@ def ltree_env(postgres_backend_single):
         columns=["path"],
         source=ValuesSource(
             dialect,
-            [[cast(dialect, Literal(dialect, "A.B.C.D"), PostgresLtreeType(dialect))]],
+            [[cast(dialect, Parameter(dialect, "A.B.C.D"), PostgresLtreeType(dialect))]],
         ),
     )
     sql, params = insert_func.to_sql()
@@ -215,9 +225,9 @@ def ltree_env(postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "a.b.c"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "a.b.d"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "x.y.z"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "a.b.c"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "a.b.d"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "x.y.z"), PostgresLtreeType(dialect))],
             ],
         ),
     )
@@ -263,9 +273,9 @@ def ltree_env(postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.Science.Physics"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.History"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.Science.Physics"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.History"), PostgresLtreeType(dialect))],
             ],
         ),
     )
@@ -300,10 +310,14 @@ class TestLtreeIntegration:
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
         # Test @> (ancestor) operator: does 'Top.Science' contain 'Top.Science.Astronomy'?
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        ancestor_expr = RawSQL(
-            dialect, "'Top.Science'::ltree @> path AS is_ancestor"
-        )
+        ancestor_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "@>",
+                _typed_ltree_value(dialect, "Top.Science"),
+                Column(dialect, "path"),
+            ),
+        ).as_("is_ancestor")
         query = QueryStatement(
             dialect=dialect,
             select=[ancestor_expr, Column(dialect, "path")],
@@ -311,7 +325,7 @@ class TestLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "path"),
-                cast(dialect, Literal(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
+                cast(dialect, Parameter(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
             ),
         )
         sql, params = query.to_sql()
@@ -320,10 +334,14 @@ class TestLtreeIntegration:
         assert result.data[0]['is_ancestor'] is True
 
         # 'Top.History' does not contain 'Top.Science.Astronomy'
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        not_ancestor_expr = RawSQL(
-            dialect, "'Top.History'::ltree @> path AS is_ancestor"
-        )
+        not_ancestor_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "@>",
+                _typed_ltree_value(dialect, "Top.History"),
+                Column(dialect, "path"),
+            ),
+        ).as_("is_ancestor")
         query2 = QueryStatement(
             dialect=dialect,
             select=[not_ancestor_expr, Column(dialect, "path")],
@@ -331,7 +349,7 @@ class TestLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "path"),
-                cast(dialect, Literal(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
+                cast(dialect, Parameter(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
             ),
         )
         sql2, params2 = query2.to_sql()
@@ -340,10 +358,14 @@ class TestLtreeIntegration:
         assert result2.data[0]['is_ancestor'] is False
 
         # Test <@ (descendant) operator
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        descendant_expr = RawSQL(
-            dialect, "path <@ 'Top.Science'::ltree AS is_descendant"
-        )
+        descendant_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "<@",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "Top.Science"),
+            ),
+        ).as_("is_descendant")
         query3 = QueryStatement(
             dialect=dialect,
             select=[descendant_expr, Column(dialect, "path")],
@@ -351,7 +373,7 @@ class TestLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "path"),
-                cast(dialect, Literal(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
+                cast(dialect, Parameter(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
             ),
         )
         sql3, params3 = query3.to_sql()
@@ -360,11 +382,15 @@ class TestLtreeIntegration:
         assert result3.data[0]['is_descendant'] is True
 
         # Test ~ (lquery match) operator: find paths matching pattern
-        # Use Literal in SELECT to compute the match, then filter in Python
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        match_expr = RawSQL(
-            dialect, "path ~ 'Top.Science.*'::lquery AS matches"
-        )
+        # Use Parameter in SELECT to compute the match, then filter in Python
+        match_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "~",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "Top.Science.*", PostgresLqueryType),
+            ),
+        ).as_("matches")
         query4 = QueryStatement(
             dialect=dialect,
             select=[Column(dialect, "path"), match_expr],
@@ -386,11 +412,15 @@ class TestLtreeIntegration:
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
         # Find all ancestors of 'root.level1.level2a'
-        # Use @> operator via Literal in SELECT, then filter in Python
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        ancestor_expr = RawSQL(
-            dialect, "path @> 'root.level1.level2a'::ltree AS is_ancestor"
-        )
+        # Use @> operator via Parameter in SELECT, then filter in Python
+        ancestor_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "@>",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "root.level1.level2a"),
+            ),
+        ).as_("is_ancestor")
         query = QueryStatement(
             dialect=dialect,
             select=[Column(dialect, "path"), Column(dialect, "label"), ancestor_expr],
@@ -407,10 +437,14 @@ class TestLtreeIntegration:
         assert 'Level 2a' in labels
 
         # Find all descendants of 'root.level1'
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        descendant_expr = RawSQL(
-            dialect, "path <@ 'root.level1'::ltree AS is_descendant"
-        )
+        descendant_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "<@",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "root.level1"),
+            ),
+        ).as_("is_descendant")
         query2 = QueryStatement(
             dialect=dialect,
             select=[Column(dialect, "path"), Column(dialect, "label"), descendant_expr],
@@ -443,7 +477,7 @@ class TestLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "id"),
-                Literal(dialect, 1),
+                Parameter(dialect, 1),
             ),
         )
         sql, params = query.to_sql()
@@ -455,8 +489,8 @@ class TestLtreeIntegration:
         subpath_func = FunctionCall(
             dialect, "subpath",
             Column(dialect, "path"),
-            Literal(dialect, 0),
-            Literal(dialect, 2),
+            Parameter(dialect, 0),
+            Parameter(dialect, 2),
         ).as_("sub")
         query2 = QueryStatement(
             dialect=dialect,
@@ -465,7 +499,7 @@ class TestLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "id"),
-                Literal(dialect, 1),
+                Parameter(dialect, 1),
             ),
         )
         sql2, params2 = query2.to_sql()
@@ -478,7 +512,7 @@ class TestLtreeIntegration:
         subpath_func2 = FunctionCall(
             dialect, "subpath",
             Column(dialect, "path"),
-            Literal(dialect, 2),
+            Parameter(dialect, 2),
         ).as_("sub")
         query3 = QueryStatement(
             dialect=dialect,
@@ -487,7 +521,7 @@ class TestLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "id"),
-                Literal(dialect, 1),
+                Parameter(dialect, 1),
             ),
         )
         sql3, params3 = query3.to_sql()
@@ -502,22 +536,21 @@ class TestLtreeIntegration:
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
         # Verify index exists
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
         query = QueryStatement(
             dialect=dialect,
-            select=[RawSQL(dialect, "COUNT(*) AS cnt")],
+            select=[count(dialect, "*", alias="cnt")],
             from_=Table(dialect, "pg_indexes"),
             where=LogicalPredicate(
             dialect, "AND",
                 ComparisonPredicate(
                     dialect, "=",
                     Column(dialect, "tablename"),
-                    Literal(dialect, "test_ltree_idx"),
+                    Parameter(dialect, "test_ltree_idx"),
                 ),
                 ComparisonPredicate(
                     dialect, "=",
                     Column(dialect, "indexname"),
-                    Literal(dialect, "idx_ltree_path"),
+                    Parameter(dialect, "idx_ltree_path"),
                 ),
             ),
         )
@@ -526,11 +559,15 @@ class TestLtreeIntegration:
         assert result.data is not None
         assert result.data[0]['cnt'] >= 1
 
-        # Insert data and query using index - use Literal for <@ operator in SELECT
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        descendant_expr = RawSQL(
-            dialect, "path <@ 'a.b'::ltree AS is_descendant"
-        )
+        # Insert data and query using index - use Parameter for <@ operator in SELECT
+        descendant_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "<@",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "a.b"),
+            ),
+        ).as_("is_descendant")
         query2 = QueryStatement(
             dialect=dialect,
             select=[Column(dialect, "path"), descendant_expr],
@@ -549,10 +586,14 @@ class TestLtreeIntegration:
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
         # @ operator with ltxtquery: paths matching 'Science & Astronomy'
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        match_expr = RawSQL(
-            dialect, "path @ 'Science & Astronomy'::ltxtquery AS matches"
-        )
+        match_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "@",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "Science & Astronomy", PostgresLtxtqueryType),
+            ),
+        ).as_("matches")
         query = QueryStatement(
             dialect=dialect,
             select=[Column(dialect, "path"), match_expr],
@@ -612,11 +653,11 @@ async def async_ltree_env(async_postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "Top"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.Science"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.Science.Physics"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.History"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.Science"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.Science.Physics"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.History"), PostgresLtreeType(dialect))],
             ],
         ),
     )
@@ -651,22 +692,22 @@ async def async_ltree_env(async_postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "root"), PostgresLtreeType(dialect)), Literal(dialect, "Root")],
+                [cast(dialect, Parameter(dialect, "root"), PostgresLtreeType(dialect)), Parameter(dialect, "Root")],
                 [
-                    cast(dialect, Literal(dialect, "root.level1"), PostgresLtreeType(dialect)),
-                    Literal(dialect, "Level 1")
+                    cast(dialect, Parameter(dialect, "root.level1"), PostgresLtreeType(dialect)),
+                    Parameter(dialect, "Level 1")
                 ],
                 [
-                    cast(dialect, Literal(dialect, "root.level1.level2a"), PostgresLtreeType(dialect)),
-                    Literal(dialect, "Level 2a")
+                    cast(dialect, Parameter(dialect, "root.level1.level2a"), PostgresLtreeType(dialect)),
+                    Parameter(dialect, "Level 2a")
                 ],
                 [
-                    cast(dialect, Literal(dialect, "root.level1.level2b"), PostgresLtreeType(dialect)),
-                    Literal(dialect, "Level 2b")
+                    cast(dialect, Parameter(dialect, "root.level1.level2b"), PostgresLtreeType(dialect)),
+                    Parameter(dialect, "Level 2b")
                 ],
                 [
-                    cast(dialect, Literal(dialect, "root.other"), PostgresLtreeType(dialect)),
-                    Literal(dialect, "Other branch")
+                    cast(dialect, Parameter(dialect, "root.other"), PostgresLtreeType(dialect)),
+                    Parameter(dialect, "Other branch")
                 ],
             ],
         ),
@@ -700,7 +741,7 @@ async def async_ltree_env(async_postgres_backend_single):
         columns=["path"],
         source=ValuesSource(
             dialect,
-            [[cast(dialect, Literal(dialect, "A.B.C.D"), PostgresLtreeType(dialect))]],
+            [[cast(dialect, Parameter(dialect, "A.B.C.D"), PostgresLtreeType(dialect))]],
         ),
     )
     sql, params = insert_func.to_sql()
@@ -733,9 +774,9 @@ async def async_ltree_env(async_postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "a.b.c"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "a.b.d"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "x.y.z"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "a.b.c"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "a.b.d"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "x.y.z"), PostgresLtreeType(dialect))],
             ],
         ),
     )
@@ -781,9 +822,9 @@ async def async_ltree_env(async_postgres_backend_single):
         source=ValuesSource(
             dialect,
             [
-                [cast(dialect, Literal(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.Science.Physics"), PostgresLtreeType(dialect))],
-                [cast(dialect, Literal(dialect, "Top.History"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.Science.Physics"), PostgresLtreeType(dialect))],
+                [cast(dialect, Parameter(dialect, "Top.History"), PostgresLtreeType(dialect))],
             ],
         ),
     )
@@ -819,10 +860,14 @@ class TestAsyncLtreeIntegration:
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
         # Test @> (ancestor) operator: does 'Top.Science' contain 'Top.Science.Astronomy'?
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        ancestor_expr = RawSQL(
-            dialect, "'Top.Science'::ltree @> path AS is_ancestor"
-        )
+        ancestor_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "@>",
+                _typed_ltree_value(dialect, "Top.Science"),
+                Column(dialect, "path"),
+            ),
+        ).as_("is_ancestor")
         query = QueryStatement(
             dialect=dialect,
             select=[ancestor_expr, Column(dialect, "path")],
@@ -830,7 +875,7 @@ class TestAsyncLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "path"),
-                cast(dialect, Literal(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
+                cast(dialect, Parameter(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
             ),
         )
         sql, params = query.to_sql()
@@ -839,10 +884,14 @@ class TestAsyncLtreeIntegration:
         assert result.data[0]['is_ancestor'] is True
 
         # 'Top.History' does not contain 'Top.Science.Astronomy'
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        not_ancestor_expr = RawSQL(
-            dialect, "'Top.History'::ltree @> path AS is_ancestor"
-        )
+        not_ancestor_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "@>",
+                _typed_ltree_value(dialect, "Top.History"),
+                Column(dialect, "path"),
+            ),
+        ).as_("is_ancestor")
         query2 = QueryStatement(
             dialect=dialect,
             select=[not_ancestor_expr, Column(dialect, "path")],
@@ -850,7 +899,7 @@ class TestAsyncLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "path"),
-                cast(dialect, Literal(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
+                cast(dialect, Parameter(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
             ),
         )
         sql2, params2 = query2.to_sql()
@@ -859,10 +908,14 @@ class TestAsyncLtreeIntegration:
         assert result2.data[0]['is_ancestor'] is False
 
         # Test <@ (descendant) operator
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        descendant_expr = RawSQL(
-            dialect, "path <@ 'Top.Science'::ltree AS is_descendant"
-        )
+        descendant_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "<@",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "Top.Science"),
+            ),
+        ).as_("is_descendant")
         query3 = QueryStatement(
             dialect=dialect,
             select=[descendant_expr, Column(dialect, "path")],
@@ -870,7 +923,7 @@ class TestAsyncLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "path"),
-                cast(dialect, Literal(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
+                cast(dialect, Parameter(dialect, "Top.Science.Astronomy"), PostgresLtreeType(dialect)),
             ),
         )
         sql3, params3 = query3.to_sql()
@@ -879,10 +932,14 @@ class TestAsyncLtreeIntegration:
         assert result3.data[0]['is_descendant'] is True
 
         # Test ~ (lquery match) operator: find paths matching pattern
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        match_expr = RawSQL(
-            dialect, "path ~ 'Top.Science.*'::lquery AS matches"
-        )
+        match_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "~",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "Top.Science.*", PostgresLqueryType),
+            ),
+        ).as_("matches")
         query4 = QueryStatement(
             dialect=dialect,
             select=[Column(dialect, "path"), match_expr],
@@ -905,10 +962,14 @@ class TestAsyncLtreeIntegration:
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
         # Find all ancestors of 'root.level1.level2a'
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        ancestor_expr = RawSQL(
-            dialect, "path @> 'root.level1.level2a'::ltree AS is_ancestor"
-        )
+        ancestor_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "@>",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "root.level1.level2a"),
+            ),
+        ).as_("is_ancestor")
         query = QueryStatement(
             dialect=dialect,
             select=[Column(dialect, "path"), Column(dialect, "label"), ancestor_expr],
@@ -925,10 +986,14 @@ class TestAsyncLtreeIntegration:
         assert 'Level 2a' in labels
 
         # Find all descendants of 'root.level1'
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        descendant_expr = RawSQL(
-            dialect, "path <@ 'root.level1'::ltree AS is_descendant"
-        )
+        descendant_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "<@",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "root.level1"),
+            ),
+        ).as_("is_descendant")
         query2 = QueryStatement(
             dialect=dialect,
             select=[Column(dialect, "path"), Column(dialect, "label"), descendant_expr],
@@ -962,7 +1027,7 @@ class TestAsyncLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "id"),
-                Literal(dialect, 1),
+                Parameter(dialect, 1),
             ),
         )
         sql, params = query.to_sql()
@@ -974,8 +1039,8 @@ class TestAsyncLtreeIntegration:
         subpath_func = FunctionCall(
             dialect, "subpath",
             Column(dialect, "path"),
-            Literal(dialect, 0),
-            Literal(dialect, 2),
+            Parameter(dialect, 0),
+            Parameter(dialect, 2),
         ).as_("sub")
         query2 = QueryStatement(
             dialect=dialect,
@@ -984,7 +1049,7 @@ class TestAsyncLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "id"),
-                Literal(dialect, 1),
+                Parameter(dialect, 1),
             ),
         )
         sql2, params2 = query2.to_sql()
@@ -997,7 +1062,7 @@ class TestAsyncLtreeIntegration:
         subpath_func2 = FunctionCall(
             dialect, "subpath",
             Column(dialect, "path"),
-            Literal(dialect, 2),
+            Parameter(dialect, 2),
         ).as_("sub")
         query3 = QueryStatement(
             dialect=dialect,
@@ -1006,7 +1071,7 @@ class TestAsyncLtreeIntegration:
             where=ComparisonPredicate(
                 dialect, "=",
                 Column(dialect, "id"),
-                Literal(dialect, 1),
+                Parameter(dialect, 1),
             ),
         )
         sql3, params3 = query3.to_sql()
@@ -1022,22 +1087,21 @@ class TestAsyncLtreeIntegration:
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
         # Verify index exists
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
         query = QueryStatement(
             dialect=dialect,
-            select=[RawSQL(dialect, "COUNT(*) AS cnt")],
+            select=[count(dialect, "*", alias="cnt")],
             from_=Table(dialect, "pg_indexes"),
             where=LogicalPredicate(
             dialect, "AND",
                 ComparisonPredicate(
                     dialect, "=",
                     Column(dialect, "tablename"),
-                    Literal(dialect, "test_ltree_idx_async"),
+                    Parameter(dialect, "test_ltree_idx_async"),
                 ),
                 ComparisonPredicate(
                     dialect, "=",
                     Column(dialect, "indexname"),
-                    Literal(dialect, "idx_ltree_path_async"),
+                    Parameter(dialect, "idx_ltree_path_async"),
                 ),
             ),
         )
@@ -1046,11 +1110,15 @@ class TestAsyncLtreeIntegration:
         assert result.data is not None
         assert result.data[0]['cnt'] >= 1
 
-        # Insert data and query using index - use Literal for <@ operator in SELECT
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        descendant_expr = RawSQL(
-            dialect, "path <@ 'a.b'::ltree AS is_descendant"
-        )
+        # Insert data and query using index - use Parameter for <@ operator in SELECT
+        descendant_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "<@",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "a.b"),
+            ),
+        ).as_("is_descendant")
         query2 = QueryStatement(
             dialect=dialect,
             select=[Column(dialect, "path"), descendant_expr],
@@ -1070,10 +1138,14 @@ class TestAsyncLtreeIntegration:
         opts = ExecutionOptions(stmt_type=StatementType.DQL)
 
         # @ operator with ltxtquery: paths matching 'Science & Astronomy'
-        # TODO: Replace with ComparisonPredicate when it supports .as_() alias
-        match_expr = RawSQL(
-            dialect, "path @ 'Science & Astronomy'::ltxtquery AS matches"
-        )
+        match_expr = Subquery(
+            dialect,
+            BinaryExpression(
+                dialect, "@",
+                Column(dialect, "path"),
+                _typed_ltree_value(dialect, "Science & Astronomy", PostgresLtxtqueryType),
+            ),
+        ).as_("matches")
         query = QueryStatement(
             dialect=dialect,
             select=[Column(dialect, "path"), match_expr],

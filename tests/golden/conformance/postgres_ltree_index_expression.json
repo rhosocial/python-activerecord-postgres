@@ -1,0 +1,1 @@
+{"kind":"postgres_ltree_index_expression","params":{"name":"idx","table":{"kind":"table","params":{"name":"t","catalog_name":null,"schema_name":null,"catalog_need_quote":true,"schema_need_quote":true,"name_need_quote":true}},"columns":["c"],"index_type":null,"schema":null}}

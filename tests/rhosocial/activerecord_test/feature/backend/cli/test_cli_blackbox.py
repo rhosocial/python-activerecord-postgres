@@ -11,6 +11,13 @@ from rhosocial.activerecord.backend.impl.postgres.__main__ import main
 from support.postgres import get_scenario_raw
 
 import socket
+
+from support.rich_env import no_rich
+
+# These compare what the black-box command prints; with rich installed it
+# prints a table instead of JSON, so the module belongs to the no-rich run.
+pytestmark = no_rich
+
 COMMANDS = [
     "info", "query", "introspect", "status",
     "named-expression", "named-procedure", "named-procedure-graph",
@@ -100,4 +107,4 @@ class TestInfo:
     def test_info(self):
         out, _, exc = run_cli(["info"])
         assert exc is None
-        assert "PostgreSQL" in out or "postgres" in out
+        assert "Postgres" in out

@@ -11,7 +11,6 @@ This package organizes PostgreSQL-specific mixins by category:
 - extensions: Extension mixins (pgvector, postgis, hstore, etc.)
 """
 
-from .integer_auto_increment_column_suggestion import PostgresIntegerAutoIncrementColumnSuggestionMixin
 from .object_name import PostgresObjectNameMixin
 from .extension import PostgresExtensionMixin
 from .materialized_view import PostgresMaterializedViewMixin
@@ -21,13 +20,15 @@ from .dql import PostgresDQLMixin
 from .json import PostgresJSONMixin
 from .generated_column import PostgresGeneratedColumnMixin
 from .identity_column import PostgresIdentityColumnMixin
-from .auto_increment import PostgresAutoIncrementMixin
+from .auto_increment import PostgresAutoIncrementColumnMixin
 from .expression import PostgresExpressionMixin
 from .function import PostgresFunctionMixin
 from .literal import PostgresLiteralValueMixin
 
 # DDL mixins
 from .ddl.partition import PostgresPartitionMixin
+from .ddl.partition_maintenance import PostgresPartitionMaintenanceMixin
+from .ddl.subpartition_maintenance import PostgresSubpartitionMaintenanceMixin
 from .ddl.index import PostgresIndexMixin
 from .ddl.trigger import PostgresTriggerMixin
 from .ddl.comment import PostgresCommentMixin
@@ -72,6 +73,15 @@ from .extensions.hstore import PostgresHstoreMixin
 from .extensions.ltree import PostgresLtreeMixin
 from .extensions.intarray import PostgresIntarrayMixin
 from .extensions.pg_trgm import PostgresPgTrgmMixin
+from .extensions.pgroonga import PostgresPgroongaMixin
+from .extensions.pg_hint_plan import PostgresHintedStatementsMixin, PostgresPgHintPlanMixin
+from .extensions.unaccent import PostgresUnaccentMixin
+from .extensions.amcheck import PostgresAmcheckMixin
+from .extensions.pageinspect import PostgresPageinspectMixin
+from .extensions.pgstattuple import PostgresPgstattupleMixin
+from .extensions.pg_logicalinspect import PostgresPgLogicalinspectMixin
+from .extensions.pg_jsonschema import PostgresPgJsonSchemaMixin
+from .extensions.timescaledb import PostgreTimescaleDBMixin
 from .extensions.earthdistance import PostgresEarthdistanceMixin
 from .extensions.tablefunc import PostgresTablefuncMixin
 from .extensions.pg_stat_statements import PostgresPgStatStatementsMixin
@@ -99,7 +109,6 @@ from .extensions.address_standardizer import PostgresAddressStandardizerMixin
 from .query_optimization import PostgresQueryOptimizationMixin
 from .data_type import PostgresDataTypeMixin
 from .column_type import PostgresColumnTypeMixin
-from .data_type_suggestions import PostgresDataTypeSuggestionsMixin
 from .logical_replication import PostgresLogicalReplicationMixin
 from .parallel_query import PostgresParallelQueryMixin
 from .property_graph_query import PostgresPropertyGraphQueryMixin
@@ -138,7 +147,6 @@ from .show import PostgresShowMixin
 from .introspection import PostgresIntrospectionCapabilityMixin
 
 __all__ = [
-    'PostgresIntegerAutoIncrementColumnSuggestionMixin',
     # Core mixins
     "PostgresObjectNameMixin",
     "PostgresExtensionMixin",
@@ -149,12 +157,14 @@ __all__ = [
     "PostgresJSONMixin",
     "PostgresGeneratedColumnMixin",
     "PostgresIdentityColumnMixin",
-    "PostgresAutoIncrementMixin",
+    "PostgresAutoIncrementColumnMixin",
     "PostgresExpressionMixin",
     "PostgresFunctionMixin",
     "PostgresLiteralValueMixin",
     # DDL mixins
     "PostgresPartitionMixin",
+    "PostgresPartitionMaintenanceMixin",
+    "PostgresSubpartitionMaintenanceMixin",
     "PostgresIndexMixin",
     "PostgresTriggerMixin",
     "PostgresCommentMixin",
@@ -196,6 +206,16 @@ __all__ = [
     "PostgresLtreeMixin",
     "PostgresIntarrayMixin",
     "PostgresPgTrgmMixin",
+    "PostgresPgroongaMixin",
+    "PostgresHintedStatementsMixin",
+    "PostgresPgHintPlanMixin",
+    "PostgresUnaccentMixin",
+    "PostgresAmcheckMixin",
+    "PostgresPageinspectMixin",
+    "PostgresPgstattupleMixin",
+    "PostgresPgLogicalinspectMixin",
+    "PostgresPgJsonSchemaMixin",
+    "PostgreTimescaleDBMixin",
     "PostgresEarthdistanceMixin",
     "PostgresTablefuncMixin",
     "PostgresPgStatStatementsMixin",
@@ -222,7 +242,6 @@ __all__ = [
     "PostgresQueryOptimizationMixin",
     "PostgresDataTypeMixin",
     "PostgresColumnTypeMixin",
-    "PostgresDataTypeSuggestionsMixin",
     "PostgresLogicalReplicationMixin",
     "PostgresParallelQueryMixin",
     "PostgresPropertyGraphQueryMixin",

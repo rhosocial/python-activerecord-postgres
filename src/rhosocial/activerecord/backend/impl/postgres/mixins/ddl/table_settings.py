@@ -13,10 +13,10 @@ from typing import Optional, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.objects import Table
-from ...expression.ddl.table_settings import LoggingMode
+from ...expression.statements.ddl.table_settings import LoggingMode
 
 if TYPE_CHECKING:
-    from ...expression.ddl.table_settings import (
+    from ...expression.statements.ddl.table_settings import (
         PostgresAlterTableSettingsStatement,
     )
 
@@ -25,8 +25,11 @@ class PostgresAlterTableSettingsMixin:
     """PostgreSQL ALTER TABLE ... SET table-level settings implementation."""
 
     # ------------------------------------------------------------------ #
-    # Capability switches
+    # Support switches
     # ------------------------------------------------------------------ #
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_table_logging_switch(self) -> bool:
         """``SET LOGGED/UNLOGGED`` requires PostgreSQL 9.6+ (since 9.5)."""
         return self.version_at_least((9, 6, 0))

@@ -39,6 +39,9 @@ class PostgresNamespaceMixin(NamespaceMixin):
     """Spells a PostgreSQL name, and says which levels PostgreSQL has."""
 
     #: PostgreSQL joins namespace levels with a dot: ``app.public.users``.
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     separator: str = "."
 
     def supports_catalog(self) -> bool:
@@ -66,14 +69,14 @@ class PostgresNamespaceMixin(NamespaceMixin):
         """
         return True
 
-    def validate_catalog_name(self, expr: "SchemaObject") -> None:
+    def validate_catalog_name(self, expr: "SchemaObject") -> bool:
         """Accept any non-empty database name.
 
         The base schema object has already rejected empty and non-string slots,
         and PostgreSQL imposes no further database-name restriction that a schema
         object cannot express, so there is nothing left to refuse here.
         """
-        return None
+        return True
 
     def format_qualified_name(self, expr: "SchemaObject") -> Tuple[str, tuple]:
         """Build ``[database.][schema.]name``, each level quoted separately.

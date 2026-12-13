@@ -13,6 +13,9 @@ class PostgresArrayEnhancedMixin:
     array features beyond the standard ArraySupport protocol.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_array_type(self) -> bool:
         """PostgreSQL has native array types support."""
         return True  # Supported in all modern versions

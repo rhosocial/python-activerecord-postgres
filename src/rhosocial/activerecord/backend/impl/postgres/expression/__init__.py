@@ -5,16 +5,19 @@ PostgreSQL-specific expression classes.
 This module provides expression classes that are specific to PostgreSQL,
 such as advisory lock expressions, DDL statements, and row-level locking support.
 
-Directory structure:
-- advisory/    - Advisory lock expressions
-- locking.py   - Lock strength expressions
-- ddl/         - DDL statement expressions
+Directory structure (canonical first-level namespaces):
+- functions/     - Advisory-lock and standard-server function expressions
+- statements/    - DDL / DML statements (including statements/ddl/)
+- introspection/ - Catalog and server query nodes
+- query_parts/   - Hint helpers
+- value_types/   - Value wrappers and wildcards
+- column_types/  - Column definition types
+- types/         - DataType subclasses
 """
 
-from .status import (
+from .introspection.status import (
     PostgresSettingsQuery,
     PostgresActivityCountQuery,
-    PostgresShowStatement,
     PostgresDatabaseListQuery,
     PostgresSchemaStatsQuery,
     PostgresCurrentDatabaseQuery,
@@ -34,27 +37,33 @@ from .status import (
     PostgresArchiveStatsQuery,
     PostgresExtensionListQuery,
 )
-from .enum_ import (
-    PostgresEnumType,
+from .statements.status import PostgresShowStatement
+from .statements.enum_ import PostgresEnumType
+from .introspection.enum_ import (
     PostgresEnumTypeExistsQuery,
     PostgresEnumTypeValuesQuery,
 )
-from .advisory import (
+from .functions.advisory import (
     PostgresAdvisoryLockExpression,
     PostgresAdvisoryUnlockExpression,
     PostgresAdvisoryUnlockAllExpression,
     PostgresTryAdvisoryLockExpression,
     AdvisoryLockType,
 )
-from .wildcard import PostgresRowCountWildcard
-from .copy import (
+from .value_types.wildcard import PostgresRowCountWildcard
+from .statements.pg_stat import PostgresPgStatStatement
+from .statements.tablefunc import (
+    PostgresCrosstabWithDefinitionStatement,
+    PostgresConnectbyFullStatement,
+)
+from .statements.copy import (
     PostgresCopyFormat,
     PostgresCopyOnError,
     PostgresCopyLogVerbosity,
     PostgresCopyToStatement,
     PostgresCopyFromStatement,
 )
-from .ddl import (
+from .statements.ddl import (
     PostgresColumnStorage,
     PostgresColumnDefinition,
     PostgresColumnOptions,
@@ -71,6 +80,7 @@ from .ddl import (
     PostgresAlterIndexActionType,
     PostgresReindexStatement,
     PostgresCreateIndexExpression,
+    PostgresIndexType,
     PostgresIndexDefinition,
     PostgresDropIndexExpression,
     PostgresExcludeConstraint,
@@ -81,9 +91,9 @@ from .ddl import (
     PostgresMaterializedViewAlterAction,
     PostgresAlterMaterializedViewStatement,
     PostgresChangeMaterializedViewOwnerAction,
-    PostgresCreateMaterializedViewExpression,
+    PostgresCreateMaterializedViewStatement,
     PostgresDropMaterializedViewExpression,
-    PostgresRefreshMaterializedViewPgStatement,
+    PostgresRefreshMaterializedViewStatement,
     PostgresRenameMaterializedViewAction,
     PostgresResetMaterializedViewPropertiesAction,
     PostgresSetMaterializedViewPropertiesAction,
@@ -178,9 +188,29 @@ from .types import (
     PostgresCidrType,
 )
 
+from .statements.load_library import PostgresLoadLibraryExpression
+from .statements.hinted_statements import (
+    PostgresCreateTableAsStatement,
+    PostgresDeleteStatement,
+    PostgresExplainStatement,
+    PostgresInsertStatement,
+    PostgresQueryStatement,
+    PostgresUpdateStatement,
+)
+
 __all__ = [
+    "PostgresLoadLibraryExpression",
+    "PostgresCreateTableAsStatement",
+    "PostgresDeleteStatement",
+    "PostgresExplainStatement",
+    "PostgresInsertStatement",
+    "PostgresQueryStatement",
+    "PostgresUpdateStatement",
     "PostgresEnumType",
     "PostgresSettingsQuery",
+    "PostgresPgStatStatement",
+    "PostgresCrosstabWithDefinitionStatement",
+    "PostgresConnectbyFullStatement",
     "PostgresActivityCountQuery",
     "PostgresShowStatement",
     "PostgresDatabaseListQuery",
@@ -237,6 +267,7 @@ __all__ = [
     "PostgresAlterIndexActionType",
     "PostgresReindexStatement",
     "PostgresCreateIndexExpression",
+    "PostgresIndexType",
     "PostgresIndexDefinition",
     "PostgresDropIndexExpression",
     "PostgresExcludeConstraint",
@@ -247,9 +278,9 @@ __all__ = [
     "PostgresMaterializedViewAlterAction",
     "PostgresAlterMaterializedViewStatement",
     "PostgresChangeMaterializedViewOwnerAction",
-    "PostgresCreateMaterializedViewExpression",
+    "PostgresCreateMaterializedViewStatement",
     "PostgresDropMaterializedViewExpression",
-    "PostgresRefreshMaterializedViewPgStatement",
+    "PostgresRefreshMaterializedViewStatement",
     "PostgresRenameMaterializedViewAction",
     "PostgresResetMaterializedViewPropertiesAction",
     "PostgresSetMaterializedViewPropertiesAction",

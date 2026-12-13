@@ -1,0 +1,1 @@
+{"kind":"postgres_create_statistics_statement","params":{"name":"x","columns":[],"table_name":"x","schema":null,"statistics_type":null,"if_not_exists":false}}

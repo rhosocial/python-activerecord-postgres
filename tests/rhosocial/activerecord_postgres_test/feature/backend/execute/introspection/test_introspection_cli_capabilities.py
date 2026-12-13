@@ -19,7 +19,18 @@ from rhosocial.activerecord.backend.errors import ConnectionError, QueryError
 from rhosocial.activerecord.backend.impl.postgres.cli import introspect as introspect_mod
 from rhosocial.activerecord.backend.impl.postgres.cli.introspect import INTROSPECT_TYPES
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-from rhosocial.activerecord.backend.introspection.types import JoinCoverage
+from rhosocial.activerecord.backend.introspection.types import (
+    JoinCoverage,
+    PartitionBound,
+    PartitionScheme,
+    PartitionState,
+)
+
+from support.rich_env import no_rich
+
+# These assertions read the JSON the CLI prints; with rich installed the same
+# commands render a table instead, so the module belongs to the no-rich run.
+pytestmark = no_rich
 
 
 def parse_introspect_args(argv):
@@ -116,13 +127,16 @@ class FakeIntrospector:
     # The schema-object families added for catalogue coverage. Each answers a
     # listing; the optional name narrows rather than selects.
 
-    def list_partitions(
-        self, table_name, schema=None, include_partitions=True, include_statistics=True
-    ):
+    def get_partition_state(self, table_name, schema=None, include_stats=False):
         self._record(
-            "list_partitions", table_name, schema, include_partitions, include_statistics
+            "get_partition_state", table_name, schema, include_stats
         )
-        return [{"name": "orders_p2026_11", "table": table_name}]
+        # The neutral answer, not a bare listing: the CLI reads
+        # ``state.scheme is None`` to tell "not partitioned" from a scheme.
+        return PartitionState(
+            scheme=PartitionScheme.RANGE,
+            bounds=(PartitionBound(name="orders_p2026_11"),),
+        )
 
     def list_routines(self, schema=None, routine_name=None):
         self._record("list_routines", schema, routine_name)
@@ -273,7 +287,7 @@ _FIRST_CALL = {
     "extensions": "list_extensions",
     "materialized-views": "list_materialized_views",
     "sequences": "list_sequences",
-    "partitions": "list_partitions",
+    "partitions": "get_partition_state",
     "routines": "list_routines",
     "types": "list_types",
     "operators": "list_operators",
@@ -358,21 +372,18 @@ class TestTypeVocabulary:
     def test_every_family_the_dialect_answers_for_is_askable(self):
         """The other direction: no answerable family is left without a type.
 
-        A switch that returns False is a different statement. PostgreSQL
-        declares ``supports_partition_metadata_introspection`` because the
-        protocol asks every dialect, and on the versions that have it the
-        answer is True -- but partition metadata has no introspector question
-        of its own: it is read as part of the DDL a partitioned table carries,
-        so there is no family to list and no type to give it.
+        A switch that returns False is a different statement and stays out of
+        this set. ``supports_partition_metadata_introspection`` is answerable
+        on PG 10+, and ``partitions`` is the type it gates -- the listing asks
+        one parent table for its children and bounds, which is the question
+        the switch names.
         """
-        no_question = {"supports_partition_metadata_introspection"}
         dialect = PostgresDialect(version=(16, 0))
         answerable = {
             name
             for name in dir(PostgresDialect)
             if name.startswith("supports_")
             and name.endswith("_introspection")
-            and name not in no_question
             and name != "supports_introspection"
             and getattr(dialect, name)()
         }
@@ -385,7 +396,7 @@ class TestTypeVocabulary:
     def test_the_new_families_have_a_supported_switch(self):
         dialect = PostgresDialect(version=(16, 0))
         for switch in (
-            "supports_partition_introspection",
+            "supports_partition_metadata_introspection",
             "supports_routine_introspection",
             "supports_type_introspection",
             "supports_operator_introspection",
@@ -394,10 +405,18 @@ class TestTypeVocabulary:
         ):
             assert getattr(dialect, switch)() is True
 
-    def test_partition_info_delegates_to_the_family_switch(self):
+    def test_partitions_are_gated_by_the_core_partition_probe(self):
+        """One spelling: the partition protocol's probe, not a local alias.
+
+        ``supports_partition_info`` and ``supports_partition_introspection``
+        were backend-local names for the same PG 10+ fact; the family is now
+        gated by the probe core's ``PartitionSupport`` declares.
+        """
         dialect = PostgresDialect(version=(16, 0))
-        assert dialect.supports_partition_info() is True
-        assert PostgresDialect(version=(9, 6)).supports_partition_info() is False
+        assert dialect.supports_partition_metadata_introspection() is True
+        assert PostgresDialect(version=(9, 6)).supports_partition_metadata_introspection() is False
+        assert not hasattr(dialect, "supports_partition_info")
+        assert not hasattr(dialect, "supports_partition_introspection")
 
     def test_ddl_is_not_advertised_when_no_text_is_produced(self):
         """I-05: the family that returns None for ordinary tables says so."""
@@ -478,7 +497,7 @@ class TestTheFamiliesTheDialectAnswers:
 
     def test_partitions_asks_for_the_named_parent(self, run_cli):
         assert self._calls(run_cli, ["partitions", "orders"]) == [
-            ("list_partitions", "orders", None, True, True)
+            ("get_partition_state", "orders", None, False)
         ]
 
     def test_routines_list_and_narrow_by_name(self, run_cli):

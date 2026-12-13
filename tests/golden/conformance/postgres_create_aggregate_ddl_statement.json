@@ -1,0 +1,1 @@
+{"kind":"postgres_create_aggregate_ddl_statement","params":{"name":"x","sfunc":"x","stype":"x","schema":null,"finalfunc":null,"initcond":null}}

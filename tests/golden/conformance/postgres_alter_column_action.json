@@ -1,0 +1,1 @@
+{"kind":"postgres_alter_column_action","params":{"column_name":"x","operation":"SET DEFAULT","new_value":null,"cascade":false,"using":null}}

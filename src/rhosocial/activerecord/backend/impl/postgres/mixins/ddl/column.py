@@ -6,16 +6,22 @@ the ``ALTER COLUMN ... SET DATA TYPE ... USING`` conversion expression,
 which the core ``DDLColumnMixin`` does not emit.
 """
 
-from typing import Tuple
+from typing import Tuple, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import (
+        AlterColumnAction,
+    )
 
 
 class PostgresAlterColumnModifierMixin:
     """PostgreSQL IF [NOT] EXISTS qualifiers for ALTER TABLE actions.
 
-    PostgreSQL has supported these qualifiers since 9.6:
-      - ADD [COLUMN] [IF NOT EXISTS]
-      - DROP [COLUMN] [IF EXISTS]
-      - DROP CONSTRAINT [IF EXISTS]
+    PostgreSQL takes these qualifiers:
+      - ADD [COLUMN] [IF NOT EXISTS] (added in 9.6)
+      - DROP [COLUMN] [IF EXISTS] (present in the 9.5 synopsis; every
+        version this backend supports has it)
+      - DROP CONSTRAINT [IF EXISTS] (same as DROP COLUMN)
 
     The qualifiers are vendor extensions (not in ISO/IEC 9075-2 §11.10);
     applications opt in by passing ``if_not_exists`` / ``if_exists`` on
@@ -24,40 +30,58 @@ class PostgresAlterColumnModifierMixin:
     qualifier", matching the SQL standard form.
     """
 
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
+
     def supports_add_column_if_not_exists(self) -> bool:
-        """``ADD COLUMN IF NOT EXISTS`` is supported since PostgreSQL 9.6."""
-        return True
+        """``ADD COLUMN IF NOT EXISTS`` arrived in PostgreSQL 9.6."""
+        return self.version_at_least((9, 6, 0))
 
     def supports_drop_column_if_exists(self) -> bool:
-        """``DROP COLUMN IF EXISTS`` is supported since PostgreSQL 9.6."""
+        """``DROP COLUMN IF EXISTS`` is on every version this backend supports."""
         return True
 
     def supports_drop_constraint_if_exists(self) -> bool:
-        """``DROP CONSTRAINT IF EXISTS`` is supported since PostgreSQL 9.6."""
+        """``DROP CONSTRAINT IF EXISTS`` is on every version this backend supports."""
         return True
 
-    def format_add_column_action(self, action) -> Tuple[str, tuple]:
-        column_sql, column_params = self.format_column_definition(action.column)
-        if getattr(action, "if_not_exists", None) is True:
+    def format_add_column_action(self, expr) -> Tuple[str, tuple]:
+        column_sql, column_params = self.format_column_definition(expr.column)
+        if getattr(expr, "if_not_exists", None) is True:
             return f"ADD COLUMN IF NOT EXISTS {column_sql}", column_params
         return f"ADD COLUMN {column_sql}", column_params
 
-    def format_drop_column_action(self, action) -> Tuple[str, tuple]:
-        if getattr(action, "if_exists", None) is True:
-            return f"DROP COLUMN IF EXISTS {self.format_identifier(action.column_name)}", ()
-        return f"DROP COLUMN {self.format_identifier(action.column_name)}", ()
+    def format_drop_column_action(self, expr) -> Tuple[str, tuple]:
+        if getattr(expr, "if_exists", None) is True:
+            return f"DROP COLUMN IF EXISTS {self.format_identifier(expr.column_name)}", ()
+        return f"DROP COLUMN {self.format_identifier(expr.column_name)}", ()
 
-    def format_drop_table_constraint_action(self, action) -> Tuple[str, tuple]:
+    def format_drop_table_constraint_action(self, expr) -> Tuple[str, tuple]:
+        # PostgreSQL spells the drop by name only: the grammar is
+        # ``ALTER TABLE ... DROP CONSTRAINT [IF EXISTS] <name>``, with no
+        # ``DROP PRIMARY KEY`` / ``DROP UNIQUE (<cols>)`` form.  Core's resolver
+        # decides which address the action names the constraint by -- the name,
+        # or the declaration's kind -- and refuses an ambiguous address (a name
+        # plus a declaration that does not confirm it) before any spelling is
+        # attempted.  This formatter has no kind form, so ask for the name and
+        # refuse a kind address explicitly.
+        address = self._resolve_drop_constraint_address(expr)
+        if address != "name":
+            raise NotImplementedError(
+                f"{self.name} spells DROP CONSTRAINT by name only and does not "
+                f"override format_drop_table_constraint_action with a kind form; "
+                f"address the constraint by name instead."
+            )
         result = "DROP CONSTRAINT"
-        if getattr(action, "if_exists", None) is True:
+        if getattr(expr, "if_exists", None) is True:
             result = f"{result} IF EXISTS"
-        result = f"{result} {self.format_identifier(action.constraint_name)}"
-        if getattr(action, "cascade", None):
+        result = f"{result} {self.format_identifier(expr.constraint_name)}"
+        if getattr(expr, "cascade", None):
             result = f"{result} CASCADE"
         return result, ()
 
-    def format_alter_column_action(self, action) -> Tuple[str, tuple]:
-        """Format an ``ALTER COLUMN`` action, adding ``USING`` conversion.
+    def format_alter_column_action(self, expr: "AlterColumnAction") -> Tuple[str, tuple]:
+        """Format an ``ALTER COLUMN`` expr, adding ``USING`` conversion.
 
         The core ``DDLColumnMixin.format_alter_column_action`` renders the
         standard subclauses (SET/DROP DEFAULT, SET/DROP NOT NULL, and
@@ -67,7 +91,7 @@ class PostgresAlterColumnModifierMixin:
         from the PostgreSQL ``PostgresAlterColumnAction`` typed ``using`` field.
 
         Args:
-            action: An ``AlterColumnAction`` action (core ``ddl_alter`` module).
+            expr: An ``AlterColumnAction`` expr (core ``ddl_alter`` module).
 
         Returns:
             Tuple of (SQL string, params tuple).
@@ -77,17 +101,15 @@ class PostgresAlterColumnModifierMixin:
                 than ``SET DATA TYPE`` (the only one PostgreSQL allows it on).
 
         """
-        sql, params = super().format_alter_column_action(action)
-        using = getattr(action, "using", None)
+        sql, params = super().format_alter_column_action(expr)
+        using = getattr(expr, "using", None)
         if using is None:
             return sql, params
 
-        op = getattr(action, "operation", None)
+        op = getattr(expr, "operation", None)
         op_str = op.value if hasattr(op, "value") else str(op)
         if op_str != "SET DATA TYPE":
-            raise ValueError(
-                "USING conversion is only valid for ALTER COLUMN SET DATA TYPE"
-            )
+            raise ValueError("USING conversion is only valid for ALTER COLUMN SET DATA TYPE")
 
         using_sql, using_params = using.to_sql()
         core, sep, cascade = sql.partition(" CASCADE")

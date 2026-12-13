@@ -19,6 +19,19 @@ class PostgresILIKEMixin:
     artifact could then no longer say which class it meant.
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_ilike_gate(self, expr: object) -> bool:
+        """One check: ilike is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_ilike():
+            raise UnsupportedFeatureError(self.name, "ilike")
+        return True
+
     def supports_ilike(self) -> bool:
         return True
 
@@ -35,6 +48,8 @@ class PostgresILIKEMixin:
             Tuple of (SQL string, (pattern,) params tuple)
 
         """
+        self.validate_ilike_gate(expr)
+
         col_sql, _ = expr.column.to_sql()
 
         placeholder = self.p()
