@@ -9,9 +9,10 @@ chain.
 """
 import dataclasses
 import re
+from enum import Enum
 
 import pytest
-from rhosocial.activerecord.backend.expression import Column
+from rhosocial.activerecord.backend.expression import BaseExpression, Column
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.predicates import ComparisonPredicate
 from rhosocial.activerecord.backend.expression.statements import (
@@ -60,7 +61,25 @@ from rhosocial.activerecord.backend.suggestion.protocols import (
     TableConstraintChangeSuggestionSupport,
     TableIndexChangeSuggestionSupport,
 )
-from rhosocial.activerecord.migration.schema_change import _freeze
+
+
+def _freeze(value):
+    """Comparable form of a declaration value, without rendering SQL."""
+    if value is None or isinstance(value, (str, int, float, bool, bytes, tuple)):
+        return value
+    if isinstance(value, Enum):
+        return ("enum", type(value).__name__, value.name)
+    if isinstance(value, BaseExpression):
+        try:
+            return ("params", _freeze(value.get_params()))
+        except Exception:  # pragma: no cover - an expression without parameters
+            return ("repr", repr(value))
+    if isinstance(value, (list, set, frozenset)):
+        return tuple(_freeze(item) for item in value)
+    if isinstance(value, dict):
+        return tuple(sorted((str(key), _freeze(item)) for key, item in value.items()))
+    return ("repr", repr(value))
+
 
 CASES = [
     (ColumnReorderSuggestionSupport, ColumnReorderSuggestion, "suggest_column_reorder"),
