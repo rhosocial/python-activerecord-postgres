@@ -11,6 +11,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from rhosocial.activerecord.backend.expression import (
+    Column,
+    ComparisonPredicate,
+    Parameter,
+)
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnConstraint,
@@ -459,6 +464,60 @@ def test_merge_is_shadow_with_one_copy_per_source(dialect):
         'ALTER TABLE "orders_stg" RENAME TO "orders"'
     ]
     assert all(step.statement is not None for step in answer.steps)
+
+
+def test_split_copies_carry_each_branch_rule_as_its_source_filter(dialect):
+    left = ComparisonPredicate(
+        dialect, "=", Column(dialect, "region"), Parameter(dialect, "a")
+    )
+    right = ComparisonPredicate(
+        dialect, "=", Column(dialect, "region"), Parameter(dialect, "b")
+    )
+    answer = dialect.suggest_table_reshape(
+        TableReshapeRequest(
+            ReshapeMode.SPLIT,
+            (Table(dialect, "orders"),),
+            (Table(dialect, "orders_a"), Table(dialect, "orders_b")),
+            staging_names=("orders_a_stg", "orders_b_stg"),
+            split_rules=(left, right),
+        )
+    )
+
+    assert [copy.source_filter for copy in answer.copies] == [left, right]
+
+
+def test_merge_copies_carry_each_source_rule_as_its_source_filter(dialect):
+    first = ComparisonPredicate(
+        dialect, ">=", Column(dialect, "year"), Parameter(dialect, 2024)
+    )
+    second = ComparisonPredicate(
+        dialect, ">=", Column(dialect, "year"), Parameter(dialect, 2025)
+    )
+    answer = dialect.suggest_table_reshape(
+        TableReshapeRequest(
+            ReshapeMode.MERGE,
+            (Table(dialect, "orders_eu"), Table(dialect, "orders_us")),
+            (Table(dialect, "orders"),),
+            staging_names=("orders_stg",),
+            merge_rules=(first, second),
+        )
+    )
+
+    assert [copy.source_filter for copy in answer.copies] == [first, second]
+
+
+def test_opaque_rules_leave_the_source_filter_unset(dialect):
+    answer = dialect.suggest_table_reshape(
+        TableReshapeRequest(
+            ReshapeMode.SPLIT,
+            (Table(dialect, "orders"),),
+            (Table(dialect, "orders_a"), Table(dialect, "orders_b")),
+            staging_names=("orders_a_stg", "orders_b_stg"),
+            split_rules=("region = 'a'", "region = 'b'"),
+        )
+    )
+
+    assert all(copy.source_filter is None for copy in answer.copies)
 
 
 def test_split_with_one_partition_description_is_refused(dialect):

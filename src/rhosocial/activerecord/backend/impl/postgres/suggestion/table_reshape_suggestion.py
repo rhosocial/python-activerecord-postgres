@@ -622,6 +622,11 @@ class PostgresTableReshapeSuggestionMixin:
             chunk_key=request.chunk_key,
             batch_limit=request.batch_size if request.batch_size is not None else 1000,
             order_key=request.order_key,
+            source_filter=(
+                request.source_filter
+                if hasattr(request.source_filter, "to_sql")
+                else None
+            ),
             identity_policy=identity,
             requires_quiesce=not request.online,
             requires_data=True,
