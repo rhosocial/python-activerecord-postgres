@@ -30,12 +30,13 @@ from dataclasses import replace
 
 from ....dialect.protocols import TransactionalDDLSupport
 from ....expression import BaseExpression
-from ....expression.objects import Table
+from ....expression.objects import Table, View
 from ....suggestion import (
     ChangePointFallback,
     DataCopyRequest,
     DataCopyRoute,
     DataCopySuggestion,
+    DependentObject,
     DependentsPolicy,
     IdentityPolicy,
     NativeRebuildPlan,
@@ -218,24 +219,48 @@ class PostgresTableReshapeSuggestionMixin:
                     ),
                 )
 
+        dependent_drops = []
+        dependent_recreates = []
         if request.dependents:
-            return TableReshapeSuggestion(
-                status=SuggestionAnswerStatus.REFUSED,
-                state=SuggestionValueState.ABSENT,
-                mode=request.mode,
-                route=ReshapeRoute.SHADOW,
-                dependents_policy=DependentsPolicy.BLOCK,
-                reason=(
-                    "PostgreSQL bind a dependent object to the table's OID; the "
-                    "rename-based swap would leave it pointing at the backup, "
-                    "not the new table under the old name"
-                ),
-                alternatives=(
-                    ChangePointFallback.AUTHORISED_PLAN,
-                    ChangePointFallback.MIGRATION,
-                ),
-                property_reports=suggestion_property_reports(requested, ()),
+            from ....expression.statements import (
+                CreateViewStatement,
+                DropViewStatement,
+                QueryStatement,
             )
+
+            for dependent in request.dependents:
+                if (
+                    not isinstance(dependent, DependentObject)
+                    or dependent.kind != "view"
+                    or not isinstance(dependent.definition, QueryStatement)
+                ):
+                    return TableReshapeSuggestion(
+                        status=SuggestionAnswerStatus.REFUSED,
+                        state=SuggestionValueState.ABSENT,
+                        mode=request.mode,
+                        route=ReshapeRoute.SHADOW,
+                        dependents_policy=DependentsPolicy.BLOCK,
+                        reason=(
+                            "PostgreSQL can rebuild a dependent view only from a "
+                            "DependentObject(kind='view', definition=<QueryStatement>); "
+                            "any other dependent is blocked rather than followed"
+                        ),
+                        alternatives=(
+                            ChangePointFallback.AUTHORISED_PLAN,
+                            ChangePointFallback.MIGRATION,
+                        ),
+                        property_reports=suggestion_property_reports(requested, ()),
+                    )
+                dependent_drops.append(
+                    DropViewStatement(self, view=View(self, dependent.name))
+                )
+                dependent_recreates.append(
+                    CreateViewStatement(
+                        self,
+                        view=View(self, dependent.name),
+                        query=dependent.definition,
+                    )
+                )
 
         route = (
             ReshapeRoute.SHADOW
@@ -424,26 +449,32 @@ class PostgresTableReshapeSuggestionMixin:
                     or (ChangePointFallback.SUPPLY_DECLARATION,),
                     property_reports=suggestion_property_reports(requested, ()),
                 )
-            if backup_forward and not swaps:
-                # The source backups ride on the first swap, which the
-                # executor drives; a separate SWAP_BEFORE step would be
-                # planned but never run.
+            if not swaps and (backup_forward or dependent_drops):
+                # The source backups and the dependent drops ride on the first
+                # swap, which the executor drives; a separate SWAP_BEFORE step
+                # would be planned but never run.
                 swap = replace(
                     swap,
                     steps=tuple(
                         ReshapeStep(ReshapeStepRole.SWAP_BEFORE, statement)
-                        for statement in backup_forward
+                        for statement in dependent_drops + backup_forward
                     )
                     + swap.steps,
-                    statements=tuple(backup_forward) + swap.statements,
+                    statements=tuple(dependent_drops + backup_forward)
+                    + swap.statements,
                     rollback_statements=swap.rollback_statements
-                    + tuple(reversed(backup_inverse)),
+                    + tuple(reversed(backup_inverse))
+                    + tuple(dependent_recreates),
                 )
             swaps.append(swap)
             for step in swap.steps:
                 swap_steps.append(step)
 
-        steps = create_steps + copy_steps + swap_steps
+        post_swap_steps = [
+            ReshapeStep(ReshapeStepRole.POST_SWAP, statement)
+            for statement in dependent_recreates
+        ]
+        steps = create_steps + copy_steps + swap_steps + post_swap_steps
 
         return TableReshapeSuggestion(
             status=SuggestionAnswerStatus.SATISFIED,
@@ -462,7 +493,11 @@ class PostgresTableReshapeSuggestionMixin:
             window="0",
             requires_quiesce=True,
             requires_data=True,
-            dependents_policy=DependentsPolicy.FOLLOW,
+            dependents_policy=(
+                DependentsPolicy.RECREATE
+                if dependent_recreates
+                else DependentsPolicy.FOLLOW
+            ),
             property_reports=suggestion_property_reports(
                 requested,
                 tuple(
