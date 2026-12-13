@@ -433,7 +433,8 @@ def test_split_is_shadow_with_one_payload_per_target(dialect):
     assert all(swap.is_actionable for swap in answer.swaps)
     assert all(step.statement is not None for step in answer.steps)
     assert _sql(answer.swaps[0].statements) == [
-        'ALTER TABLE "orders_a_stg" RENAME TO "orders_a"'
+        'ALTER TABLE "orders" RENAME TO "orders_backup"',
+        'ALTER TABLE "orders_a_stg" RENAME TO "orders_a"',
     ]
     assert _sql(answer.swaps[1].statements) == [
         'ALTER TABLE "orders_b_stg" RENAME TO "orders_b"'
@@ -461,7 +462,9 @@ def test_merge_is_shadow_with_one_copy_per_source(dialect):
     assert all(copy.is_actionable for copy in answer.copies)
     assert answer.swaps[0].is_actionable
     assert _sql(answer.swaps[0].statements) == [
-        'ALTER TABLE "orders_stg" RENAME TO "orders"'
+        'ALTER TABLE "orders_eu" RENAME TO "orders_eu_backup"',
+        'ALTER TABLE "orders_us" RENAME TO "orders_us_backup"',
+        'ALTER TABLE "orders_stg" RENAME TO "orders"',
     ]
     assert all(step.statement is not None for step in answer.steps)
 

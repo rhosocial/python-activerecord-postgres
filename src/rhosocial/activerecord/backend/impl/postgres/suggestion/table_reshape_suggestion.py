@@ -26,6 +26,8 @@ at the backup -- otherwise.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ....expression.objects import Table
 from ....suggestion import (
     ChangePointFallback,
@@ -358,6 +360,36 @@ class PostgresTableReshapeSuggestionMixin:
                 )
 
         swap_steps = []
+        backup_forward = []
+        backup_inverse = []
+        if request.mode is not ReshapeMode.RESHAPE:
+            from ....expression.statements import (
+                AlterTableStatement,
+                RenameTableAction,
+            )
+
+            for position, source in enumerate(request.sources):
+                backup_name = (
+                    request.backup_names[position]
+                    if position < len(request.backup_names)
+                    else f"{source.name}_backup"
+                )
+                backup = Table(self, backup_name, schema_name=source.schema_name)
+                backup_tables.append(backup)
+                backup_forward.append(
+                    AlterTableStatement(
+                        self,
+                        source,
+                        RenameTableAction(self, source.name, backup_name),
+                    )
+                )
+                backup_inverse.append(
+                    AlterTableStatement(
+                        self,
+                        backup,
+                        RenameTableAction(self, backup_name, source.name),
+                    )
+                )
         for staging_name, _staging, target in staging_slots:
             if request.mode is ReshapeMode.RESHAPE:
                 source = request.sources[0]
@@ -393,6 +425,21 @@ class PostgresTableReshapeSuggestionMixin:
                     alternatives=swap.alternatives
                     or (ChangePointFallback.SUPPLY_DECLARATION,),
                     property_reports=suggestion_property_reports(requested, ()),
+                )
+            if backup_forward and not swaps:
+                # The source backups ride on the first swap, which the
+                # executor drives; a separate SWAP_BEFORE step would be
+                # planned but never run.
+                swap = replace(
+                    swap,
+                    steps=tuple(
+                        ReshapeStep(ReshapeStepRole.SWAP_BEFORE, statement)
+                        for statement in backup_forward
+                    )
+                    + swap.steps,
+                    statements=tuple(backup_forward) + swap.statements,
+                    rollback_statements=swap.rollback_statements
+                    + tuple(reversed(backup_inverse)),
                 )
             swaps.append(swap)
             for step in swap.steps:
