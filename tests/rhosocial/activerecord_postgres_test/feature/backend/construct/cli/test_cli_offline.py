@@ -358,7 +358,7 @@ class TestRequireCapability:
     @pytest.mark.parametrize("kind,switch", sorted(introspect_mod._TYPE_CAPABILITIES.items()))
     def test_unsupported_switch_exits(self, kind, switch):
         backend = MagicMock()
-        dialect = MagicMock()
+        dialect = PostgresDialect(version=(16, 0))
         setattr(dialect, switch, MagicMock(return_value=False))
         backend.dialect = dialect
         with pytest.raises(SystemExit) as exc:
@@ -368,7 +368,7 @@ class TestRequireCapability:
     @pytest.mark.parametrize("kind,switch", sorted(introspect_mod._TYPE_CAPABILITIES.items()))
     def test_supported_switch_passes(self, kind, switch):
         backend = MagicMock()
-        dialect = MagicMock()
+        dialect = PostgresDialect(version=(16, 0))
         setattr(dialect, switch, MagicMock(return_value=True))
         backend.dialect = dialect
         introspect_mod._require_capability(backend, _args(type=kind))

@@ -71,6 +71,7 @@ from rhosocial.activerecord.backend.introspection.types import (
     ProfileSource,
 )
 from .._scan import balanced_content, find_ci, is_pg_identifier, read_digits, split_top_level
+from ..config import PostgresConnectionConfig
 from .status_introspector import (
     PostgreSQLStatusIntrospector,
     AsyncPostgreSQLStatusIntrospector,
@@ -276,8 +277,8 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
         2. First entry of config.search_path (e.g. 'broker, public' → 'broker')
         3. Fallback to 'public'
         """
-        config = getattr(self._backend, "config", None) if hasattr(self, "_backend") else None
-        if config is not None:
+        config = self._backend.config
+        if isinstance(config, PostgresConnectionConfig):
             if config.default_schema:
                 return str(config.default_schema)
             if config.search_path:
@@ -289,9 +290,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
 
     def _get_database_name(self) -> str:
         """Return the PostgreSQL database name from backend config."""
-        if hasattr(self._backend, "config") and hasattr(self._backend.config, "database"):
-            return self._backend.config.database or "postgres"
-        return "postgres"
+        return self._backend.config.database or "postgres"
 
     # ------------------------------------------------------------------ #
     # Parse methods — pure Python, no I/O

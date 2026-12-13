@@ -25,7 +25,7 @@ formatters are intentionally left in place and reachable through
 implementation (or a compatibility shim) can opt in without a rewrite.
 """
 
-from typing import Callable, Mapping, Tuple, TYPE_CHECKING, cast
+from typing import Mapping, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
@@ -71,7 +71,7 @@ class PostgresPropertyGraphQueryMixin:
         True}``. Deliberately independent of ``self.version``: the MATCH clause
         does not exist in any released PostgreSQL, including 19beta4.
         """
-        overrides = getattr(self, "_graph_feature_overrides", {}) or {}
+        overrides = self._graph_feature_overrides
         return overrides.get("graph_match") is True
 
     def supports_quantified_path(self) -> bool:
@@ -97,33 +97,19 @@ class PostgresPropertyGraphQueryMixin:
         Requires both overrides, because ``GRAPH_TABLE`` wraps a MATCH clause
         and is meaningless without it.
         """
-        overrides = getattr(self, "_graph_feature_overrides", {}) or {}
+        overrides = self._graph_feature_overrides
         return (
             overrides.get("graph_match") is True
             and overrides.get("graph_table") is True
         )
 
-    def _runtime_attribute(self, name: str) -> object:
-        return getattr(self, name)
-
     def _require_graph_match(self) -> None:
         if not self.supports_graph_match():
-            dialect_name = cast(str, self._runtime_attribute("name"))
-            raise UnsupportedFeatureError(dialect_name, "graph MATCH clause")
+            raise UnsupportedFeatureError(self.name, "graph MATCH clause")
 
     def _require_graph_table(self, feature_name: str) -> None:
         if not self.supports_graph_table():
-            dialect_name = cast(str, self._runtime_attribute("name"))
-            raise UnsupportedFeatureError(dialect_name, feature_name)
-
-    def _delegate_graph_formatter(
-        self, method_name: str, expression: object
-    ) -> Tuple[str, tuple]:
-        formatter = cast(
-            Callable[[object], Tuple[str, tuple]],
-            getattr(super(), method_name),
-        )
-        return formatter(expression)
+            raise UnsupportedFeatureError(self.name, feature_name)
 
     def format_graph_edge(self, expr: "GraphEdge") -> Tuple[str, tuple]:
         """Validate and format a graph expr."""
@@ -138,18 +124,18 @@ class PostgresPropertyGraphQueryMixin:
         if not isinstance(expr.direction, GraphEdgeDirection):
             raise ValueError(f"Invalid graph edge direction: {expr.direction!r}")
 
-        return self._delegate_graph_formatter("format_graph_edge", expr)
+        return super().format_graph_edge(expr)
 
     def format_match_clause(self, expr: "MatchClause") -> Tuple[str, tuple]:
         """Validate and format a MATCH expr."""
         self._require_graph_match()
 
-        return self._delegate_graph_formatter("format_match_clause", expr)
+        return super().format_match_clause(expr)
 
     def format_graph_columns_clause(self, expr: "ColumnsClause") -> Tuple[str, tuple]:
         """Format a GRAPH_TABLE COLUMNS clause after checking capability."""
         self._require_graph_table("GRAPH_TABLE COLUMNS clause")
-        return self._delegate_graph_formatter("format_graph_columns_clause", expr)
+        return super().format_graph_columns_clause(expr)
 
     @staticmethod
     def _normalize_alter_keyword(value: object, allowed: Mapping[str, str], label: str) -> str:
@@ -174,6 +160,4 @@ class PostgresPropertyGraphQueryMixin:
             )
         self._normalize_alter_keyword(expr.action, self.ALTER_ACTIONS, "action")
         self._normalize_alter_keyword(expr.target, self.ALTER_TARGETS, "target")
-        return self._delegate_graph_formatter(
-            "format_alter_property_graph_statement", expr
-        )
+        return super().format_alter_property_graph_statement(expr)

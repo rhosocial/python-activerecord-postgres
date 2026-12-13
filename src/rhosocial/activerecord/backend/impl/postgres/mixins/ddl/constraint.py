@@ -37,6 +37,8 @@ supported code, and the same wording on every version measured (17 / 18 / 19)::
 
 from typing import Any, List, Tuple, TYPE_CHECKING, cast
 
+from rhosocial.activerecord.backend.expression.bases import BaseExpression
+from rhosocial.activerecord.backend.expression import SQLPredicate
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnCheckConstraint,
     ColumnForeignKeyConstraint,
@@ -888,14 +890,13 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
                     )
                 expression_sql = self.format_identifier(expression)
             else:
-                to_sql = getattr(expression, "to_sql", None)
-                if not callable(to_sql):
+                if not isinstance(expression, BaseExpression):
                     raise TypeError(
                         "EXCLUDE element expression must be an identifier or SQL expression"
                     )
                 if expression.dialect is not self:
                     raise ValueError("EXCLUDE element expression must use the PostgreSQL dialect")
-                expression_sql, expression_params = to_sql()
+                expression_sql, expression_params = expression.to_sql()
                 if expression_params:
                     raise ValueError("EXCLUDE expression must not contain bind parameters")
                 self._validate_exclude_expression_sql(expression_sql, "EXCLUDE element expression")
@@ -905,12 +906,11 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         parts: List[str] = ["EXCLUDE", "USING", using, f"({', '.join(rendered_elements)})"]
 
         if where is not None:
-            where_to_sql = getattr(where, "to_sql", None)
-            if not callable(where_to_sql):
+            if not isinstance(where, SQLPredicate):
                 raise TypeError("EXCLUDE where must be a SQL expression")
             if where.dialect is not self:
                 raise ValueError("EXCLUDE where expression must use the PostgreSQL dialect")
-            where_sql, where_params = where_to_sql()
+            where_sql, where_params = where.to_sql()
             if where_params:
                 raise ValueError("EXCLUDE where expression must not contain bind parameters")
             self._validate_exclude_expression_sql(where_sql, "EXCLUDE where expression")

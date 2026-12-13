@@ -9,17 +9,6 @@ if TYPE_CHECKING:
     from ....expression.statements.explain import ExplainStatement
 
 
-#: ExplainFormat value -> the capability switch that answers for it.
-_FORMAT_SWITCHES = {
-    "TEXT": "supports_explain_format_text",
-    "JSON": "supports_explain_format_json",
-    "XML": "supports_explain_format_xml",
-    "YAML": "supports_explain_format_yaml",
-    "TREE": "supports_explain_format_tree",
-    "TRADITIONAL": "supports_explain_format_traditional",
-}
-
-
 class PostgresExplainMixin:
     """PostgreSQL EXPLAIN capability switches and formatter.
 
@@ -72,6 +61,22 @@ class PostgresExplainMixin:
     def supports_explain_format_traditional(self) -> bool:
         return False
 
+    def _supports_format(self, word: str) -> bool:
+        """The capability switch that answers for one EXPLAIN format word."""
+        if word == "TEXT":
+            return self.supports_explain_format_text()
+        if word == "JSON":
+            return self.supports_explain_format_json()
+        if word == "XML":
+            return self.supports_explain_format_xml()
+        if word == "YAML":
+            return self.supports_explain_format_yaml()
+        if word == "TREE":
+            return self.supports_explain_format_tree()
+        if word == "TRADITIONAL":
+            return self.supports_explain_format_traditional()
+        return False
+
     def format_explain_statement(self, expr: "ExplainStatement") -> Tuple[str, tuple]:
         """Build the PostgreSQL EXPLAIN SQL string and return (sql, params).
 
@@ -110,9 +115,8 @@ class PostgresExplainMixin:
             opts.append("ANALYZE")
 
         if options.format is not None:
-            fmt_name = getattr(options.format, "value", str(options.format)).upper()
-            switch = _FORMAT_SWITCHES.get(fmt_name)
-            if switch is None or not getattr(self, switch)():
+            fmt_name = options.format.value.upper()
+            if not self._supports_format(fmt_name):
                 raise UnsupportedFeatureError(self.name, f"EXPLAIN FORMAT {fmt_name}")
             opts.append(f"FORMAT {fmt_name}")
         elif options.type is not None and options.type == ExplainType.QUERY_PLAN:

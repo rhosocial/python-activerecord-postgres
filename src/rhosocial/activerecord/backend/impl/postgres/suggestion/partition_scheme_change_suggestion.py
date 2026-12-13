@@ -87,10 +87,6 @@ def _strategy_of(value: Any) -> Any:
     if params is None:
         return _UNUSABLE
     word = params.get("method")
-    if word is None and hasattr(word, "word"):
-        word = word.word
-    elif word is None and hasattr(word, "method"):
-        word = word.method
     if not isinstance(word, str) or not word.strip():
         return _UNUSABLE
     keys = params.get("keys") or ()

@@ -16,6 +16,7 @@ Architecture:
 
 import datetime
 import logging
+from dataclasses import asdict
 from typing import Any, Dict, Iterable, List, Optional, Tuple, TYPE_CHECKING, Union
 
 import psycopg
@@ -223,14 +224,14 @@ class PostgresBackend(
                 "keepalives_count",
             ]
 
+            declared_params = asdict(self.config)
             for param in additional_params:
-                if hasattr(self.config, param):
-                    value = getattr(self.config, param)
-                    if value is not None:  # Only add the parameter if it's not None
-                        conn_params[param] = value
+                value = declared_params.get(param)
+                if value is not None:  # Only add the parameter if it's not None
+                    conn_params[param] = value
 
             # Handle 'options' parameter specially as it should be a string, not a dict
-            if hasattr(self.config, "options") and self.config.options is not None:
+            if self.config.options is not None:
                 # Convert options dict to string format if needed, or use as-is if it's already a string
                 options_value = self.config.options
                 if isinstance(options_value, dict):
@@ -362,7 +363,7 @@ class PostgresBackend(
                             self._validate_copy_input_chunk(chunk, binary, expression.encoding)
                         )
                 rowcount = int(cursor.rowcount)
-            if getattr(self, "_transaction_manager", None) is not None:
+            if self._transaction_manager is not None:
                 self._handle_auto_commit_if_needed()
             return rowcount
         except BaseException as error:
@@ -494,16 +495,14 @@ class PostgresBackend(
             self.log(logging.WARNING, "Could not determine server version, retaining default (9.6.0)")
             actual_version = (9, 6, 0)
 
-        cached_version = getattr(self, "_server_version_cache", None)
+        cached_version = self._server_version_cache
         version_changed = cached_version != actual_version
 
         if version_changed:
             self._server_version_cache = actual_version
             self._dialect = PostgresDialect(
                 actual_version,
-                graph_feature_overrides=getattr(
-                    self._dialect, "_graph_feature_overrides", None
-                ),
+                graph_feature_overrides=self._dialect._graph_feature_overrides,
             )
 
         # Detect installed extensions
@@ -754,7 +753,7 @@ class PostgresBackend(
         # Inside a transaction the manager already issued ROLLBACK. Reset the
         # driver-level transaction as well, because the connection's own state
         # is independent of the manager's bookkeeping.
-        if self._connection and not getattr(self._connection, "closed", False):
+        if self._connection and not self._connection.closed:
             try:
                 self._connection.rollback()
                 self.log(logging.DEBUG, "Direct connection rollback completed")

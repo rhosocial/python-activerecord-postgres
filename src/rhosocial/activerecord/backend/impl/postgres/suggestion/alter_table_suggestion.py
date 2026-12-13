@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ....expression.bases import BaseExpression
 from ....expression.objects import Index, Sequence, Table
 from ....expression.statements import CommentObjectType
 from ....suggestion import (
@@ -118,6 +119,7 @@ class PostgresAlterTableSuggestionMixin:
             AlterColumnAction,
             AlterTableStatement,
             ColumnAlterOperation,
+            ColumnCheckConstraint,
             ColumnDefaultConstraint,
             ColumnDefinition,
             ColumnNotNullConstraint,
@@ -238,8 +240,12 @@ class PostgresAlterTableSuggestionMixin:
                             ),
                         ):
                             continue
-                        condition = getattr(branch, "condition", None)
-                        if callable(condition) and not hasattr(condition, "to_sql"):
+                        condition = (
+                            branch.condition
+                            if isinstance(branch, ColumnCheckConstraint)
+                            else None
+                        )
+                        if callable(condition) and not isinstance(condition, BaseExpression):
                             resolved = condition(self)
                             constraint_signatures.append(
                                 (type(branch).__name__, resolved.to_sql()[0])
@@ -252,7 +258,9 @@ class PostgresAlterTableSuggestionMixin:
                                 )
                             )
                     attributes = tuple(
-                        attribute.to_sql()[0] if hasattr(attribute, "to_sql") else str(attribute)
+                        attribute.to_sql()[0]
+                        if isinstance(attribute, BaseExpression)
+                        else str(attribute)
                         for attribute in declaration.attributes
                     )
                     generated = (
@@ -334,11 +342,11 @@ class PostgresAlterTableSuggestionMixin:
                     )
                 default_changed = (
                     old_default.to_sql()
-                    if callable(getattr(old_default, "to_sql", None))
+                    if isinstance(old_default, BaseExpression)
                     else old_default
                 ) != (
                     new_default.to_sql()
-                    if callable(getattr(new_default, "to_sql", None))
+                    if isinstance(new_default, BaseExpression)
                     else new_default
                 )
                 if new_default is not None and default_changed:

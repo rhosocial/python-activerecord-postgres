@@ -13,15 +13,19 @@ default answer constructor.
 
 from __future__ import annotations
 
-from typing import Any, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 from rhosocial.activerecord.backend.suggestion import (
     PartitionProperty,
+    PartitionRequest,
     PartitionStrategy,
     SuggestionAnswerStatus,
     SuggestionValueState,
     partition_property_reports,
 )
+from rhosocial.activerecord.backend.expression.column_types import ColumnBase
+from rhosocial.activerecord.backend.expression.objects import Table
+from ..partition.plan import PartitionSpec, PostgresPartitionPlan
 
 __all__ = [
     "PostgresPartitionSuggestionBase",
@@ -35,6 +39,29 @@ __all__ = [
 #: vocabulary is named by its members; a member equals the word it carries, so
 #: a word read off a clause, a plan or an artifact still matches it.
 _RANGE_LIST_HASH = (PartitionStrategy.RANGE, PartitionStrategy.LIST, PartitionStrategy.HASH)
+
+
+def _table_name(table: Any) -> Optional[str]:
+    """The table's name, whether it is a Table expression or a bare string."""
+    if isinstance(table, str):
+        return table
+    if isinstance(table, Table):
+        return table.name
+    return None
+
+
+def _table_schema(table: Any) -> Optional[str]:
+    """The table's schema, when the table is a typed expression."""
+    if isinstance(table, Table):
+        return table.schema_name
+    return None
+
+
+def _key_name(key: Any) -> Any:
+    """A partition key's column name: a string as-is, a column expression by name."""
+    if isinstance(key, ColumnBase):
+        return key.name
+    return key
 
 
 def _valued(
@@ -118,19 +145,21 @@ class PostgresPartitionSuggestionBase:
     @staticmethod
     def _suggestion_strategy(strategy: Any, plan: Any = None) -> Optional[str]:
         """The normalized RANGE/LIST/HASH word, or None when unsupported."""
-        for candidate in (strategy, getattr(plan, "method", None)):
+        candidates: List[Any] = [strategy]
+        if isinstance(plan, PostgresPartitionPlan):
+            candidates.append(plan.method)
+        for candidate in candidates:
             if candidate is None:
                 continue
-            # A strategy clause carries the word in ``word``/``method``. A
-            # PartitionStrategy member carries it in ``value``; a plain string
-            # is itself. An unsupported word (KEY, INTERVAL, ...) is a definite
-            # "no mechanism", not a cue to fall back to the plan's own method.
-            word = candidate
-            for attr in ("word", "method", "value"):
-                candidate_word = getattr(candidate, attr, None)
-                if isinstance(candidate_word, str):
-                    word = candidate_word
-                    break
+            # A PartitionStrategy member carries its word in ``value``; a
+            # plain string is itself. An unsupported word (KEY, INTERVAL, ...)
+            # is a definite "no mechanism", not a cue to fall back.
+            if isinstance(candidate, PartitionStrategy):
+                word = candidate.value
+            elif isinstance(candidate, str):
+                word = candidate
+            else:
+                continue
             # The members are compared as words: a member equals the word it
             # carries, so a bare word still lands in the closed set.
             return word if word in _RANGE_LIST_HASH else None
@@ -138,21 +167,24 @@ class PostgresPartitionSuggestionBase:
 
     @staticmethod
     def _suggestion_parent(plan: Any) -> Optional[str]:
-        return getattr(plan, "parent", None) or None
+        if isinstance(plan, (PartitionSpec, PostgresPartitionPlan)):
+            return plan.parent or None
+        return None
 
     @staticmethod
     def _suggestion_schema(plan: Any) -> Optional[str]:
-        return getattr(plan, "schema", None) or None
+        if isinstance(plan, PostgresPartitionPlan):
+            return plan.schema or None
+        return None
 
     @staticmethod
     def _suggestion_columns(plan: Any) -> Tuple[str, ...]:
-        columns = getattr(plan, "columns", ())
+        if not isinstance(plan, (PartitionSpec, PostgresPartitionPlan)):
+            return ()
+        columns = plan.columns
         if isinstance(columns, str):
             return (columns,)
-        try:
-            return tuple(columns)
-        except TypeError:
-            return ()
+        return tuple(columns)
 
     @staticmethod
     def _suggestion_spec(plan: Any) -> Any:
@@ -163,16 +195,14 @@ class PostgresPartitionSuggestionBase:
         a generated RANGE policy with no horizon raises there, which is the
         honest "nothing concrete to suggest" answer.
         """
-        if all(hasattr(plan, attr) for attr in ("name", "parent", "bounds")):
+        if isinstance(plan, PartitionSpec):
             return plan
-        iterator = getattr(plan, "iter_specs", None)
-        if iterator is None:
-            return None
-        try:
-            for spec in iterator():
-                return spec
-        except (TypeError, ValueError):
-            return None
+        if isinstance(plan, PostgresPartitionPlan):
+            try:
+                for spec in plan.iter_specs():
+                    return spec
+            except (TypeError, ValueError):
+                return None
         return None
 
     def _partition_clause(self, strategy: Any, keys: Any) -> Any:
@@ -192,8 +222,13 @@ class PostgresPartitionSuggestionBase:
             return None
         columns = []
         for key in keys:
-            name = getattr(key, "name", key)
-            if not isinstance(name, str) or not name.strip():
+            if isinstance(key, str):
+                name = key
+            elif isinstance(key, ColumnBase):
+                name = key.name
+            else:
+                return None
+            if not name.strip():
                 return None
             columns.append(name)
         if not columns:
@@ -217,12 +252,11 @@ class PostgresPartitionSuggestionBase:
 
     def _suggestion_child_clause(self, spec: Any) -> Any:
         """Build the child-level PARTITION BY clause of a branch, when present."""
-        return self._partition_clause(
-            getattr(spec, "child_method", None),
-            getattr(spec, "child_columns", None) or (),
-        )
+        if not isinstance(spec, PartitionSpec):
+            return None
+        return self._partition_clause(spec.child_method, spec.child_columns or ())
 
-    def _suggestion_subpartition_clause(self, request: Any) -> Any:
+    def _suggestion_subpartition_clause(self, request: PartitionRequest) -> Any:
         """The nested clause the request's typed ``subpartition`` declares.
 
         PostgreSQL has no ``SUBPARTITION BY`` word: a nested partition is a
@@ -235,12 +269,10 @@ class PostgresPartitionSuggestionBase:
         yields ``None``; the caller must refuse explicitly, because silently
         dropping a declared subpartition would fake a flat answer.
         """
-        sub = getattr(request, "subpartition", None)
+        sub = request.subpartition
         if sub is None:
             return None
-        return self._partition_clause(
-            getattr(sub, "strategy", None), getattr(sub, "keys", None) or ()
-        )
+        return self._partition_clause(sub.strategy, sub.keys or ())
 
     def _suggestion_drop_chain(
         self, name: str, parent: str, schema: Optional[str]
@@ -270,7 +302,7 @@ class PostgresPartitionSuggestionBase:
         return (detach, drop)
 
     # --------------------------------------------------- shared decisions
-    def _add_answer(self, request: Any, value_class: Any, capable: bool = True) -> Any:
+    def _add_answer(self, request: PartitionRequest, value_class: Any, capable: bool = True) -> Any:
         """``CREATE TABLE ... PARTITION OF ... FOR VALUES`` for one child table.
 
         Shared by ``add`` and ``sub_add``: PostgreSQL has no separate
@@ -281,7 +313,9 @@ class PostgresPartitionSuggestionBase:
 
         word = self._suggestion_strategy(request.strategy, None)
         spec = request.definitions[0] if request.definitions else None
-        parent = getattr(spec, "parent", None) or getattr(request.table, "name", request.table)
+        parent = (
+            spec.parent if isinstance(spec, PartitionSpec) else None
+        ) or _table_name(request.table)
         honoured = [PartitionProperty.TABLE] if parent else []
         reasons = {
             PartitionProperty.TABLE: "the plan names no parent table for the new partition.",
@@ -305,8 +339,8 @@ class PostgresPartitionSuggestionBase:
                 honoured=tuple(honoured),
                 reasons={prop: reasons.get(prop, reason) for prop in request.requested},
             )
-        name = getattr(spec, "name", None)
-        bounds = dict(getattr(spec, "bounds", None) or {})
+        name = spec.name if isinstance(spec, PartitionSpec) else None
+        bounds = dict(spec.bounds) if isinstance(spec, PartitionSpec) else {}
         honoured = [PartitionProperty.TABLE] if parent else []
         if name and bounds:
             honoured.append(PartitionProperty.DEFINITIONS)
@@ -333,7 +367,7 @@ class PostgresPartitionSuggestionBase:
                 reasons={prop: reasons.get(prop, reason) for prop in request.requested},
             )
         clause = self._suggestion_subpartition_clause(request)
-        if clause is None and getattr(request, "subpartition", None) is not None:
+        if clause is None and request.subpartition is not None:
             sub_word = self._suggestion_strategy(request.subpartition.strategy, None)
             if sub_word is None:
                 reason = (
@@ -375,8 +409,8 @@ class PostgresPartitionSuggestionBase:
             parent_table=parent,
             partition_type=word,
             partition_values=bounds,
-            schema=getattr(request.table, "schema_name", None),
-            parent_schema=getattr(request.table, "schema_name", None),
+            schema=_table_schema(request.table),
+            parent_schema=_table_schema(request.table),
             partition_clause=clause,
         )
         return _valued(
@@ -386,7 +420,7 @@ class PostgresPartitionSuggestionBase:
             honoured=(PartitionProperty.TABLE, PartitionProperty.DEFINITIONS),
         )
 
-    def _drop_answer(self, request: Any, value_class: Any, capable: bool = True) -> Any:
+    def _drop_answer(self, request: PartitionRequest, value_class: Any, capable: bool = True) -> Any:
         """Detach-then-drop a leaf, or cascade-drop a subtree.
 
         Shared by ``drop`` and ``sub_drop``: a PostgreSQL partition is a table,
@@ -396,8 +430,12 @@ class PostgresPartitionSuggestionBase:
         from ....expression.statements import DropTableStatement
 
         spec = request.definitions[0] if request.definitions else None
-        name = getattr(spec, "name", None) or (request.names[0] if request.names else None)
-        parent = getattr(spec, "parent", None) or getattr(request.table, "name", request.table)
+        name = (spec.name if isinstance(spec, PartitionSpec) else None) or (
+            request.names[0] if request.names else None
+        )
+        parent = (
+            spec.parent if isinstance(spec, PartitionSpec) else None
+        ) or _table_name(request.table)
         honoured = []
         if parent:
             honoured.append(PartitionProperty.TABLE)
@@ -438,10 +476,11 @@ class PostgresPartitionSuggestionBase:
                 honoured=tuple(honoured),
                 reasons={PartitionProperty.NAMES: "the server reports no drop support"},
             )
-        if not getattr(spec, "is_leaf", True):
+        is_leaf = spec.is_leaf if isinstance(spec, PartitionSpec) else True
+        if not is_leaf:
             cascade = DropTableStatement(
                 self,
-                Table(self, name, schema_name=getattr(request.table, "schema_name", None)),
+                Table(self, name, schema_name=_table_schema(request.table)),
                 if_exists=True,
                 cascade=True,
             )
@@ -449,8 +488,6 @@ class PostgresPartitionSuggestionBase:
         return _valued(
             request,
             value_class,
-            self._suggestion_drop_chain(
-                name, parent, getattr(request.table, "schema_name", None)
-            ),
+            self._suggestion_drop_chain(name, parent, _table_schema(request.table)),
             honoured=tuple(honoured),
         )

@@ -58,6 +58,7 @@ class PostgresUpsertMixin:
         self.validate_upsert_gate(expr)
 
         from rhosocial.activerecord.backend.expression.bases import BaseExpression
+        from rhosocial.activerecord.backend.expression.column_types import ColumnBase
 
         all_params = []
         parts = ["ON CONFLICT"]
@@ -65,7 +66,7 @@ class PostgresUpsertMixin:
         if expr.conflict_target:
             target_parts = []
             for target in expr.conflict_target:
-                if hasattr(target, 'to_sql'):
+                if isinstance(target, BaseExpression):
                     target_sql, target_params = target.to_sql()
                     target_parts.append(target_sql)
                     all_params.extend(target_params)
@@ -79,7 +80,7 @@ class PostgresUpsertMixin:
         elif expr.update_assignments:
             update_parts = []
             for col, expr_val in expr.update_assignments.items():
-                if getattr(expr_val, 'table', None) == 'EXCLUDED':
+                if isinstance(expr_val, ColumnBase) and expr_val.table == 'EXCLUDED':
                     val_sql = f'EXCLUDED.{self.format_identifier(expr_val.name)}'
                     update_parts.append(f"{self.format_identifier(col)} = {val_sql}")
                 elif isinstance(expr_val, BaseExpression):

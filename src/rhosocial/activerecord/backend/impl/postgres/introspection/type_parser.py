@@ -581,7 +581,7 @@ class PostgresTypeParser:
         vector_kind = starts_with_word(upper, self._PG_VECTOR_WORDS)
         if vector_kind is not None:
             if (
-                hasattr(dialect, "_extensions")
+                dialect._extensions is not None
                 and "vector" in dialect._extensions
                 and not dialect._extensions["vector"].installed
             ):

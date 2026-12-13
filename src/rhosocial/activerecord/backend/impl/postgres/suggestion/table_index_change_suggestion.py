@@ -12,7 +12,7 @@ is explicitly unsupported.
 """
 
 from dataclasses import replace
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple, Type
 
 from rhosocial.activerecord.backend.suggestion import (
     ChangePointFallback,
@@ -68,13 +68,13 @@ def _named(values: Tuple[Any, ...]) -> Optional[Dict[str, Any]]:
     return named
 
 
-def _live_by_name(values: Tuple[Any, ...], cls: Any) -> Dict[str, Any]:
+def _live_by_name(values: Tuple[Any, ...], cls: Type[Any]) -> Dict[str, Any]:
     """Index live declaration nodes by name, skipping unusable entries."""
     named: Dict[str, Any] = {}
     for value in values or ():
         if not isinstance(value, cls):
             continue
-        name = getattr(value, "name", None)
+        name = value.name
         if isinstance(name, str) and name:
             named[name] = value
     return named

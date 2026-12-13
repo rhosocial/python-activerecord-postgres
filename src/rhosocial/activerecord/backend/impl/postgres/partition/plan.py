@@ -524,7 +524,8 @@ class PostgresPartitionPlan:
         compose under the same prefix.
         """
         suffix = self.branch_suffix(index, branch)
-        return self._name(suffix, index=index, remainder=getattr(branch, "remainder", None))
+        remainder = branch.remainder if isinstance(branch, HashBranch) else None
+        return self._name(suffix, index=index, remainder=remainder)
 
     def _policy_specs(
         self,

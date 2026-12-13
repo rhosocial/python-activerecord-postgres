@@ -31,6 +31,9 @@ from dataclasses import replace
 from ....dialect.protocols import TransactionalDDLSupport
 from ....expression import BaseExpression
 from ....expression.objects import Table, View
+from ....expression.statements import CreateTableStatement
+from ....expression.statements.ddl_table import ColumnDefinition
+from ..partition.plan import PartitionSpec
 from ....suggestion import (
     ChangePointFallback,
     DataCopyRequest,
@@ -69,7 +72,6 @@ class PostgresTableReshapeSuggestionMixin:
             AlterTableStatement,
             ColumnAlterOperation,
             CreateTableLikeStatement,
-            CreateTableStatement,
             RenameColumnAction,
         )
 
@@ -151,20 +153,29 @@ class PostgresTableReshapeSuggestionMixin:
             and request.target_partition is None
         ):
             declaration = request.target_declarations[0] if request.target_declarations else None
-            columns = getattr(declaration, "columns", None)
-            if columns is None and isinstance(declaration, (tuple, list)):
+            if isinstance(declaration, CreateTableStatement):
+                columns = declaration.columns
+            elif isinstance(declaration, (tuple, list)):
                 columns = declaration
+            else:
+                columns = None
             mapping = request.column_mappings[0] if request.column_mappings else ()
             native_statements = []
             if mapping and columns:
                 by_name = {}
                 for column in columns:
-                    name = getattr(column, "name", None)
+                    if isinstance(column, ColumnDefinition):
+                        name = column.name
+                    elif isinstance(column, str):
+                        name = column
+                    else:
+                        name = None
                     if name:
                         by_name[name] = column
                 for source_name, target_name in mapping:
                     column = by_name.get(target_name) or by_name.get(source_name)
-                    if column is None or getattr(column, "data_type", None) is None:
+                    data_type = column.data_type if isinstance(column, ColumnDefinition) else None
+                    if data_type is None:
                         native_statements = []
                         break
                     table = request.sources[0]
@@ -184,7 +195,7 @@ class PostgresTableReshapeSuggestionMixin:
                                 self,
                                 target_name,
                                 ColumnAlterOperation.SET_DATA_TYPE,
-                                new_value=column.data_type,
+                                new_value=data_type,
                             ),
                         )
                     )
@@ -284,29 +295,38 @@ class PostgresTableReshapeSuggestionMixin:
                 if index < len(request.target_declarations)
                 else None
             )
-            columns = getattr(declaration, "columns", None)
-            if columns is None and isinstance(declaration, (tuple, list)):
+            if isinstance(declaration, CreateTableStatement):
+                columns = declaration.columns
+            elif isinstance(declaration, (tuple, list)):
                 columns = declaration
+            else:
+                columns = None
             if columns:
-                create = CreateTableStatement(
-                    self,
-                    staging,
-                    list(columns),
-                    indexes=list(getattr(declaration, "indexes", None) or ()),
-                    table_constraints=list(
-                        getattr(declaration, "table_constraints", None) or ()
-                    ),
-                    temporary=getattr(declaration, "temporary", False),
-                    inherits=list(getattr(declaration, "inherits", None) or ()),
-                    tablespace=getattr(declaration, "tablespace", None),
-                    storage_options=getattr(declaration, "storage_options", None),
-                    partition=(
-                        getattr(declaration, "partition", None)
-                        if request.target_partition is None
-                        else None
-                    ),
-                    table_options=getattr(declaration, "table_options", None),
-                )
+                if isinstance(declaration, CreateTableStatement):
+                    create = CreateTableStatement(
+                        self,
+                        staging,
+                        list(columns),
+                        indexes=list(declaration.indexes or ()),
+                        table_constraints=list(declaration.table_constraints or ()),
+                        temporary=declaration.temporary,
+                        inherits=list(declaration.inherits or ()),
+                        tablespace=declaration.tablespace,
+                        storage_options=declaration.storage_options,
+                        partition=(
+                            declaration.partition
+                            if request.target_partition is None
+                            else None
+                        ),
+                        table_options=declaration.table_options,
+                    )
+                else:
+                    create = CreateTableStatement(
+                        self,
+                        staging,
+                        list(columns),
+                        temporary=False,
+                    )
             else:
                 create = CreateTableLikeStatement(
                     self,
@@ -630,15 +650,13 @@ class PostgresTableReshapeSuggestionMixin:
                 name = partition.get("name")
                 method = partition.get("method") or partition.get("partition_type")
                 bounds = partition.get("bounds") or partition.get("values")
+            elif isinstance(partition, PartitionSpec):
+                parent = partition.parent
+                name = partition.name
+                method = partition.method
+                bounds = partition.bounds
             else:
-                parent = getattr(partition, "parent", None)
-                name = getattr(partition, "name", None)
-                method = getattr(partition, "method", None) or getattr(
-                    partition, "partition_type", None
-                )
-                bounds = getattr(partition, "bounds", None) or getattr(
-                    partition, "values", None
-                )
+                parent = name = method = bounds = None
             name = name or request.target.name
             if not parent or not bounds or str(method or "").upper() not in {
                 "RANGE",

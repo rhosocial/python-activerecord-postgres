@@ -12,6 +12,8 @@ expression node; its ``get_params()`` is the same fact surface.
 """
 from typing import Any, Dict, Optional
 
+from rhosocial.activerecord.backend.expression.bases import BaseExpression
+
 __all__ = ["frozen_params", "declaration_params", "projection", "reusable_expression"]
 
 
@@ -32,11 +34,10 @@ def declaration_params(value: Any) -> Optional[Dict[str, Any]]:
     params = frozen_params(value)
     if params is not None:
         return params
-    getter = getattr(value, "get_params", None)
-    if not callable(getter):
+    if not isinstance(value, BaseExpression):
         return None
     try:
-        return dict(getter())
+        return dict(value.get_params())
     except (AttributeError, TypeError, ValueError):  # pragma: no cover - malformed node
         return None
 
@@ -49,12 +50,15 @@ def projection(value: Any) -> Any:
     """
     if value is None or isinstance(value, (str, int, float, bool, bytes, tuple)):
         return value
-    getter = getattr(value, "get_params", None)
-    if callable(getter):
+    if isinstance(value, BaseExpression):
         try:
             return (
                 "params",
-                tuple(sorted((str(key), projection(item)) for key, item in getter().items())),
+                tuple(
+                    sorted(
+                        (str(key), projection(item)) for key, item in value.get_params().items()
+                    )
+                ),
             )
         except (AttributeError, TypeError, ValueError):  # pragma: no cover - malformed node
             pass
@@ -67,4 +71,4 @@ def projection(value: Any) -> Any:
 
 def reusable_expression(value: Any) -> bool:
     """Whether ``value`` is a live node a statement can render directly."""
-    return callable(getattr(value, "to_sql", None))
+    return isinstance(value, BaseExpression)

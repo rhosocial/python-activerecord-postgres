@@ -22,10 +22,13 @@ Key pg_catalog tables used:
 Reference: .claude/plan/db-introspection-guide.md
 """
 
-from typing import List, Optional, Tuple, TYPE_CHECKING
+from typing import Any, List, Optional, Tuple, TYPE_CHECKING
 
+from rhosocial.activerecord.backend.base import StorageBackend
+from rhosocial.activerecord.backend.config import ConnectionConfig
 from rhosocial.activerecord.backend.dialect.mixins import IntrospectionMixin
 from rhosocial.activerecord.backend.introspection.types import IntrospectionScope
+from ..config import PostgresConnectionConfig
 
 if TYPE_CHECKING:  # pragma: no cover
     from rhosocial.activerecord.backend.expression.introspection import (
@@ -340,6 +343,11 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
     # ========== Helper Methods ==========
 
+    #: Optional connection configuration (or backend carrying one) attached
+    #: to this dialect by an integrator; a plain dialect has neither.
+    _config: Optional["ConnectionConfig"] = None
+    _backend: Optional["StorageBackend"] = None
+
     @property
     def default_schema(self) -> str:
         """The default schema name.
@@ -348,16 +356,14 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         the connection config's `default_schema` or the first entry of
         `search_path`. Returns 'public' if neither is set.
         """
-        config = getattr(self, "_config", None) or getattr(self, "_backend", None)
-        cfg = config.config if hasattr(config, "config") else config
-        if cfg is not None:
-            default_schema = getattr(cfg, "default_schema", None)
-            if default_schema:
-                return str(default_schema)
-            search_path = getattr(cfg, "search_path", None)
-            if search_path:
+        candidate: Any = self._config or self._backend
+        cfg = candidate.config if isinstance(candidate, StorageBackend) else candidate
+        if isinstance(cfg, PostgresConnectionConfig):
+            if cfg.default_schema:
+                return str(cfg.default_schema)
+            if cfg.search_path:
                 # search_path 形如 "broker", public → 取第一个有效 schema
-                first = str(search_path).split(",")[0].strip().strip('"').strip("'")
+                first = str(cfg.search_path).split(",")[0].strip().strip('"').strip("'")
                 if first:
                     return first
         return "public"

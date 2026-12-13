@@ -9,7 +9,13 @@ from ....suggestion import (
     PartitionProperty,
     PartitionRequest,
 )
-from ._common import PostgresPartitionSuggestionBase, _refused, _valued
+from ._common import (
+    PostgresPartitionSuggestionBase,
+    _refused,
+    _table_name,
+    _table_schema,
+    _valued,
+)
 
 __all__ = ["PostgresPartitionDetachSuggestionMixin"]
 
@@ -20,7 +26,7 @@ class PostgresPartitionDetachSuggestionMixin(PostgresPartitionSuggestionBase):
     def suggest_partition_detach(self, request: PartitionRequest) -> PartitionDetachSuggestion:
         from ..expression.statements.ddl.partition import PostgresDetachPartitionStatement
 
-        parent = getattr(request.table, "name", request.table)
+        parent = _table_name(request.table)
         honoured = [PartitionProperty.TABLE] if parent else []
         reasons = {PartitionProperty.TABLE: "the plan names no parent table to detach from"}
         if not parent:
@@ -67,8 +73,8 @@ class PostgresPartitionDetachSuggestionMixin(PostgresPartitionSuggestionBase):
                     self,
                     partition_name=names[0],
                     parent_table=parent,
-                    schema=getattr(request.table, "schema_name", None),
-                    parent_schema=getattr(request.table, "schema_name", None),
+                    schema=_table_schema(request.table),
+                    parent_schema=_table_schema(request.table),
                     concurrently=concurrently,
                 ),
             ),

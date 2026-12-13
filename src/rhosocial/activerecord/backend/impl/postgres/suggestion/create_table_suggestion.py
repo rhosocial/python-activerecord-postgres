@@ -3,11 +3,14 @@
 
 from __future__ import annotations
 
+from typing import Any, List, Optional, Tuple
+
 from ....expression.objects import Table
 from ....suggestion import (
     ConstraintKind,
     CreateTableSuggestion,
     PartitionProperty,
+    PartitionRequest,
     SuggestionAnswerStatus,
     SuggestionValueState,
     TableStep,
@@ -23,7 +26,8 @@ from ....suggestion import (
     partition_property_reports,
     supplied_properties,
 )
-from ....suggestion.protocols import GeneratedKeySuggestionSupport
+from ....suggestion.protocols import GeneratedKeySuggestionSupport, PartitionBuildSuggestionSupport
+from ..partition.plan import PartitionSpec, PostgresPartitionPlan
 from ._common import PostgresPartitionSuggestionBase
 
 __all__ = ["PostgresCreateTableSuggestionMixin"]
@@ -123,16 +127,15 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
 
     # -- partition -------------------------------------------------------
 
-    def _partition_answer(self, partition):
+    def _partition_answer(self, partition: Any) -> Any:
         """The build answer for a carried partition declaration, when one exists."""
-        if partition is None:
+        if not isinstance(partition, PartitionRequest):
             return None
-        build = getattr(self, "suggest_partition_build", None)
-        if build is None or not hasattr(partition, "strategy"):
+        if not isinstance(self, PartitionBuildSuggestionSupport):
             return None
-        return build(partition)
+        return self.suggest_partition_build(partition)
 
-    def _insert_partition_children(self, steps, partition):
+    def _insert_partition_children(self, steps: Any, partition: Any) -> Any:
         """Splice the child-table steps right after the parent TABLE step."""
         children = self._partition_child_steps(partition)
         if not children:
@@ -144,7 +147,7 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
                 ordered.extend(children)
         return tuple(ordered)
 
-    def _partition_child_steps(self, partition):
+    def _partition_child_steps(self, partition: Any) -> Tuple[TableStep, ...]:
         """One ``PARTITION_CHILD`` step per partition the carried plan describes.
 
         PostgreSQL declares the parent with ``PARTITION BY`` and then creates
@@ -153,48 +156,50 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
         """
         if partition is None:
             return ()
-        candidates = []
-        if hasattr(partition, "iter_specs"):
+        candidates: List[Any] = []
+        if isinstance(partition, PostgresPartitionPlan):
             candidates.append(partition)
-        candidates.extend(getattr(partition, "definitions", ()) or ())
-        children = []
+        if isinstance(partition, PartitionRequest):
+            candidates.extend(partition.definitions)
+        children: List[TableStep] = []
         for candidate in candidates:
-            iterator = getattr(candidate, "iter_specs", None)
-            if iterator is not None:
+            if isinstance(candidate, PostgresPartitionPlan):
                 try:
-                    specs = tuple(iterator())
+                    specs = tuple(candidate.iter_specs())
                 except (TypeError, ValueError):
                     # A policy with no horizon yields no concrete partition.
                     specs = ()
                 children.extend(self._partition_child_step(spec) for spec in specs)
                 continue
-            name = candidate if isinstance(candidate, str) else getattr(candidate, "name", None)
+            name: Optional[str] = None
+            if isinstance(candidate, str):
+                name = candidate
+            elif isinstance(candidate, PartitionSpec):
+                name = candidate.name
             if name:
                 children.append(TableStep(TableStepRole.PARTITION_CHILD, target=str(name)))
         return tuple(children)
 
-    def _partition_child_step(self, spec):
+    def _partition_child_step(self, spec: PartitionSpec) -> TableStep:
         """One child step: its target name, and its statement when concrete."""
-        name = getattr(spec, "name", None)
+        name = spec.name
         return TableStep(
             TableStepRole.PARTITION_CHILD,
             self._partition_child_statement(spec),
             target=str(name) if name else None,
         )
 
-    def _partition_child_statement(self, spec):
+    def _partition_child_statement(self, spec: PartitionSpec) -> Any:
         """``CREATE TABLE ... PARTITION OF`` for a concrete spec, else ``None``."""
-        name = getattr(spec, "name", None)
-        parent = getattr(spec, "parent", None)
-        bounds = dict(getattr(spec, "bounds", None) or {})
-        word = self._suggestion_strategy(getattr(spec, "method", None), None)
+        name = spec.name
+        parent = spec.parent
+        bounds = dict(spec.bounds or {})
+        word = self._suggestion_strategy(spec.method, None)
         if not name or not parent or not bounds or word is None:
             return None
         clause = None
-        if getattr(spec, "child_method", None):
-            clause = self._partition_clause(
-                spec.child_method, getattr(spec, "child_columns", ()) or ()
-            )
+        if spec.child_method:
+            clause = self._partition_clause(spec.child_method, spec.child_columns or ())
         from ..expression.statements.ddl.partition import PostgresCreatePartitionStatement
 
         return PostgresCreatePartitionStatement(

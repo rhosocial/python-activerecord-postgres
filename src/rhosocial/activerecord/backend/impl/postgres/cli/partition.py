@@ -52,6 +52,7 @@ from rhosocial.activerecord.backend.suggestion import (
 from ..partition import PartitionSpec
 from .connection import add_connection_args as add_postgres_connection_args
 from .connection import create_backend
+from ._args import CliArgs
 
 __all__ = ["PostgresPartitionCliAdapter", "create_parser", "handle"]
 
@@ -225,8 +226,9 @@ class PostgresPartitionCliAdapter:
     def resolve_table(self, backend: Any, args: argparse.Namespace) -> Table:
         """Return the expression table named by ``--table`` (and its overrides)."""
         name = args.table
-        schema = getattr(args, "schema", None)
-        catalog = getattr(args, "catalog", None)
+        flags = CliArgs.of(args)
+        schema = flags.schema
+        catalog = flags.catalog
         parts = name.split(".")
         if len(parts) == 2:
             schema = schema or parts[0]
@@ -272,10 +274,10 @@ def _live_scheme(backend: Any, table: Table) -> Optional[str]:
         )
     except Exception:  # noqa: BLE001 -- a missing table or no metadata support
         return None
-    scheme = getattr(state, "scheme", None)
+    scheme = state.scheme
     if scheme is None:
         return None
-    return str(getattr(scheme, "value", scheme)).upper()
+    return scheme.value.upper()
 
 
 def _handle_add_default(args: argparse.Namespace) -> int:
@@ -419,13 +421,14 @@ def create_parser(subparsers: Any) -> None:
 
 def handle(args: argparse.Namespace) -> None:
     """Handle the partition subcommand; raise ``SystemExit`` on a non-zero code."""
-    if getattr(args, "is_async", False):
+    flags = CliArgs.of(args)
+    if flags.is_async:
         print(
             "the partition command is synchronous; --async is not supported",
             file=sys.stderr,
         )
         sys.exit(partition_cli.EXIT_USAGE)
-    extra = _EXTRA_HANDLERS.get(getattr(args, "partition_command", None))
+    extra = _EXTRA_HANDLERS.get(flags.partition_command)
     try:
         code = extra(args) if extra is not None else partition_cli.run(args, _ADAPTER)
     except KeyboardInterrupt:

@@ -17,6 +17,7 @@ Architecture:
 import asyncio
 import datetime
 import logging
+from dataclasses import asdict
 from typing import (
     Any,
     AsyncIterable,
@@ -272,14 +273,14 @@ class AsyncPostgresBackend(
                 "keepalives_count",
             ]
 
+            declared_params = asdict(self.config)
             for param in additional_params:
-                if hasattr(self.config, param):
-                    value = getattr(self.config, param)
-                    if value is not None:  # Only add the parameter if it's not None
-                        conn_params[param] = value
+                value = declared_params.get(param)
+                if value is not None:  # Only add the parameter if it's not None
+                    conn_params[param] = value
 
             # Handle 'options' parameter specially as it should be a string, not a dict
-            if hasattr(self.config, "options") and self.config.options is not None:
+            if self.config.options is not None:
                 options_value = self.config.options
                 if isinstance(options_value, dict):
                     # Framework policy keys (retry_on_transient) are not server GUCs.
@@ -367,9 +368,9 @@ class AsyncPostgresBackend(
             return False
         if manager.is_active:
             return True
-        if getattr(manager, "is_failed", False):
+        if manager.is_failed:
             return True
-        return getattr(manager, "state", None) is TransactionState.ACTIVE
+        return manager.state is TransactionState.ACTIVE
 
     def _ensure_reconnect_allowed(self, action: str) -> None:
         """Refuse to replace a connection that a transaction owns.
@@ -499,7 +500,7 @@ class AsyncPostgresBackend(
                         await copy.write(
                             self._validate_copy_input_chunk(data, binary, expression.encoding)
                         )
-                    elif hasattr(data, "__aiter__"):
+                    elif isinstance(data, AsyncIterable):
                         async for chunk in data:
                             await copy.write(
                                 self._validate_copy_input_chunk(chunk, binary, expression.encoding)
@@ -516,7 +517,7 @@ class AsyncPostgresBackend(
                                 self._validate_copy_input_chunk(chunk, binary, expression.encoding)
                             )
                 rowcount = int(cursor.rowcount)
-            if getattr(self, "_transaction_manager", None) is not None:
+            if self._transaction_manager is not None:
                 await self._handle_auto_commit_if_needed()
             return rowcount
         except BaseException as error:
@@ -648,16 +649,14 @@ class AsyncPostgresBackend(
             self.log(logging.WARNING, "Could not determine server version, retaining default (9.6.0)")
             actual_version = (9, 6, 0)
 
-        cached_version = getattr(self, "_server_version_cache", None)
+        cached_version = self._server_version_cache
         version_changed = cached_version != actual_version
 
         if version_changed:
             self._server_version_cache = actual_version
             self._dialect = PostgresDialect(
                 actual_version,
-                graph_feature_overrides=getattr(
-                    self._dialect, "_graph_feature_overrides", None
-                ),
+                graph_feature_overrides=self._dialect._graph_feature_overrides,
             )
 
         # Detect installed extensions
@@ -946,7 +945,7 @@ class AsyncPostgresBackend(
         # Inside a transaction the manager already issued ROLLBACK. Reset the
         # driver-level transaction as well, because the connection's own state
         # is independent of the manager's bookkeeping.
-        if self._connection and not getattr(self._connection, "closed", False):
+        if self._connection and not self._connection.closed:
             try:
                 await self._connection.rollback()
                 self.log(logging.DEBUG, "Direct connection rollback completed")

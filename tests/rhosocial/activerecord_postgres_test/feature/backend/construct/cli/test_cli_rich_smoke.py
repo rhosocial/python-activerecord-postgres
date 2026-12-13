@@ -52,6 +52,8 @@ class _StubBackend:
         self.connection_config = connection_config
         self._connection = object()
         self.introspector = _StubIntrospector()
+        # A stub stands in for a backend without a dialect to ask.
+        self.dialect = None
 
     def connect(self):
         pass

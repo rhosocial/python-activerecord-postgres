@@ -4,7 +4,14 @@
 from __future__ import annotations
 
 from ....suggestion import PartitionAttachSuggestion, PartitionProperty, PartitionRequest
-from ._common import PostgresPartitionSuggestionBase, _refused, _valued
+from ..partition.plan import PartitionSpec
+from ._common import (
+    PostgresPartitionSuggestionBase,
+    _refused,
+    _table_name,
+    _table_schema,
+    _valued,
+)
 
 __all__ = ["PostgresPartitionAttachSuggestionMixin"]
 
@@ -15,7 +22,7 @@ class PostgresPartitionAttachSuggestionMixin(PostgresPartitionSuggestionBase):
     def suggest_partition_attach(self, request: PartitionRequest) -> PartitionAttachSuggestion:
         from ..expression.statements.ddl.partition import PostgresAttachPartitionStatement
 
-        parent = getattr(request.table, "name", request.table)
+        parent = _table_name(request.table)
         honoured = [PartitionProperty.TABLE] if parent else []
         reasons = {PartitionProperty.TABLE: "the plan names no parent table to attach to"}
         if not parent:
@@ -55,7 +62,7 @@ class PostgresPartitionAttachSuggestionMixin(PostgresPartitionSuggestionBase):
         # The FOR VALUES facts a request may name come from its spec; a spec
         # that supplies no bounds cannot produce a statement.
         spec = request.definitions[0] if request.definitions else None
-        bounds = dict(getattr(spec, "bounds", None) or {})
+        bounds = dict(spec.bounds) if isinstance(spec, PartitionSpec) else {}
         if not bounds:
             return _refused(
                 request,
@@ -75,8 +82,8 @@ class PostgresPartitionAttachSuggestionMixin(PostgresPartitionSuggestionBase):
                     parent_table=parent,
                     partition_type=word,
                     partition_values=bounds,
-                    schema=getattr(request.table, "schema_name", None),
-                    parent_schema=getattr(request.table, "schema_name", None),
+                    schema=_table_schema(request.table),
+                    parent_schema=_table_schema(request.table),
                 ),
             ),
             honoured=tuple(honoured) + (PartitionProperty.NAMES,),

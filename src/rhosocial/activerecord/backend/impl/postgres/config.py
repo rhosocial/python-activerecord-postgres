@@ -128,8 +128,14 @@ class PostgresConnectionConfig(
         did not set.
         """
         params: Dict[str, Any] = {}
-        for name in SSL_CONNECTION_PARAMS:
-            value = getattr(self, name, None)
+        for name, value in (
+            ("sslmode", self.sslmode),
+            ("sslcert", self.sslcert),
+            ("sslkey", self.sslkey),
+            ("sslrootcert", self.sslrootcert),
+            ("sslcrl", self.sslcrl),
+            ("sslcompression", self.sslcompression),
+        ):
             if value is not None:
                 params[name] = value
         return params

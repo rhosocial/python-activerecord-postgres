@@ -92,6 +92,7 @@ class FakeBackend:
         self.dialect.version = tuple(version)
         self.config = SimpleNamespace(database=database, password=password)
         self._server_version_cache = tuple(version)
+        self._version = None
         self.get_server_version = Mock(return_value=tuple(version))
         self.raise_all = False
         self.null_result = False
@@ -943,28 +944,30 @@ class TestAsyncVersionResolution:
 
     async def test_version_string_falls_back_to_private_version(self):
         introspector, backend = make_introspector()
-        del backend._server_version_cache
+        backend._server_version_cache = None
         backend._version = (15, 2, 0)
 
         assert introspector._get_version_string() == "15.2.0"
 
     async def test_version_string_falls_back_to_get_server_version(self):
         introspector, backend = make_introspector(version=(14, 1, 0))
-        del backend._server_version_cache
+        backend._server_version_cache = None
         backend.get_server_version.return_value = (14, 1, 0)
 
         assert introspector._get_version_string() == "14.1.0"
 
     async def test_version_string_unknown_when_all_sources_fail(self):
         introspector, backend = make_introspector()
-        del backend._server_version_cache
+        backend._server_version_cache = None
+        backend.dialect._version = None
         backend.get_server_version.side_effect = RuntimeError("no server")
 
         assert introspector._get_version_string() == "Unknown"
 
     async def test_version_tuple_unknown_when_all_sources_fail(self):
         introspector, backend = make_introspector()
-        del backend._server_version_cache
+        backend._server_version_cache = None
+        backend.dialect._version = None
         backend.get_server_version.side_effect = RuntimeError("no server")
 
         assert introspector._get_version_tuple() == (0, 0, 0)

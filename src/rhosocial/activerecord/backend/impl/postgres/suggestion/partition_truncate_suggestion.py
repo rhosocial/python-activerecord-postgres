@@ -4,7 +4,15 @@
 from __future__ import annotations
 
 from ....suggestion import PartitionProperty, PartitionRequest, PartitionTruncateSuggestion
-from ._common import PostgresPartitionSuggestionBase, _no_action, _refused, _valued
+from ._common import (
+    PostgresPartitionSuggestionBase,
+    _no_action,
+    _refused,
+    _table_name,
+    _table_schema,
+    _valued,
+)
+from ..partition.plan import PartitionSpec
 
 __all__ = ["PostgresPartitionTruncateSuggestionMixin"]
 
@@ -19,8 +27,12 @@ class PostgresPartitionTruncateSuggestionMixin(PostgresPartitionSuggestionBase):
         from ....expression.statements import TruncateStatement
 
         spec = request.definitions[0] if request.definitions else None
-        name = getattr(spec, "name", None) or (request.names[0] if request.names else None)
-        parent = getattr(spec, "parent", None) or getattr(request.table, "name", request.table)
+        name = (spec.name if isinstance(spec, PartitionSpec) else None) or (
+            request.names[0] if request.names else None
+        )
+        parent = (spec.parent if isinstance(spec, PartitionSpec) else None) or _table_name(
+            request.table
+        )
         honoured = []
         if parent:
             honoured.append(PartitionProperty.TABLE)
@@ -57,7 +69,7 @@ class PostgresPartitionTruncateSuggestionMixin(PostgresPartitionSuggestionBase):
             (
                 TruncateStatement(
                     self,
-                    Table(self, name, schema_name=getattr(request.table, "schema_name", None)),
+                    Table(self, name, schema_name=_table_schema(request.table)),
                 ),
             ),
             honoured=tuple(honoured),

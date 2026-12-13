@@ -2,6 +2,7 @@
 """PostgreSQL transaction feature support implementation."""
 
 from typing import Any, Dict, Tuple, TYPE_CHECKING
+from enum import Enum
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
@@ -97,7 +98,7 @@ class PostgresTransactionMixin:
 
         mode = params.get("mode")
         if mode:
-            mode_name = mode.name if hasattr(mode, "name") else str(mode)
+            mode_name = mode.name if isinstance(mode, Enum) else str(mode)
             if mode_name == "READ_ONLY":
                 parts.append("READ ONLY")
             elif mode_name == "READ_WRITE":
@@ -143,7 +144,7 @@ class PostgresTransactionMixin:
 
         mode = params.get("mode")
         if mode:
-            mode_name = mode.name if hasattr(mode, "name") else str(mode)
+            mode_name = mode.name if isinstance(mode, Enum) else str(mode)
             if mode_name == "READ_ONLY":
                 options.append("READ ONLY")
             elif mode_name == "READ_WRITE":

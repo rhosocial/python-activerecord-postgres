@@ -12,12 +12,13 @@ would only add its ellipsis-bodied members to the MRO -- members that answer
 truthily and make ``isinstance`` pass for behaviour nothing implements.
 """
 
-from typing import Mapping, Tuple, Optional, cast, TYPE_CHECKING
+from typing import Dict, Mapping, Tuple, Optional, cast, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.schema.differ import SchemaDiffer
 
 from rhosocial.activerecord.backend.dialect.base import SQLDialectBase
+from .protocols import PostgresExtensionInfo
 from rhosocial.activerecord.backend.dialect.mixins import (
     # Named objects. Each *NameMixin supplies one ``format_<kind>_object`` and
     # subclasses NamespaceMixin, so each has to precede it in the base list.
@@ -614,6 +615,10 @@ class PostgresDialect(
         if any(type(enabled) is not bool for enabled in overrides.values()):
             raise TypeError("Graph feature override values must be booleans")
         self._graph_feature_overrides = overrides
+        #: Extensions detected on the connected server, populated by
+        #: ``introspect_and_adapt()``. ``None`` until then, so a support
+        #: question can tell "not probed" from "probed and absent".
+        self._extensions: Optional[Dict[str, PostgresExtensionInfo]] = None
 
     def get_parameter_placeholder(self, position: int = 0) -> str:
         """psycopg uses '%s' for placeholders."""

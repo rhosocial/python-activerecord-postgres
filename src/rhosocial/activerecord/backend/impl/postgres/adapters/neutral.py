@@ -35,6 +35,8 @@ from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional, Tuple, Type
 
+from psycopg.types.range import Range as PsycopgRange
+
 from rhosocial.activerecord.backend.adapters import (
     BitString,
     BitStringAdapterBase,
@@ -558,20 +560,20 @@ def _neutral_range_from_parts(
 
 
 def _is_range_like(value: Any) -> bool:
-    """Return whether ``value`` looks like a driver/backend range object."""
-    return all(hasattr(value, name) for name in ("lower", "upper", "bounds"))
+    """Return whether ``value`` is a driver range object."""
+    return isinstance(value, PsycopgRange)
 
 
 def _decode_range_like(value: Any) -> Range:
-    """Convert a psycopg-like range object into a neutral range."""
-    empty = bool(getattr(value, "isempty", False) or getattr(value, "empty", False))
-    bounds = getattr(value, "bounds", "[)") or "[)"
+    """Convert a psycopg range object into a neutral range."""
+    if not isinstance(value, PsycopgRange):
+        raise TypeError("expected a psycopg range, got {}".format(type(value).__name__))
     return _neutral_range_from_parts(
-        getattr(value, "lower", None),
-        getattr(value, "upper", None),
-        bounds[0] == "[",
-        len(bounds) > 1 and bounds[1] == "]",
-        empty,
+        value.lower,
+        value.upper,
+        value.lower_inc,
+        value.upper_inc,
+        value.isempty,
     )
 
 

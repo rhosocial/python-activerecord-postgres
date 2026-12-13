@@ -11,7 +11,15 @@ from ....suggestion import (
     PartitionRetentionSuggestion,
     PartitionStrategy,
 )
-from ._common import PostgresPartitionSuggestionBase, _no_action, _refused, _valued
+from ._common import (
+    PostgresPartitionSuggestionBase,
+    _no_action,
+    _refused,
+    _table_name,
+    _table_schema,
+    _valued,
+)
+from ..partition.plan import PartitionSpec
 
 __all__ = ["PostgresPartitionRetentionSuggestionMixin"]
 
@@ -23,7 +31,7 @@ class PostgresPartitionRetentionSuggestionMixin(PostgresPartitionSuggestionBase)
         self, request: PartitionRequest
     ) -> PartitionRetentionSuggestion:
         word = self._suggestion_strategy(request.strategy, None)
-        parent = getattr(request.table, "name", request.table)
+        parent = _table_name(request.table)
         honoured = []
         if word is not None:
             honoured.append(PartitionProperty.STRATEGY)
@@ -61,9 +69,11 @@ class PostgresPartitionRetentionSuggestionMixin(PostgresPartitionSuggestionBase)
             )
         candidates = []
         for spec in request.definitions:
-            bound = getattr(spec, "range_end", None)
+            if not isinstance(spec, PartitionSpec):
+                continue
+            bound = spec.range_end
             if bound is None:
-                bound = (getattr(spec, "bounds", None) or {}).get("to")
+                bound = (spec.bounds or {}).get("to")
             if not isinstance(bound, (date, datetime)):
                 continue
             if bound <= request.cutoff:
@@ -84,13 +94,15 @@ class PostgresPartitionRetentionSuggestionMixin(PostgresPartitionSuggestionBase)
             )
         operations = []
         for spec in candidates:
-            name = getattr(spec, "name", None)
-            spec_parent = getattr(spec, "parent", None) or parent
+            if not isinstance(spec, PartitionSpec):
+                continue
+            name = spec.name
+            spec_parent = spec.parent or parent
             if not name or not spec_parent:
                 continue
             operations.extend(
                 self._suggestion_drop_chain(
-                    name, spec_parent, getattr(request.table, "schema_name", None)
+                    name, spec_parent, _table_schema(request.table)
                 )
             )
         if not operations:

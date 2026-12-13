@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from ....suggestion import PartitionBuildSuggestion, PartitionProperty, PartitionRequest
-from ._common import PostgresPartitionSuggestionBase, _refused, _valued
+from ._common import PostgresPartitionSuggestionBase, _key_name, _refused, _valued
 
 __all__ = ["PostgresPartitionBuildSuggestionMixin"]
 
@@ -18,7 +18,7 @@ class PostgresPartitionBuildSuggestionMixin(PostgresPartitionSuggestionBase):
         from ....expression.statements import PartitionClause
 
         word = self._suggestion_strategy(request.strategy, None)
-        columns = tuple(getattr(key, "name", key) for key in request.keys)
+        columns = tuple(_key_name(key) for key in request.keys)
         definitions_reason = (
             "build emits only the parent PARTITION BY clause; concrete partition "
             "definitions belong to the add answer."

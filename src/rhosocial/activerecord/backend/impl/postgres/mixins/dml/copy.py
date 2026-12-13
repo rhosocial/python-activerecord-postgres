@@ -279,7 +279,7 @@ class PostgresCopyMixin:
         return f"{prefix}'{escaped}'"
 
     def _normalize_copy_format(self, value: Any, direction: str) -> str:
-        copy_format = str(getattr(value, "value", value)).lower()
+        copy_format = str(value.value if isinstance(value, Enum) else value).lower()
         if copy_format not in {"text", "csv", "json", "binary"}:
             raise ValueError("COPY format must be text, csv, json, or binary")
         if direction == "from" and copy_format == "json":

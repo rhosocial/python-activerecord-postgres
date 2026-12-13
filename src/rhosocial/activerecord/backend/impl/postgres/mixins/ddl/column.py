@@ -7,10 +7,16 @@ which the core ``DDLColumnMixin`` does not emit.
 """
 
 from typing import Tuple, TYPE_CHECKING
+from enum import Enum
+
+from ...expression.statements.ddl.alter_column import PostgresAlterColumnAction
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.expression.statements import (
+        AddColumnAction,
         AlterColumnAction,
+        DropColumnAction,
+        DropTableConstraintAction,
     )
 
 
@@ -45,18 +51,20 @@ class PostgresAlterColumnModifierMixin:
         """``DROP CONSTRAINT IF EXISTS`` is on every version this backend supports."""
         return True
 
-    def format_add_column_action(self, expr) -> Tuple[str, tuple]:
+    def format_add_column_action(self, expr: "AddColumnAction") -> Tuple[str, tuple]:
         column_sql, column_params = self.format_column_definition(expr.column)
-        if getattr(expr, "if_not_exists", None) is True:
+        if expr.if_not_exists is True:
             return f"ADD COLUMN IF NOT EXISTS {column_sql}", column_params
         return f"ADD COLUMN {column_sql}", column_params
 
-    def format_drop_column_action(self, expr) -> Tuple[str, tuple]:
-        if getattr(expr, "if_exists", None) is True:
+    def format_drop_column_action(self, expr: "DropColumnAction") -> Tuple[str, tuple]:
+        if expr.if_exists is True:
             return f"DROP COLUMN IF EXISTS {self.format_identifier(expr.column_name)}", ()
         return f"DROP COLUMN {self.format_identifier(expr.column_name)}", ()
 
-    def format_drop_table_constraint_action(self, expr) -> Tuple[str, tuple]:
+    def format_drop_table_constraint_action(
+        self, expr: "DropTableConstraintAction"
+    ) -> Tuple[str, tuple]:
         # PostgreSQL spells the drop by name only: the grammar is
         # ``ALTER TABLE ... DROP CONSTRAINT [IF EXISTS] <name>``, with no
         # ``DROP PRIMARY KEY`` / ``DROP UNIQUE (<cols>)`` form.  Core's resolver
@@ -73,10 +81,10 @@ class PostgresAlterColumnModifierMixin:
                 f"address the constraint by name instead."
             )
         result = "DROP CONSTRAINT"
-        if getattr(expr, "if_exists", None) is True:
+        if expr.if_exists is True:
             result = f"{result} IF EXISTS"
         result = f"{result} {self.format_identifier(expr.constraint_name)}"
-        if getattr(expr, "cascade", None):
+        if expr.cascade:
             result = f"{result} CASCADE"
         return result, ()
 
@@ -102,12 +110,14 @@ class PostgresAlterColumnModifierMixin:
 
         """
         sql, params = super().format_alter_column_action(expr)
-        using = getattr(expr, "using", None)
+        if not isinstance(expr, PostgresAlterColumnAction):
+            return sql, params
+        using = expr.using
         if using is None:
             return sql, params
 
-        op = getattr(expr, "operation", None)
-        op_str = op.value if hasattr(op, "value") else str(op)
+        op = expr.operation
+        op_str = op.value if isinstance(op, Enum) else str(op)
         if op_str != "SET DATA TYPE":
             raise ValueError("USING conversion is only valid for ALTER COLUMN SET DATA TYPE")
 

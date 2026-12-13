@@ -24,7 +24,7 @@ This mixin must precede the core ``ViewMixin`` in ``PostgresDialect`` so the
 formatters below take precedence over the generic ones.
 """
 
-from typing import Any, Dict, Tuple, TYPE_CHECKING
+from typing import Any, Dict, Protocol, Tuple, TYPE_CHECKING, runtime_checkable
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.dialect.mixins import ViewMixin
@@ -40,6 +40,13 @@ from ..expression.statements.ddl.mv import (
     PostgresSetMaterializedViewSchemaAction,
 )
 from ..storage_parameters import resolve_storage_parameter
+
+
+@runtime_checkable
+class _HintedQuery(Protocol):
+    """A query expression that carries optimizer hint comments."""
+
+    hints: Tuple[Any, ...]
 
 if TYPE_CHECKING:
     from ....expression.statements.ddl_view import (
@@ -248,7 +255,7 @@ class PostgresMaterializedViewMixin(ViewMixin):
             )
         self._check_with_data_clause_support(expr)
 
-        if getattr(expr.query, "hints", ()):
+        if isinstance(expr.query, _HintedQuery) and expr.query.hints:
             raise TypeError(
                 f"{type(expr).__name__}: the embedded query carries optimizer hints. "
                 "A hint comment belongs to the outermost statement -- it is a comment "

@@ -5,7 +5,7 @@ This module provides the base mixin class for PostgreSQL backend implementations
 containing methods that are shared between sync and async backends.
 """
 
-from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Dict, List, Optional, Tuple, TYPE_CHECKING, Protocol, runtime_checkable
 import logging
 
 from psycopg.errors import (
@@ -30,10 +30,19 @@ from ..suggestion import (
     PostgresDataAdapterSuggestionMixin,
     PostgresSpecificDataAdapterSuggestionMixin,
 )
+from ..config import PostgresConnectionConfig
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.type_adapter import SQLTypeAdapter
     from rhosocial.activerecord.backend.protocols import ConcurrencyHint
+
+
+@runtime_checkable
+class _SizedPool(Protocol):
+    """A connection pool that reports how many connections it holds."""
+
+    @property
+    def size(self) -> int: ...
 
 
 class PostgresBackendMixin(
@@ -61,6 +70,10 @@ class PostgresBackendMixin(
     # library logger; without this the derived Async* name would produce
     # ``rhosocial.activerecord.backend.asyncpostgres``.
     _logger_name = "rhosocial.activerecord.backend.postgres"
+
+    #: Optional private server-version override, read by status introspection
+    #: when the adapted version has not been cached yet.
+    _version: Optional[Tuple[int, int, int]] = None
 
     # PostgreSQL connection error SQLSTATE codes
     # Reference: https://www.postgresql.org/docs/current/errcodes-appendix.html
@@ -119,9 +132,13 @@ class PostgresBackendMixin(
         """
         error_msg = str(error)
         lower_msg = error_msg.lower()
-        sqlstate = getattr(error, "sqlstate", None)
+        sqlstate: Optional[str] = None
+        if isinstance(error, PsycopgError):
+            sqlstate = error.sqlstate
         sqlstate = str(sqlstate).upper() if sqlstate else None
-        driver_code = getattr(error, "pgcode", None) or sqlstate
+        # psycopg 3 carries no separate numeric ``pgcode``; the SQLSTATE is the
+        # driver code.
+        driver_code = sqlstate
 
         def mapped(
             framework_error: DatabaseError,
@@ -233,7 +250,9 @@ class PostgresBackendMixin(
         Returns:
             str: Default schema name
         """
-        return getattr(self.config, "default_schema", None) or "public"
+        if isinstance(self.config, PostgresConnectionConfig):
+            return self.config.default_schema or "public"
+        return "public"
 
     def create_expression(self, expression_str: str):
         """Create an expression object for raw SQL expressions."""
@@ -371,7 +390,11 @@ class PostgresBackendMixin(
                     self.adapter_registry.register(adapter, py_type, db_type, allow_override=True)
 
         # Register Range adapters based on configuration
-        range_mode = getattr(self.config, "range_adapter_mode", RangeAdapterMode.NATIVE)
+        range_mode = (
+            self.config.range_adapter_mode
+            if isinstance(self.config, PostgresConnectionConfig)
+            else RangeAdapterMode.NATIVE
+        )
         if range_mode in (RangeAdapterMode.CUSTOM, RangeAdapterMode.BOTH):
             range_adapter = PostgresRangeAdapter()
             for py_type, db_types in range_adapter.supported_types.items():
@@ -383,7 +406,11 @@ class PostgresBackendMixin(
         # Note: Version check happens in dialect, but at this point we haven't
         # connected yet, so we register if configured. The adapter itself will
         # handle version-specific logic if needed.
-        multirange_mode = getattr(self.config, "multirange_adapter_mode", RangeAdapterMode.NATIVE)
+        multirange_mode = (
+            self.config.multirange_adapter_mode
+            if isinstance(self.config, PostgresConnectionConfig)
+            else RangeAdapterMode.NATIVE
+        )
         if multirange_mode in (RangeAdapterMode.CUSTOM, RangeAdapterMode.BOTH):
             multirange_adapter = PostgresMultirangeAdapter()
             for py_type, db_types in multirange_adapter.supported_types.items():
@@ -428,7 +455,7 @@ class PostgresBackendMixin(
 
         if isinstance(error, PsycopgOperationalError):
             # Check SQLSTATE code if available
-            sqlstate = getattr(error, 'sqlstate', None)
+            sqlstate = error.sqlstate
             if sqlstate and sqlstate in self.CONNECTION_ERROR_SQLSTATES:
                 return True
 
@@ -497,12 +524,17 @@ class PostgresConcurrencyMixin:
     Returns pool.size as the concurrency limit.
     """
 
+    #: The pool this backend is registered with, if any. Pool integration
+    #: code assigns it; declared here so the hint reads a typed member
+    #: instead of probing for one.
+    _pool: Optional[object] = None
+
     def get_concurrency_hint(self) -> "ConcurrencyHint":
         """Get concurrency hint based on connection pool size."""
         from rhosocial.activerecord.backend.protocols import ConcurrencyHint
 
-        pool = getattr(self, "_pool", None)
-        if pool and hasattr(pool, "size"):
+        pool = self._pool
+        if isinstance(pool, _SizedPool):
             max_concurrency = pool.size
             return ConcurrencyHint(
                 max_concurrency=max_concurrency,

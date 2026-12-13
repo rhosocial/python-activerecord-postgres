@@ -32,7 +32,7 @@ import os
 import sys
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Iterable, List, Optional, Sequence, Tuple
 
 from rhosocial.activerecord.backend.expression import Column
 from rhosocial.activerecord.backend.expression.objects import Table
@@ -55,6 +55,7 @@ from rhosocial.activerecord.backend.suggestion import (
     ConstraintKind,
     ConstraintShape,
     CreateTableRequest,
+    CreateTableSuggestion,
     DropTableRequest,
     GeneratedKeyPreference,
     GeneratedKeyRequest,
@@ -370,17 +371,117 @@ def _apply(backend, step: Step, answer: Any, summary: Summary) -> None:
     print(f"    applied; catalogue now: {names or '<no partitions>'}")
 
 
+def _suggestion_method(dialect: Any, operation: str) -> Any:
+    """The suggestion-protocol method for one operation, written out.
+
+    A member the dialect does not answer stays absent: ``AttributeError``
+    is the structural answer the walkthrough reports.
+    """
+    try:
+        if operation == "build":
+            return dialect.suggest_partition_build
+        if operation == "add":
+            return dialect.suggest_partition_add
+        if operation == "attach":
+            return dialect.suggest_partition_attach
+        if operation == "detach":
+            return dialect.suggest_partition_detach
+        if operation == "exchange":
+            return dialect.suggest_partition_exchange
+        if operation == "truncate":
+            return dialect.suggest_partition_truncate
+        if operation == "split":
+            return dialect.suggest_partition_split
+        if operation == "merge":
+            return dialect.suggest_partition_merge
+        if operation == "coalesce":
+            return dialect.suggest_partition_coalesce
+        if operation == "analyze":
+            return dialect.suggest_partition_analyze
+        if operation == "check":
+            return dialect.suggest_partition_check
+        if operation == "optimize":
+            return dialect.suggest_partition_optimize
+        if operation == "rebuild":
+            return dialect.suggest_partition_rebuild
+        if operation == "repair":
+            return dialect.suggest_partition_repair
+        if operation == "move":
+            return dialect.suggest_partition_move
+        if operation == "sub_add":
+            return dialect.suggest_partition_sub_add
+        if operation == "sub_drop":
+            return dialect.suggest_partition_sub_drop
+        if operation == "retention":
+            return dialect.suggest_partition_retention
+        if operation == "drop":
+            return dialect.suggest_partition_drop
+        if operation == "remove_partitioning":
+            return dialect.suggest_partition_remove_partitioning
+        if operation == "table_drop":
+            return dialect.suggest_partition_table_drop
+    except AttributeError:
+        return None
+    return None
+
+
+def _capability_probe(dialect: Any, name: Optional[str]) -> Optional[Callable[[], bool]]:
+    """The capability probe named by one step, written out."""
+    if name is None:
+        return None
+    try:
+        if name == "supports_add_partition":
+            return dialect.supports_add_partition
+        if name == "supports_attach_partition":
+            return dialect.supports_attach_partition
+        if name == "supports_detach_partition":
+            return dialect.supports_detach_partition
+        if name == "supports_exchange_partition":
+            return dialect.supports_exchange_partition
+        if name == "supports_truncate_partition":
+            return dialect.supports_truncate_partition
+        if name == "supports_split_partition":
+            return dialect.supports_split_partition
+        if name == "supports_merge_partition":
+            return dialect.supports_merge_partition
+        if name == "supports_coalesce_partition":
+            return dialect.supports_coalesce_partition
+        if name == "supports_analyze_partition":
+            return dialect.supports_analyze_partition
+        if name == "supports_check_partition":
+            return dialect.supports_check_partition
+        if name == "supports_optimize_partition":
+            return dialect.supports_optimize_partition
+        if name == "supports_rebuild_partition":
+            return dialect.supports_rebuild_partition
+        if name == "supports_repair_partition":
+            return dialect.supports_repair_partition
+        if name == "supports_move_partition":
+            return dialect.supports_move_partition
+        if name == "supports_add_subpartition":
+            return dialect.supports_add_subpartition
+        if name == "supports_drop_subpartition":
+            return dialect.supports_drop_subpartition
+        if name == "supports_drop_partition":
+            return dialect.supports_drop_partition
+        if name == "supports_remove_partitioning":
+            return dialect.supports_remove_partitioning
+    except AttributeError:
+        return None
+    return None
+
+
 def _run(backend, dialect, steps: Iterable[Step], apply: bool) -> Summary:
     summary = Summary()
     for step in steps:
-        method = getattr(dialect, step.method, None)
+        method = _suggestion_method(dialect, step.operation)
         if method is None:
             summary.unimplemented += 1
             print(f"\n[{step.operation}] {step.method} -> structurally absent")
             continue
         capable = True
         if step.probe is not None:
-            probe = getattr(dialect, step.probe, None)
+            probe = _capability_probe(dialect, step.probe)
             capable = bool(probe()) if probe is not None else False
             print(f"\n[{step.operation}] probe {step.probe} -> {capable}")
         answer = method(step.request)
@@ -417,7 +518,7 @@ def _print_table_answer(label: str, answer: Any, *, sequences: bool = False) -> 
     """Print one CREATE/DROP TABLE plan field by field."""
     print(f"\n  {label} -> {answer.status.value} / {answer.state.value}")
     print(f"    inline={answer.inline} transactional_ddl={answer.transactional_ddl}")
-    generated = getattr(answer, "generated_key", None)
+    generated = answer.generated_key if isinstance(answer, CreateTableSuggestion) else None
     if generated is not None:
         sequence = generated.sequence
         print(
@@ -433,7 +534,7 @@ def _print_table_answer(label: str, answer: Any, *, sequences: bool = False) -> 
             print("      alternatives: " + ", ".join(item.value for item in generated.alternatives))
         if generated.reason:
             print(f"      reason: {generated.reason}")
-    partition = getattr(answer, "partition", None)
+    partition = answer.partition if isinstance(answer, CreateTableSuggestion) else None
     if partition is not None:
         children = [step for step in answer.steps if step.role is TableStepRole.PARTITION_CHILD]
         print(
@@ -617,7 +718,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     backend.introspect_and_adapt()
     dialect = backend.dialect
     print(f"connected: {config.host}:{config.port} database={config.database}")
-    print(f"dialect: {dialect.name} version={getattr(dialect, 'version', None)}")
+    print(f"dialect: {dialect.name} version={dialect.version_or_none}")
     print(f"mode: {'apply' if args.apply else 'dry run'}")
     print(f"table partitioning: {dialect.supports_table_partitioning()}")
 

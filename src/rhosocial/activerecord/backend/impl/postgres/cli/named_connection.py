@@ -27,9 +27,10 @@ def handle(args):
     from rhosocial.activerecord.backend.named_connection.cli import handle_named_connection as handle_nc
 
     from .output import create_provider
-    output_fmt = getattr(args, "output", "table")
-    ascii_borders = getattr(args, "rich_ascii", False)
-    provider = create_provider(output_fmt, ascii_borders=ascii_borders)
+    from ._args import CliArgs
+
+    flags = CliArgs.of(args)
+    provider = create_provider(flags.output, ascii_borders=flags.rich_ascii)
 
     def named_connection_resolver_factory(name):
         return NamedConnectionResolver(name)

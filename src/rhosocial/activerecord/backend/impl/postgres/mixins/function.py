@@ -53,7 +53,7 @@ class PostgresFunctionMixin(PostgresFunctionSuggestionMixin):
 
         # Check extension requirements
         if requirement.extension is not None:
-            if not hasattr(self, "_extensions"):
+            if self._extensions is None:
                 return FunctionSupportInfo(supported=False, reason="extension_not_probed")
 
             if requirement.ext_feature is not None:

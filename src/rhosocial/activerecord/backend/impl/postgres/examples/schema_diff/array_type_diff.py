@@ -94,8 +94,10 @@ if __name__ == "__main__":
         if tbl_name in snapshot.tables:
             for col in snapshot.tables[tbl_name].columns:
                 if col.name == "values":
+                    from rhosocial.activerecord.backend.expression.types import ArrayType  # noqa: E402
+
                     pt = col.parsed_data_type
-                    dims = pt.dimensions if hasattr(pt, "dimensions") else "N/A"
+                    dims = pt.dimensions if isinstance(pt, ArrayType) else "N/A"
                     print(f"{tbl_name}.values: data_type='{col.data_type}', dimensions={dims}")
 
     # Manually construct two snapshots that differ only in array dimensions

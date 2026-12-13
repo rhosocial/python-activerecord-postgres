@@ -55,7 +55,7 @@ class PostgresFunctionSuggestionMixin:
             if func_name not in expression_constructors:
                 result[func_name] = self._check_function_support(func_name)
 
-        postgres_funcs = getattr(postgres_functions, "__all__", [])
+        postgres_funcs = postgres_functions.__all__
         for func_name in postgres_funcs:
             if func_name not in result:
                 result[func_name] = self._check_function_support(func_name)

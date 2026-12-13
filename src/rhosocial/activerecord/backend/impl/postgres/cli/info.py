@@ -96,6 +96,7 @@ from rhosocial.activerecord.backend.impl.postgres.protocols import (
 )
 
 from .connection import add_connection_args, add_version_arg, resolve_connection_config_from_args
+from ._args import CliArgs
 
 #: Protocol family groups for display. The two dialect-specific groups are not
 #: families here: their protocols go through :meth:`InfoAdapter.vendor_protocols`
@@ -211,13 +212,14 @@ class _ReportOnlyBackend:
 
 def _offline_version(args: Any) -> Tuple[int, int, int]:
     """The version to describe without a server: the stated one, or the default."""
-    stated = getattr(args, "version", None)
+    stated = CliArgs.of(args).version
     return info_cli._parse_version(stated) if stated else OFFLINE_VERSION
 
 
 def _connection_requested(args: Any) -> bool:
     """Whether the caller named a server, by flag or by environment."""
-    return bool(getattr(args, "named_connection", None) or getattr(args, "database", None))
+    flags = CliArgs.of(args)
+    return bool(flags.named_connection or flags.database)
 
 
 def _offline_backend(args: Any) -> _ReportOnlyBackend:

@@ -17,7 +17,7 @@ only needs the name and is always expressible.
 """
 
 from dataclasses import replace
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple, Type
 
 from rhosocial.activerecord.backend.suggestion import (
     ChangePointFallback,
@@ -82,13 +82,13 @@ def _named(values: Tuple[Any, ...]) -> Optional[Dict[str, Any]]:
     return named
 
 
-def _live_by_name(values: Tuple[Any, ...], cls: Any) -> Dict[str, Any]:
+def _live_by_name(values: Tuple[Any, ...], cls: Type[Any]) -> Dict[str, Any]:
     """Index live declaration nodes by name, skipping unusable entries."""
     named: Dict[str, Any] = {}
     for value in values or ():
         if not isinstance(value, cls):
             continue
-        name = getattr(value, "name", None)
+        name = value.name
         if isinstance(name, str) and name:
             named[name] = value
     return named
@@ -112,24 +112,25 @@ def _spellable_constraint(dialect: Any, constraint: Any) -> bool:
         TableUniqueConstraint,
     )
 
-    branch = getattr(constraint, "branch", None)
-    if isinstance(branch, TableExcludeConstraint):
-        return bool(dialect.supports_exclude_constraint()) and hasattr(
-            dialect, branch.format_method
-        )
-    if not isinstance(
-        branch,
-        (
-            TablePrimaryKeyConstraint,
-            TableUniqueConstraint,
-            TableCheckConstraint,
-            TableForeignKeyConstraint,
-        ),
-    ):
+    branch = constraint.branch
+    try:
+        if isinstance(branch, TableExcludeConstraint):
+            if not dialect.supports_exclude_constraint():
+                return False
+            _formatter = dialect.format_table_exclude_constraint
+        elif isinstance(branch, TablePrimaryKeyConstraint):
+            _formatter = dialect.format_table_primary_key_constraint
+        elif isinstance(branch, TableUniqueConstraint):
+            _formatter = dialect.format_table_unique_constraint
+        elif isinstance(branch, TableCheckConstraint):
+            _formatter = dialect.format_table_check_constraint
+        elif isinstance(branch, TableForeignKeyConstraint):
+            _formatter = dialect.format_table_foreign_key_constraint
+        else:
+            return False
+    except AttributeError:
         return False
-    if not hasattr(dialect, branch.format_method):
-        return False
-    if getattr(constraint, "validation", None) is ConstraintValidation.NOVALIDATE:
+    if constraint.validation is ConstraintValidation.NOVALIDATE:
         if not isinstance(branch, (TableCheckConstraint, TableForeignKeyConstraint)):
             return False
         if not dialect.supports_constraint_novalidate():

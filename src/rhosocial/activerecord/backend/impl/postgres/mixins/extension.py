@@ -592,28 +592,28 @@ class PostgresExtensionMixin:
 
     def is_extension_installed(self, name: str) -> bool:
         """Check if extension is installed."""
-        if not hasattr(self, "_extensions"):
+        if self._extensions is None:
             return False
         info = self._extensions.get(name)
         return info.installed if info else False
 
     def is_extension_available(self, name: str) -> bool:
         """Check if extension is available (can be installed)."""
-        if not hasattr(self, "_extensions"):
+        if self._extensions is None:
             return False
         info = self._extensions.get(name)
         return info.available if info else False
 
     def get_extension_version(self, name: str) -> Optional[str]:
         """Get extension version."""
-        if not hasattr(self, "_extensions"):
+        if self._extensions is None:
             return None
         info = self._extensions.get(name)
         return info.version if info else None
 
     def get_extension_info(self, name: str) -> Optional[PostgresExtensionInfo]:
         """Get extension info."""
-        if not hasattr(self, "_extensions"):
+        if self._extensions is None:
             return None
         return self._extensions.get(name)
 
