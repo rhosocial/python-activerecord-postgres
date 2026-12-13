@@ -28,6 +28,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from ....dialect.protocols import TransactionalDDLSupport
+from ....expression import BaseExpression
 from ....expression.objects import Table
 from ....suggestion import (
     ChangePointFallback,
@@ -479,7 +481,7 @@ class PostgresTableReshapeSuggestionMixin:
 
         transactional = (
             self.supports_transactional_ddl()
-            if hasattr(self, "supports_transactional_ddl")
+            if isinstance(self, TransactionalDDLSupport)
             else True
         )
         atomic = bool(transactional)
@@ -659,7 +661,7 @@ class PostgresTableReshapeSuggestionMixin:
             order_key=request.order_key,
             source_filter=(
                 request.source_filter
-                if hasattr(request.source_filter, "to_sql")
+                if isinstance(request.source_filter, BaseExpression)
                 else None
             ),
             identity_policy=identity,
