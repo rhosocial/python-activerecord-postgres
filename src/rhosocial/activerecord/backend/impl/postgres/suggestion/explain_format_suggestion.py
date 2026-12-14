@@ -12,29 +12,122 @@ preserves that shape, while the TEXT form flattens it into indented lines that
 a caller has to re-parse. The dialect's per-format capability switch
 (``supports_explain_format_json``) answers True, so ``ExplainOptions.resolve``
 accepts the recommendation and renders ``FORMAT JSON``.
+
+A caller's preference is honoured when this dialect advertises it; a strict
+preference for a format PostgreSQL cannot render is refused with the formats it
+can render as alternatives, and a lenient one downgrades to JSON while the
+``format`` property report records that the preference was not honoured.
 """
 
+from typing import Tuple
+
+from rhosocial.activerecord.backend.expression.statements import ExplainFormat
 from rhosocial.activerecord.backend.suggestion.definitions import (
+    ExplainFormatRequest,
     ExplainFormatSuggestion,
+    ExplainProperty,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+    suggestion_property_reports,
 )
 
 __all__ = ["PostgresExplainFormatSuggestionMixin"]
+
+#: One immutable default: the request is frozen, so sharing it as a parameter
+#: default is safe and the signature stays free of a call.
+_DEFAULT_REQUEST = ExplainFormatRequest()
+
+#: The recommendation when the caller names nothing (or a lenient preference
+#: this dialect cannot honour).
+_DEFAULT_FORMAT = ExplainFormat.JSON
+
+_DEFAULT_REASON = (
+    "EXPLAIN (FORMAT JSON) has existed since PostgreSQL 9.0, below this "
+    "backend's supported floor; the plan's nested structure survives the "
+    "round trip instead of being flattened into text."
+)
 
 
 class PostgresExplainFormatSuggestionMixin:
     """Recommend PostgreSQL's structured EXPLAIN output."""
 
-    def suggest_explain_format(self) -> ExplainFormatSuggestion:
-        """Return JSON as the preferred ``EXPLAIN`` format.
+    def _explain_formats(self) -> Tuple[ExplainFormat, ...]:
+        """The formats this dialect's capability switches advertise."""
+        supported = []
+        for fmt in ExplainFormat:
+            probe = getattr(self, f"supports_explain_format_{fmt.value.lower()}", None)
+            if probe is not None and probe():
+                supported.append(fmt)
+        return tuple(supported)
 
-        The format has existed since PostgreSQL 9.0 and this backend's oldest
-        supported server (9.6) already has it, so the answer is unconditional.
+    def suggest_explain_format(
+        self, request: ExplainFormatRequest = _DEFAULT_REQUEST
+    ) -> ExplainFormatSuggestion:
+        """Answer the EXPLAIN-format question for *request*.
+
+        JSON is recommended by default. A preferred format is honoured when the
+        dialect advertises it; an unavailable preference is refused under
+        ``strict`` and otherwise downgraded to JSON with the ``format`` property
+        report saying it was not honoured.
         """
+        supported = self._explain_formats()
+        preferred = request.preferred
+        honoured_format = preferred is None or preferred in supported
+        chosen = preferred if preferred is not None and honoured_format else _DEFAULT_FORMAT
+
+        honoured = []
+        reasons = {}
+        if preferred is None or honoured_format:
+            honoured.append(ExplainProperty.FORMAT.value)
+        elif request.strict:
+            reasons[ExplainProperty.FORMAT.value] = (
+                f"PostgreSQL cannot render {preferred.value} EXPLAIN output"
+            )
+        else:
+            reasons[ExplainProperty.FORMAT.value] = (
+                f"PostgreSQL cannot render {preferred.value} EXPLAIN output; "
+                f"{chosen.value} is used instead"
+            )
+        if request.analyze:
+            honoured.extend((ExplainProperty.ANALYZE.value, ExplainProperty.ACTUAL_PLAN.value))
+        else:
+            reasons[ExplainProperty.ANALYZE.value] = "the request asks for an estimated plan"
+            reasons[ExplainProperty.ACTUAL_PLAN.value] = "the request asks for an estimated plan"
+        if any(table.partitioned for table in request.tables):
+            honoured.append(ExplainProperty.PARTITION_PRUNING.value)
+        else:
+            reasons[ExplainProperty.PARTITION_PRUNING.value] = "no partitioned table was supplied"
+
+        reports = suggestion_property_reports(
+            [property_.value for property_ in request.requested],
+            honoured,
+            reasons,
+        )
+
+        if preferred is not None and not honoured_format and request.strict:
+            return ExplainFormatSuggestion(
+                status=SuggestionAnswerStatus.REFUSED,
+                state=SuggestionValueState.ABSENT,
+                alternatives=supported,
+                reason=(
+                    f"PostgreSQL cannot render {preferred.value} EXPLAIN output; "
+                    f"use one of {[fmt.value for fmt in supported]!r}"
+                ),
+                property_reports=reports,
+            )
+
+        reason = ""
+        if preferred is None:
+            reason = _DEFAULT_REASON
+        elif not honoured_format:
+            reason = (
+                f"PostgreSQL cannot render {preferred.value} EXPLAIN output; "
+                f"{chosen.value} is used instead"
+            )
         return ExplainFormatSuggestion(
-            format="JSON",
-            reason=(
-                "EXPLAIN (FORMAT JSON) has existed since PostgreSQL 9.0, below "
-                "this backend's supported floor; the plan's nested structure "
-                "survives the round trip instead of being flattened into text."
-            ),
+            status=SuggestionAnswerStatus.SATISFIED,
+            state=SuggestionValueState.VALUED,
+            format=chosen,
+            reason=reason,
+            property_reports=reports,
         )
