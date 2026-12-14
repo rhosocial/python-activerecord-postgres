@@ -51,14 +51,25 @@ _DEFAULT_REASON = (
 class PostgresExplainFormatSuggestionMixin:
     """Recommend PostgreSQL's structured EXPLAIN output."""
 
+    def _explain_format_supported(self, fmt: ExplainFormat) -> bool:
+        """The capability switch that answers for one EXPLAIN format."""
+        if fmt is ExplainFormat.TEXT:
+            return self.supports_explain_format_text()
+        if fmt is ExplainFormat.JSON:
+            return self.supports_explain_format_json()
+        if fmt is ExplainFormat.XML:
+            return self.supports_explain_format_xml()
+        if fmt is ExplainFormat.YAML:
+            return self.supports_explain_format_yaml()
+        if fmt is ExplainFormat.TREE:
+            return self.supports_explain_format_tree()
+        if fmt is ExplainFormat.TRADITIONAL:
+            return self.supports_explain_format_traditional()
+        return False
+
     def _explain_formats(self) -> Tuple[ExplainFormat, ...]:
         """The formats this dialect's capability switches advertise."""
-        supported = []
-        for fmt in ExplainFormat:
-            probe = getattr(self, f"supports_explain_format_{fmt.value.lower()}", None)
-            if probe is not None and probe():
-                supported.append(fmt)
-        return tuple(supported)
+        return tuple(fmt for fmt in ExplainFormat if self._explain_format_supported(fmt))
 
     def suggest_explain_format(
         self, request: ExplainFormatRequest = _DEFAULT_REQUEST
