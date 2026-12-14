@@ -5,36 +5,33 @@
 PostgreSQL statements, and the core expression system already has the matching
 ``AddTableConstraintAction`` / ``DropTableConstraintAction`` nodes plus a
 PostgreSQL formatter for the ``IF EXISTS`` qualifier (measured on PG 19beta4;
-``IF EXISTS`` since 9.6). Both verbs are therefore answerable when the point
+``IF EXISTS`` since 9.6). Both verbs are therefore answerable when the request
 states enough to build those nodes.
 
 A frozen projection states a constraint's *name* but not its branch class:
 ``PRIMARY KEY (a)`` and ``UNIQUE (a)`` freeze to the same ``("params", ...)``
-value. The enriched change point also carries the live ``TableConstraint``
-declarations, whose ``branch`` names the kind; an addition reuses that node
-instead of guessing. Kinds this dialect cannot spell stay unsupported. A drop
-only needs the name and is always expressible.
+value. The request also carries the live ``TableConstraint`` declarations,
+whose ``branch`` names the kind; an addition reuses that node instead of
+guessing. Kinds this dialect cannot spell stay refused. A drop only needs the
+name and is always expressible.
 """
 
-from dataclasses import replace
 from typing import Any, Dict, Optional, Tuple, Type
 
-from rhosocial.activerecord.backend.suggestion import (
+from rhosocial.activerecord.backend.suggestion.definitions import (
     ChangePointFallback,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+    TableConstraintChangeRequest,
     TableConstraintChangeSuggestion,
-    suggestion_property_reports,
+)
+from rhosocial.activerecord.backend.suggestion.definitions.change_plan import (
+    change_point_reports,
 )
 
 from ._change_points import declaration_params, projection
 
 __all__ = ["PostgresTableConstraintChangeSuggestionMixin"]
-
-#: The point fields this answer reads when it decides the change.
-_PROPERTIES = (
-    "table_name",
-    "old_constraint_declarations",
-    "new_constraint_declarations",
-)
 
 #: Name the constraint a ``DROP CONSTRAINT`` statement has to carry.
 _NAMED_CONSTRAINT_ALTERNATIVE = (ChangePointFallback.SUPPLY_FIELD,)
@@ -47,21 +44,33 @@ _SPELLABLE_KIND_ALTERNATIVE = (ChangePointFallback.OTHER_CLAUSE,)
 
 
 def _refuse(
-    point: TableConstraintChangeSuggestion,
+    request: TableConstraintChangeRequest,
     reason: str,
     alternatives: Tuple[ChangePointFallback, ...] = (),
-    reasons: Optional[Dict[str, str]] = None,
+    reasons: Optional[Dict[Any, str]] = None,
 ) -> TableConstraintChangeSuggestion:
-    """Keep the asked-for point and explain why no chain is produced."""
-    reason_map = {name: reason for name in _PROPERTIES}
+    """Explain why no chain is produced; a refusal always names a way out."""
+    reason_map = {name: reason for name in request.requested}
     if reasons:
         reason_map.update(reasons)
-    return replace(
-        point,
-        operations=False,
+    return TableConstraintChangeSuggestion(
+        SuggestionAnswerStatus.REFUSED,
+        SuggestionValueState.ABSENT,
         alternatives=alternatives,
         reason=reason,
-        property_reports=suggestion_property_reports(_PROPERTIES, (), reason_map),
+        property_reports=change_point_reports(request.requested, (), reason_map),
+    )
+
+
+def _satisfied(
+    request: TableConstraintChangeRequest, operations: Tuple[Any, ...] = ()
+) -> TableConstraintChangeSuggestion:
+    """An answer that read every fact: either a chain or no change."""
+    return TableConstraintChangeSuggestion(
+        SuggestionAnswerStatus.SATISFIED,
+        (SuggestionValueState.VALUED if operations else SuggestionValueState.ABSENT),
+        operations=operations,
+        property_reports=change_point_reports(request.requested, request.requested),
     )
 
 
@@ -142,7 +151,7 @@ class PostgresTableConstraintChangeSuggestionMixin:
     """Answer a constraint change with real ALTER TABLE constraint actions."""
 
     def suggest_table_constraint_change(
-        self, point: TableConstraintChangeSuggestion
+        self, request: TableConstraintChangeRequest
     ) -> TableConstraintChangeSuggestion:
         """Drop removed constraints, then add live replacement constraint nodes.
 
@@ -152,7 +161,7 @@ class PostgresTableConstraintChangeSuggestionMixin:
         from ``new_constraint_declarations`` (keyed by name), falling back to a
         live node passed directly in ``new_constraints``. A frozen projection
         cannot say whether its branch was PRIMARY KEY or UNIQUE, and a branch
-        this dialect cannot spell is not invented: both are ``False``.
+        this dialect cannot spell is not invented: both are refused.
         """
         from rhosocial.activerecord.backend.expression.objects import Table
         from rhosocial.activerecord.backend.expression.statements import (
@@ -164,16 +173,16 @@ class PostgresTableConstraintChangeSuggestionMixin:
 
         if not (self.supports_add_constraint() and self.supports_drop_constraint()):
             return _refuse(
-                point,
+                request,
                 "this server version does not expose both ALTER TABLE ADD "
                 "CONSTRAINT and DROP CONSTRAINT.",
             )
 
-        old = _named(point.old_constraints)
-        new = _named(point.new_constraints)
+        old = _named(request.old_constraints)
+        new = _named(request.new_constraints)
         if old is None or new is None:
             return _refuse(
-                point,
+                request,
                 "PostgreSQL names a constraint in DROP CONSTRAINT; an unnamed "
                 "declaration cannot be identified without inventing a "
                 "server-generated name, so name the constraint in its "
@@ -192,9 +201,9 @@ class PostgresTableConstraintChangeSuggestionMixin:
             if name not in old or projection(value) != projection(old[name])
         ]
         if not removed and not added:
-            return TableConstraintChangeSuggestion(operations=None)
+            return _satisfied(request)
 
-        new_live = _live_by_name(point.new_constraint_declarations, TableConstraint)
+        new_live = _live_by_name(request.new_constraint_declarations, TableConstraint)
         replacements = {}
         for name in added:
             constraint = new_live.get(name)
@@ -202,7 +211,7 @@ class PostgresTableConstraintChangeSuggestionMixin:
                 constraint = new[name]
             if constraint is None:
                 return _refuse(
-                    point,
+                    request,
                     "a frozen constraint projection cannot say whether its "
                     "branch was PRIMARY KEY or UNIQUE, so no constraint kind "
                     "is invented; pass the live TableConstraint in "
@@ -211,7 +220,7 @@ class PostgresTableConstraintChangeSuggestionMixin:
                 )
             if not _spellable_constraint(self, constraint):
                 return _refuse(
-                    point,
+                    request,
                     "the declared constraint kind, or a trait PostgreSQL allows "
                     "on it, cannot be spelled by ALTER TABLE ADD CONSTRAINT; "
                     "declare a constraint kind PostgreSQL can add: PRIMARY "
@@ -220,7 +229,7 @@ class PostgresTableConstraintChangeSuggestionMixin:
                 )
             replacements[name] = constraint
 
-        table = Table(self, point.table_name)
+        table = Table(self, request.table_name)
         chain = []
         if_exists = self.supports_drop_constraint_if_exists()
         for name in removed:
@@ -229,4 +238,4 @@ class PostgresTableConstraintChangeSuggestionMixin:
         for name in added:
             action = AddTableConstraintAction(self, replacements[name])
             chain.append(AlterTableStatement(self, table, action))
-        return TableConstraintChangeSuggestion(operations=tuple(chain))
+        return _satisfied(request, tuple(chain))

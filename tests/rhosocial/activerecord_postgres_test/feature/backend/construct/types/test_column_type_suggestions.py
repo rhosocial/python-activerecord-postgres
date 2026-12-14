@@ -82,18 +82,21 @@ def test_the_dialect_carries_the_protocol_mixin(dialect):
 def test_every_entry_is_answered(dialect, entry):
     """Eighteen present, every value a column class or a deliberate refusal.
 
-    A missing key and a ``None`` have to fail differently from each other, hence
+    A missing key and a refusal have to fail differently from each other, hence
     two assertions rather than one ``.get()``: a forgotten entry is a hole in
-    the contract, while a ``None`` is this backend stating that it has no class
-    for a value family -- and the protocol wants that stated, not guessed.
+    the contract, while a refused entry is this backend stating that it has no
+    class for a value family -- and the protocol wants that stated, not guessed.
     """
     table = dialect.suggest_column_types().table
     assert entry in table, f"PostgreSQL does not answer {entry!r}"
 
     suggested = table[entry]
-    assert suggested is None or (
-        isinstance(suggested, type) and issubclass(suggested, ColumnBase)
-    ), f"{entry!r} answered with {suggested!r}, which is neither a column class nor None"
+    assert suggested.value is None or (
+        isinstance(suggested.value, type) and issubclass(suggested.value, ColumnBase)
+    ), (
+        f"{entry!r} answered with {suggested!r}, which carries neither a "
+        "column class nor an explicit refusal"
+    )
 
 
 def test_the_table_has_no_entry_beyond_the_protocol(dialect):
@@ -124,7 +127,8 @@ def test_every_extra_entry_answers_with_a_column_class(dialect):
     from rhosocial.activerecord.backend.expression.column_types import ColumnBase
 
     extra = dialect.suggest_specific_column_types().table
-    for entry, column_class in extra.items():
+    for entry, answer in extra.items():
+        column_class = answer.value
         assert isinstance(column_class, type), entry
         assert issubclass(column_class, ColumnBase), entry
 
@@ -133,7 +137,8 @@ def test_every_extra_class_builds_and_renders(dialect):
     """An extras cell is only real if the column it names can be built."""
     from rhosocial.activerecord.backend.expression.column_types import ColumnBase
 
-    for column_class in dialect.suggest_specific_column_types().table.values():
+    for answer in dialect.suggest_specific_column_types().table.values():
+        column_class = answer.value
         column = column_class(dialect, "c")
         assert isinstance(column, ColumnBase)
         assert column.to_sql() == ('"c"', ())
@@ -144,9 +149,12 @@ def test_the_table_agrees_with_the_module_level_constant(dialect):
 
     Written as an equality rather than an import-and-call so that a future edit
     which makes the mixin compute something else fails here, naming the drift.
+    The entries unwrap to the documented classes; the table itself is a fresh
+    dict on every call.
     """
-    assert dialect.suggest_column_types().table == POSTGRES_COLUMN_TYPES
-    assert dialect.suggest_column_types().table is not POSTGRES_COLUMN_TYPES
+    answer = dialect.suggest_column_types().table
+    assert {key: entry.value for key, entry in answer.items()} == POSTGRES_COLUMN_TYPES
+    assert answer is not POSTGRES_COLUMN_TYPES
 
 
 # ---------------------------------------------------------------------------
@@ -266,7 +274,7 @@ def test_the_interval_entry_names_the_core_interval_class(dialect):
     from rhosocial.activerecord.backend.expression.column_types import IntervalColumn
     from rhosocial.activerecord.backend.impl.dummy.column_type import DUMMY_COLUMN_TYPES
 
-    assert dialect.suggest_column_types().table[datetime.timedelta] is IntervalColumn
+    assert dialect.suggest_column_types().table[datetime.timedelta].value is IntervalColumn
     assert resolve(dialect, datetime.timedelta) is IntervalColumn
     # Both dialects now answer it, so there is no gap left to refuse.
     assert DUMMY_COLUMN_TYPES[datetime.timedelta] is IntervalColumn
@@ -305,7 +313,7 @@ def test_the_complex_families_name_the_core_column_classes(dialect):
         MacAddress: MacAddressColumn,
     }
     for entry, klass in expected.items():
-        assert dialect.suggest_column_types().table[entry] is klass
+        assert dialect.suggest_column_types().table[entry].value is klass
         assert resolve(dialect, entry) is klass
 
 
@@ -320,7 +328,8 @@ def test_the_complex_families_are_named_by_this_backend(dialect):
     """
     from rhosocial.activerecord.backend.impl.postgres.expression import column_types as pg
 
-    for column_class in dialect.suggest_specific_column_types().table.values():
+    for answer in dialect.suggest_specific_column_types().table.values():
+        column_class = answer.value
         assert column_class.__module__ == pg.__name__ + ".column_types"
         assert column_class.__name__.startswith("Postgres")
 
@@ -410,9 +419,9 @@ def test_the_operation_names_the_contract_uses_are_real_attributes(dialect):
     # hard-coded import that could stop being the answer. A refused entry has no
     # class to name, which is the point of refusing it.
     by_name = {
-        cls.__name__: cls
-        for cls in dialect.suggest_column_types().table.values()
-        if cls is not None
+        answer.value.__name__: answer.value
+        for answer in dialect.suggest_column_types().table.values()
+        if answer.value is not None
     }
 
     for column_name, ops in expected.items():
@@ -425,52 +434,71 @@ def test_the_operation_names_the_contract_uses_are_real_attributes(dialect):
 
 
 # ---------------------------------------------------------------------------
-# 4. The verdict: listed / unlisted / unpublished
+# 4. The verdict: valued / refused / absent
 # ---------------------------------------------------------------------------
 
 
-def test_the_dialect_tables_are_published_and_report_a_verdict(dialect):
+def test_the_dialect_tables_answer_a_typed_verdict(dialect):
     """Both tables answer a per-entry verdict, not only a lookup table.
 
-    ``unlisted`` covers both a missing key and a deliberate ``None``; the table
-    being unpublished is a third, separate answer.
+    ``absent`` covers a missing key; a refusal carries its own status and state.
     """
+    from rhosocial.activerecord.backend.suggestion import (
+        SuggestionAnswerStatus,
+        SuggestionValueState,
+    )
+
     common = dialect.suggest_column_types()
     specific = dialect.suggest_specific_column_types()
 
-    assert common.published is True
-    assert specific.published is True
-
-    assert common.verdict(str) == "listed"
-    assert common.verdict(object) == "unlisted"
+    assert common.verdict(str) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.VALUED,
+    )
+    assert common.verdict(object) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.ABSENT,
+    )
 
     extra_entry = next(iter(specific.table))
-    assert specific.verdict(extra_entry) == "listed"
-    assert specific.verdict(int) == "unlisted"
+    assert specific.verdict(extra_entry) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.VALUED,
+    )
+    assert specific.verdict(int) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.ABSENT,
+    )
 
 
-def test_listed_unlisted_and_unpublished_are_three_distinct_verdicts():
-    """A plain table lists members and marks absent ones; unpublished wins.
+def test_a_refused_entry_is_distinct_from_an_unlisted_key():
+    """An explicit refusal is not the same silence as a missing key.
 
     The table itself is the contract, independent of which dialect built it.
     """
     from rhosocial.activerecord.backend.suggestion import (
+        ColumnTypeEntry,
         ColumnTypeSuggestion,
-        SpecificColumnTypeSuggestion,
+        SuggestionAnswerStatus,
+        SuggestionValueState,
+        TypeFallback,
     )
 
-    table = ColumnTypeSuggestion({str: StringColumn, int: None})
-    assert table.published is True
-    assert table.verdict(str) == "listed"
-    assert table.verdict(int) == "unlisted"
-    assert table.verdict(bool) == "unlisted"
-
-    assert ColumnTypeSuggestion({str: StringColumn}, published=False).verdict(str) == "unpublished"
-
-    specific = SpecificColumnTypeSuggestion({str: StringColumn})
-    assert specific.verdict(str) == "listed"
-    assert specific.verdict(int) == "unlisted"
-    assert (
-        SpecificColumnTypeSuggestion({str: StringColumn}, published=False).verdict(str)
-        == "unpublished"
+    refused = ColumnTypeEntry.refused((TypeFallback.SUPPLY_DECLARATION,), "no class here")
+    table = ColumnTypeSuggestion(
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.VALUED,
+        {str: ColumnTypeEntry.valued(StringColumn), int: refused},
+    )
+    assert table.verdict(str) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.VALUED,
+    )
+    assert table.verdict(int) == (
+        SuggestionAnswerStatus.REFUSED,
+        SuggestionValueState.ABSENT,
+    )
+    assert table.verdict(bool) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.ABSENT,
     )

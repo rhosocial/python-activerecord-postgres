@@ -43,11 +43,7 @@ def registry() -> ExpressionRegistry:
 
 
 SUGGESTION_BASELINE = {
-    "SUG-01": frozenset(
-        {
-            "general_suggestions.py::state=actions",
-        }
-    ),
+    "SUG-01": frozenset(),
 }
 
 

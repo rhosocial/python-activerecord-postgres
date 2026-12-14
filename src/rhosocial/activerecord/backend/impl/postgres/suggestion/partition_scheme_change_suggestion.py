@@ -12,17 +12,20 @@ from ``build`` -- a CREATE TABLE fragment, not a statement that could be
 appended to an executable chain. Abandoning a scheme would produce the
 ``DROP TABLE`` from ``table_drop``, which destroys the table's data. Switching
 between two schemes is a rebuild and PostgreSQL cannot ALTER a parent's scheme
-in place. All three therefore refuse explicitly; ``None`` is reserved for no
-change.
+in place. All three therefore refuse explicitly; no change is an absent answer.
 """
 
-from dataclasses import replace
 from typing import Any, Optional, Tuple
 
-from rhosocial.activerecord.backend.suggestion import (
+from rhosocial.activerecord.backend.suggestion.definitions import (
     ChangePointFallback,
+    PartitionSchemeChangeRequest,
     PartitionSchemeChangeSuggestion,
-    suggestion_property_reports,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+)
+from rhosocial.activerecord.backend.suggestion.definitions.change_plan import (
+    change_point_reports,
 )
 
 from ._change_points import declaration_params, frozen_params, projection
@@ -33,33 +36,35 @@ __all__ = ["PostgresPartitionSchemeChangeSuggestionMixin"]
 # That is an explicit "unsupported", not the "no partitioning declared" None.
 _UNUSABLE = object()
 
-#: The point fields this answer reads when it decides the change.
-_PROPERTIES = (
-    "table_name",
-    "old_partition_declaration",
-    "new_partition_declaration",
-)
-
 
 def _refuse(
-    point: PartitionSchemeChangeSuggestion,
+    request: PartitionSchemeChangeRequest,
     reason: str,
     alternatives: Tuple[ChangePointFallback, ...] = (),
 ) -> PartitionSchemeChangeSuggestion:
-    """Keep the asked-for point and explain why no chain is produced."""
-    return replace(
-        point,
-        operations=False,
+    """Explain why no chain is produced; a refusal always names a way out."""
+    return PartitionSchemeChangeSuggestion(
+        SuggestionAnswerStatus.REFUSED,
+        SuggestionValueState.ABSENT,
         alternatives=alternatives,
         reason=reason,
-        property_reports=suggestion_property_reports(
-            _PROPERTIES, (), {name: reason for name in _PROPERTIES}
+        property_reports=change_point_reports(
+            request.requested, (), {name: reason for name in request.requested}
         ),
     )
 
 
+def _absent(request: PartitionSchemeChangeRequest) -> PartitionSchemeChangeSuggestion:
+    """No change: every requested fact was read and none needs an operation."""
+    return PartitionSchemeChangeSuggestion(
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.ABSENT,
+        property_reports=change_point_reports(request.requested, request.requested),
+    )
+
+
 def _partition_projection(value: Any) -> Optional[Tuple[Any, ...]]:
-    """The single frozen partition clause in a point field, if one is present."""
+    """The single frozen partition clause in a request field, if one is present."""
     if value is None:
         return None
     if isinstance(value, tuple):
@@ -106,9 +111,9 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
     """Answer a partition-scheme change without offering destructive or fragmentary DDL."""
 
     def suggest_partition_scheme_change(
-        self, point: PartitionSchemeChangeSuggestion
+        self, request: PartitionSchemeChangeRequest
     ) -> PartitionSchemeChangeSuggestion:
-        """Return ``None`` for no change and an explicit refusal otherwise.
+        """Return an absent answer for no change and an explicit refusal otherwise.
 
         Adopting a partitioning scheme yields only a CREATE TABLE ``PARTITION
         BY`` fragment, not a standalone executable statement. Removing it would
@@ -117,11 +122,11 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
         explicitly authorized plan. Switching schemes cannot be done by ALTER
         on PostgreSQL, so it is a rebuild too.
         """
-        old = _strategy_of(point.old_partition)
-        new = _strategy_of(point.new_partition)
+        old = _strategy_of(request.old_partition)
+        new = _strategy_of(request.new_partition)
         if old is _UNUSABLE or new is _UNUSABLE:
             return _refuse(
-                point,
+                request,
                 "the frozen partition projection lost the strategy or key "
                 "facts a real clause needs, so no strategy or key is invented; "
                 "pass the live PartitionClause in "
@@ -129,11 +134,11 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
                 (ChangePointFallback.SUPPLY_DECLARATION,),
             )
         if old is None and new is None:
-            return PartitionSchemeChangeSuggestion(operations=None)
+            return _absent(request)
 
         if old is None:
             return _refuse(
-                point,
+                request,
                 "adopting a partitioning scheme yields only a CREATE TABLE "
                 "PARTITION BY fragment, not a standalone executable "
                 "statement; create the table with partitioning at CREATE "
@@ -142,17 +147,17 @@ class PostgresPartitionSchemeChangeSuggestionMixin:
             )
         if new is None:
             return _refuse(
-                point,
+                request,
                 "removing partitioning would yield a destructive DROP TABLE; "
                 "a data-preserving rebuild is an explicitly authorized plan, "
                 "not a suggestion chain; rebuild the table without "
                 "partitioning and copy its rows.",
                 (ChangePointFallback.REBUILD,),
             )
-        if projection(point.old_partition) == projection(point.new_partition):
-            return PartitionSchemeChangeSuggestion(operations=None)
+        if projection(request.old_partition) == projection(request.new_partition):
+            return _absent(request)
         return _refuse(
-            point,
+            request,
             "PostgreSQL cannot change a parent's partitioning scheme in place; "
             "switching schemes is a data-preserving rebuild -- rebuild the "
             "table as a new partitioned table and copy its data.",

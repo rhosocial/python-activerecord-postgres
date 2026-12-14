@@ -10,14 +10,23 @@ question and should not pull the type-value tree in at import time.
 import logging
 
 from rhosocial.activerecord.backend.suggestion.definitions import (
+    DataAdapterEntry,
+    DataAdapterRequest,
     DataAdapterSuggestion,
+    data_adapter_answer,
 )
+
+from ._type_answers import table_reports
+
+_DEFAULT_REQUEST = DataAdapterRequest()
 
 
 class PostgresDataAdapterSuggestionMixin:
     """Default type adapter suggestions for PostgreSQL."""
 
-    def suggest_data_adapters(self) -> DataAdapterSuggestion:
+    def suggest_data_adapters(
+        self, request: DataAdapterRequest = _DEFAULT_REQUEST
+    ) -> DataAdapterSuggestion:
         """
         [Backend Implementation] Provides default type adapter suggestions for PostgreSQL.
 
@@ -109,7 +118,10 @@ class PostgresDataAdapterSuggestionMixin:
             (Decimal, Decimal),  # Python Decimal -> DB driver Decimal (PostgreSQL NUMERIC/DECIMAL)
             (UUID, str),  # Python UUID -> DB driver str (PostgreSQL UUID type)
             (dict, str),  # Python dict -> DB driver str (PostgreSQL JSON/JSONB)
-            (list, list),  # Python list -> DB driver list (PostgreSQL arrays - psycopg handles natively)
+            (
+                list,
+                list,
+            ),  # Python list -> DB driver list (PostgreSQL arrays - psycopg handles natively)
             (Enum, str),  # Python Enum -> DB driver str (PostgreSQL TEXT)
             # === PostgreSQL Range Types ===
             (PostgresRange, str),  # PostgreSQL range types (int4range, daterange, etc.)
@@ -178,7 +190,13 @@ class PostgresDataAdapterSuggestionMixin:
                     "Suggestion will not be provided for this type.",
                 )
 
-        return DataAdapterSuggestion(table=suggestions)
+        table = {
+            py_type: DataAdapterEntry.valued(adapter, db_type)
+            for py_type, (adapter, db_type) in suggestions.items()
+        }
+        return data_adapter_answer(
+            table, request, DataAdapterSuggestion, table_reports(request, table)
+        )
 
 
 __all__ = ["PostgresDataAdapterSuggestionMixin"]

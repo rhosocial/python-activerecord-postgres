@@ -8,6 +8,7 @@ from typing import Any, List, Optional, Tuple
 from ....expression.objects import Table
 from ....suggestion import (
     ConstraintKind,
+    CreateTableLayoutRequest,
     CreateTableSuggestion,
     PartitionBuildRequest,
     PartitionProperty,
@@ -76,7 +77,12 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
         layout = None
         generated_key = None
         if supported and has_plan_facts(request):
-            layout = self.suggest_create_table_layout()
+            layout = self.suggest_create_table_layout(
+                CreateTableLayoutRequest(
+                    has_indexes=bool(request.indexes),
+                    has_comments=bool(request.comments.table or request.comments.columns),
+                )
+            )
             generated_key_request = request.generated_key
             if generated_key_request is not None and isinstance(
                 self, GeneratedKeySuggestionSupport

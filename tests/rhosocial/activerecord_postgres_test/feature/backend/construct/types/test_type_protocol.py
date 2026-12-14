@@ -33,7 +33,9 @@ from rhosocial.activerecord.backend.impl.postgres.expression.types import (
 )
 
 
-from rhosocial.activerecord.backend.impl.postgres.introspection.type_parser import PostgresTypeParser
+from rhosocial.activerecord.backend.impl.postgres.introspection.type_parser import (
+    PostgresTypeParser,
+)
 
 
 def parse_type(dialect, raw):
@@ -66,7 +68,9 @@ def test_supports_data_type_postgres_enum_exists(dialect):
 
 def test_postgres_enum_expression_renders_via_format_enum_type_expression(dialect):
     """PostgresEnumType (BaseExpression) renders via format_enum_type_expression."""
-    from rhosocial.activerecord.backend.impl.postgres.expression.statements.enum_ import PostgresEnumType
+    from rhosocial.activerecord.backend.impl.postgres.expression.statements.enum_ import (
+        PostgresEnumType,
+    )
 
     enum_ref = PostgresEnumType(
         dialect=dialect,
@@ -79,7 +83,9 @@ def test_postgres_enum_expression_renders_via_format_enum_type_expression(dialec
 
 
 def test_postgres_enum_expression_with_schema_renders_via_dialect(dialect):
-    from rhosocial.activerecord.backend.impl.postgres.expression.statements.enum_ import PostgresEnumType
+    from rhosocial.activerecord.backend.impl.postgres.expression.statements.enum_ import (
+        PostgresEnumType,
+    )
 
     enum_ref = PostgresEnumType(
         dialect=dialect,
@@ -103,6 +109,7 @@ def test_postgres_enum_expression_with_schema_renders_via_dialect(dialect):
 def _get_method_suffixes(dialect, prefix):
     """Extract method name suffixes matching ``prefix_<name>``."""
     import re
+
     pattern = re.compile(rf"^{prefix}([a-z][a-z0-9_]*)$")
     suffixes = set()
     for member_name in dir(type(dialect)):
@@ -149,13 +156,14 @@ def test_suggest_substitute_types_returns_dict(dialect):
 
 def test_suggest_substitute_types_values_are_classes(dialect):
     result = dialect.suggest_substitute_types().mapping
-    for name, cls in result.items():
-        assert isinstance(cls, type), (
-            f"suggest_substitute_types()[{name!r}] is not a class: {cls!r}"
-        )
-        assert issubclass(cls, DataType), (
-            f"suggest_substitute_types()[{name!r}] = {cls.__name__} is not a DataType subclass"
-        )
+    for name, entry in result.items():
+        cls = entry.value
+        assert isinstance(
+            cls, type
+        ), f"suggest_substitute_types()[{name!r}] is not a class: {cls!r}"
+        assert issubclass(
+            cls, DataType
+        ), f"suggest_substitute_types()[{name!r}] = {cls.__name__} is not a DataType subclass"
 
 
 def test_suggest_substitute_types_keys_disjoint_from_renderable(dialect):
@@ -163,9 +171,7 @@ def test_suggest_substitute_types_keys_disjoint_from_renderable(dialect):
     supported = _get_method_suffixes(dialect, "format_data_type_")
     suggested = set(dialect.suggest_substitute_types().mapping.keys())
     overlap = supported & suggested
-    assert not overlap, (
-        f"suggest_substitute_types() keys overlap with renderable names: {overlap}"
-    )
+    assert not overlap, f"suggest_substitute_types() keys overlap with renderable names: {overlap}"
 
 
 # ---------------------------------------------------------------------------
@@ -176,16 +182,6 @@ def test_suggest_substitute_types_keys_disjoint_from_renderable(dialect):
 def test_type_constructor_rejects_dialect_options():
     with pytest.raises(TypeError):
         PostgresBitType(n=8, dialect_options={"flag": True})
-
-
-
-
-
-
-
-
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -330,24 +326,19 @@ NUMERIC_SIGNEDNESS = [
 ]
 
 NUMERIC_SIGNEDNESS_IDS = [
-    f"{k.__name__}{''.join(sorted(kw)) or '-bare'}" for k, kw, _s
-    in NUMERIC_SIGNEDNESS
+    f"{k.__name__}{''.join(sorted(kw)) or '-bare'}" for k, kw, _s in NUMERIC_SIGNEDNESS
 ]
 
 
-@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS,
-                         ids=NUMERIC_SIGNEDNESS_IDS)
+@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS, ids=NUMERIC_SIGNEDNESS_IDS)
 def test_the_signed_rendering_is_unchanged(dialect, klass, kwargs, signed_sql):
     """The refusal is not paid for by moving a signed rendering."""
     assert dialect.format_data_type(klass(dialect, **kwargs)) == (signed_sql, ())
-    assert dialect.format_data_type(
-        klass(dialect, unsigned=False, **kwargs)) == (signed_sql, ())
+    assert dialect.format_data_type(klass(dialect, unsigned=False, **kwargs)) == (signed_sql, ())
 
 
-@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS,
-                         ids=NUMERIC_SIGNEDNESS_IDS)
-def test_unsigned_is_refused_not_rendered_signed(dialect, klass, kwargs,
-                                                 signed_sql):
+@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS, ids=NUMERIC_SIGNEDNESS_IDS)
+def test_unsigned_is_refused_not_rendered_signed(dialect, klass, kwargs, signed_sql):
     """The defect this answers: flipping the field used to change nothing.
 
     ``DecimalType(unsigned=True)``, ``FloatType(unsigned=True)`` and
@@ -371,8 +362,7 @@ def test_unsigned_is_refused_not_rendered_signed(dialect, klass, kwargs,
     assert "CHECK" in excinfo.value.suggestion
 
 
-@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS,
-                         ids=NUMERIC_SIGNEDNESS_IDS)
+@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS, ids=NUMERIC_SIGNEDNESS_IDS)
 def test_signedness_is_part_of_identity(dialect, klass, kwargs, signed_sql):
     """Why refusing is right: the two are different columns to the differ.
 
@@ -413,8 +403,9 @@ SIGNEDNESS_CONCEPTS = [
 ]
 
 
-@pytest.mark.parametrize("klass,kwargs", SIGNEDNESS_CONCEPTS,
-                         ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS])
+@pytest.mark.parametrize(
+    "klass,kwargs", SIGNEDNESS_CONCEPTS, ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS]
+)
 def test_unsigned_is_collected_not_judged(dialect, klass, kwargs):
     """The expression collects ``unsigned``; it does not rule on it.
 
@@ -427,8 +418,9 @@ def test_unsigned_is_collected_not_judged(dialect, klass, kwargs):
     assert declared.unsigned is True
 
 
-@pytest.mark.parametrize("klass,kwargs", SIGNEDNESS_CONCEPTS,
-                         ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS])
+@pytest.mark.parametrize(
+    "klass,kwargs", SIGNEDNESS_CONCEPTS, ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS]
+)
 @pytest.mark.parametrize("wrong", NON_BOOL_UNSIGNED)
 def test_unsigned_is_type_checked(dialect, klass, kwargs, wrong):
     """It becomes a type modifier in the rendered DDL, so ``1`` is not a
@@ -452,10 +444,10 @@ def test_unsigned_is_type_checked(dialect, klass, kwargs, wrong):
         dialect.format_data_type(declared)
 
 
-@pytest.mark.parametrize("klass,kwargs", SIGNEDNESS_CONCEPTS,
-                         ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS])
-def test_unsigned_true_is_still_refused_after_the_shape_check(dialect, klass,
-                                                              kwargs):
+@pytest.mark.parametrize(
+    "klass,kwargs", SIGNEDNESS_CONCEPTS, ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS]
+)
+def test_unsigned_true_is_still_refused_after_the_shape_check(dialect, klass, kwargs):
     """The shape check is not a softener: a genuine ``True`` still gets the
     backend's own answer, and still gets it as ``UnsupportedFeatureError``.
 
@@ -471,8 +463,7 @@ def test_unsigned_true_is_still_refused_after_the_shape_check(dialect, klass,
     assert excinfo.value.suggestion, "the refusal must carry a route forward"
 
 
-def test_the_scale_and_precision_checks_are_untouched_by_the_new_refusal(
-        dialect):
+def test_the_scale_and_precision_checks_are_untouched_by_the_new_refusal(dialect):
     """A new failure path must not have swallowed the old answers.
 
     ``DECIMAL`` still refuses a bare scale with ``UnsupportedFeatureError`` and
@@ -495,13 +486,11 @@ def test_the_scale_and_precision_checks_are_untouched_by_the_new_refusal(
 
     # Both faults at once: the flag is named, because it is checked first.
     with pytest.raises(UnsupportedFeatureError) as both:
-        dialect.format_data_type(
-            DecimalType(dialect, scale=2, unsigned=True))
+        dialect.format_data_type(DecimalType(dialect, scale=2, unsigned=True))
     assert "unsigned" in str(both.value)
 
 
-def test_an_unsigned_request_is_answered_the_same_way_for_every_concept(
-        dialect):
+def test_an_unsigned_request_is_answered_the_same_way_for_every_concept(dialect):
     """One exception type for one refusal, so portable code can catch it.
 
     ``UnsupportedFeatureError`` does not subclass ``ValueError``. The project's
@@ -516,7 +505,7 @@ def test_an_unsigned_request_is_answered_the_same_way_for_every_concept(
             dialect.format_data_type(klass(dialect, unsigned=True, **kwargs))
         except UnsupportedFeatureError:
             seen += 1
-        except ValueError as exc:                     # pragma: no cover
+        except ValueError as exc:  # pragma: no cover
             pytest.fail(
                 f"refused an unsigned {klass.__name__} with ValueError; every "
                 f"other backend raises UnsupportedFeatureError for the same "
@@ -525,8 +514,7 @@ def test_an_unsigned_request_is_answered_the_same_way_for_every_concept(
     assert seen == len(NUMERIC_SIGNEDNESS)
 
 
-def test_the_catalog_can_never_report_the_attribute_so_parse_type_needs_nothing(
-        dialect):
+def test_the_catalog_can_never_report_the_attribute_so_parse_type_needs_nothing(dialect):
     """Why ``parse_type`` is untouched here, unlike MySQL's and MariaDB's.
 
     On those two the catalog hands ``parse_type`` a ``COLUMN_TYPE`` that really
@@ -537,10 +525,8 @@ def test_the_catalog_can_never_report_the_attribute_so_parse_type_needs_nothing(
     guess dressed as a fix. The rendering is still canonical, which is the half
     of D8 that does apply.
     """
-    assert dialect.format_data_type(DecimalType(dialect, 10, 2)) == (
-        "DECIMAL(10,2)", ())
-    assert "UNSIGNED" not in dialect.format_data_type(
-        DecimalType(dialect, 10, 2))[0]
+    assert dialect.format_data_type(DecimalType(dialect, 10, 2)) == ("DECIMAL(10,2)", ())
+    assert "UNSIGNED" not in dialect.format_data_type(DecimalType(dialect, 10, 2))[0]
     # ...and what it does render, it parses back to the same value.
     for klass, kwargs, sql in NUMERIC_SIGNEDNESS:
         if klass is FloatType and not kwargs:
@@ -558,8 +544,9 @@ def test_the_catalog_can_never_report_the_attribute_so_parse_type_needs_nothing(
 def test_postgres_enum_type_is_not_data_type():
     """PostgresEnumType extends BaseExpression, not DataType."""
     from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
-    from rhosocial.activerecord.backend.impl.postgres.expression.statements.enum_ import PostgresEnumType
+    from rhosocial.activerecord.backend.impl.postgres.expression.statements.enum_ import (
+        PostgresEnumType,
+    )
 
     assert not issubclass(PostgresEnumType, DataType)
     assert issubclass(PostgresEnumType, BaseExpression)
-

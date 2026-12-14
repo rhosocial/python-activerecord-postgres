@@ -4,28 +4,29 @@
 PostgreSQL spells index creation and removal as standalone ``CREATE INDEX`` and
 ``DROP INDEX`` statements (``DROP INDEX`` names the index alone; no ``ON``
 clause). It has **no** ``ALTER TABLE ... ADD INDEX`` / ``DROP INDEX`` action --
-those exist on MySQL/MariaDB, and are not PostgreSQL grammar. The answer here
-is built only from the real ``CreateIndexStatement`` / ``DropIndexStatement``
+those exist on MySQL/MariaDB, and are not PostgreSQL grammar. The answer here is
+built only from the real ``CreateIndexStatement`` / ``DropIndexStatement``
 nodes; the core ``AddIndexAction`` / ``DropIndexAction`` alter-table nodes are
-never used, so a point that can only be stated as an ALTER TABLE index action
-is explicitly unsupported.
+never used, so a request that can only be stated as an ALTER TABLE index action
+is explicitly refused.
 """
 
-from dataclasses import replace
 from typing import Any, Dict, Optional, Tuple, Type
 
-from rhosocial.activerecord.backend.suggestion import (
+from rhosocial.activerecord.backend.suggestion.definitions import (
     ChangePointFallback,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+    TableIndexChangeRequest,
     TableIndexChangeSuggestion,
-    suggestion_property_reports,
+)
+from rhosocial.activerecord.backend.suggestion.definitions.change_plan import (
+    change_point_reports,
 )
 
 from ._change_points import declaration_params, projection, reusable_expression
 
 __all__ = ["PostgresTableIndexChangeSuggestionMixin"]
-
-#: The point fields this answer reads when it decides the change.
-_PROPERTIES = ("table_name", "old_index_declarations", "new_index_declarations")
 
 #: Supply the live node: a frozen projection cannot state it.
 _LIVE_DECLARATION_ALTERNATIVE = (ChangePointFallback.SUPPLY_DECLARATION,)
@@ -38,21 +39,33 @@ _NAMED_INDEX_ALTERNATIVE = (ChangePointFallback.SUPPLY_FIELD,)
 
 
 def _refuse(
-    point: TableIndexChangeSuggestion,
+    request: TableIndexChangeRequest,
     reason: str,
     alternatives: Tuple[ChangePointFallback, ...] = (),
-    reasons: Optional[Dict[str, str]] = None,
+    reasons: Optional[Dict[Any, str]] = None,
 ) -> TableIndexChangeSuggestion:
-    """Keep the asked-for point and explain why no chain is produced."""
-    reason_map = {name: reason for name in _PROPERTIES}
+    """Explain why no chain is produced; a refusal always names a way out."""
+    reason_map = {name: reason for name in request.requested}
     if reasons:
         reason_map.update(reasons)
-    return replace(
-        point,
-        operations=False,
+    return TableIndexChangeSuggestion(
+        SuggestionAnswerStatus.REFUSED,
+        SuggestionValueState.ABSENT,
         alternatives=alternatives,
         reason=reason,
-        property_reports=suggestion_property_reports(_PROPERTIES, (), reason_map),
+        property_reports=change_point_reports(request.requested, (), reason_map),
+    )
+
+
+def _satisfied(
+    request: TableIndexChangeRequest, operations: Tuple[Any, ...] = ()
+) -> TableIndexChangeSuggestion:
+    """An answer that read every fact: either a chain or no change."""
+    return TableIndexChangeSuggestion(
+        SuggestionAnswerStatus.SATISFIED,
+        (SuggestionValueState.VALUED if operations else SuggestionValueState.ABSENT),
+        operations=operations,
+        property_reports=change_point_reports(request.requested, request.requested),
     )
 
 
@@ -84,17 +97,17 @@ class PostgresTableIndexChangeSuggestionMixin:
     """Answer an index change with standalone CREATE/DROP INDEX statements."""
 
     def suggest_table_index_change(
-        self, point: TableIndexChangeSuggestion
+        self, request: TableIndexChangeRequest
     ) -> TableIndexChangeSuggestion:
         """Return real PostgreSQL index statements, never ALTER TABLE index actions.
 
         Drops come first, then creates, one statement per operation. A frozen
         declaration projection keeps plain column names, flags and the index
         method; it loses expression columns and a partial-index predicate. The
-        enriched point also carries live ``IndexDefinition`` declarations, so a
-        change that needs either of those reuses the live node directly instead
-        of rebuilding it from a projection that cannot state it. Options this
-        dialect cannot spell still make the answer ``False``.
+        request also carries live ``IndexDefinition`` declarations, so a change
+        that needs either of those reuses the live node directly instead of
+        rebuilding it from a projection that cannot state it. Options this
+        dialect cannot spell still make the answer a refusal.
         """
         from rhosocial.activerecord.backend.expression.objects import Index, Table
         from rhosocial.activerecord.backend.expression.statements import (
@@ -105,15 +118,15 @@ class PostgresTableIndexChangeSuggestionMixin:
 
         if not (self.supports_create_index() and self.supports_drop_index()):
             return _refuse(
-                point,
+                request,
                 "this server version does not expose both CREATE INDEX and DROP INDEX.",
             )
 
-        old = _named(point.old_indexes)
-        new = _named(point.new_indexes)
+        old = _named(request.old_indexes)
+        new = _named(request.new_indexes)
         if old is None or new is None:
             return _refuse(
-                point,
+                request,
                 "PostgreSQL names an index in DROP INDEX; an unnamed declaration "
                 "cannot be identified without inventing a server-generated "
                 "name, so name the index in its declaration.",
@@ -131,11 +144,11 @@ class PostgresTableIndexChangeSuggestionMixin:
             if name not in old or projection(value) != projection(old[name])
         ]
         if not removed and not added:
-            return TableIndexChangeSuggestion(operations=None)
+            return _satisfied(request)
 
-        old_live = _live_by_name(point.old_index_declarations, IndexDefinition)
-        new_live = _live_by_name(point.new_index_declarations, IndexDefinition)
-        table = Table(self, point.table_name)
+        old_live = _live_by_name(request.old_index_declarations, IndexDefinition)
+        new_live = _live_by_name(request.new_index_declarations, IndexDefinition)
+        table = Table(self, request.table_name)
         chain = []
         for name in removed:
             params = declaration_params(old_live.get(name, old[name])) or {}
@@ -143,7 +156,7 @@ class PostgresTableIndexChangeSuggestionMixin:
             concurrent = bool(params.get("concurrent", False))
             if if_exists and not self.supports_index_if_exists():
                 return _refuse(
-                    point,
+                    request,
                     "this server version does not spell IF EXISTS on DROP INDEX: "
                     "omit the IF EXISTS qualifier in the declaration.",
                     _PLAIN_CLAUSE_ALTERNATIVE,
@@ -151,7 +164,7 @@ class PostgresTableIndexChangeSuggestionMixin:
             if concurrent and not self.supports_streaming_btree_index_build():
                 # DROP INDEX CONCURRENTLY is a PostgreSQL 18 spelling.
                 return _refuse(
-                    point,
+                    request,
                     "this server version does not spell DROP INDEX CONCURRENTLY: "
                     "omit the CONCURRENTLY qualifier in the declaration.",
                     _PLAIN_CLAUSE_ALTERNATIVE,
@@ -166,7 +179,7 @@ class PostgresTableIndexChangeSuggestionMixin:
             params = declaration_params(new_live.get(name, new[name]))
             if params is None:
                 return _refuse(
-                    point,
+                    request,
                     "the declaration states no parameters CREATE INDEX can "
                     "read, so no index clause is invented; pass the live "
                     "IndexDefinition in new_index_declarations.",
@@ -177,7 +190,7 @@ class PostgresTableIndexChangeSuggestionMixin:
                 isinstance(column, str) or reusable_expression(column) for column in columns
             ):
                 return _refuse(
-                    point,
+                    request,
                     "a frozen column projection cannot be rebuilt as a real "
                     "column or expression node for CREATE INDEX; pass the live "
                     "IndexDefinition in new_index_declarations.",
@@ -187,7 +200,7 @@ class PostgresTableIndexChangeSuggestionMixin:
             if where is not None and not reusable_expression(where):
                 # A frozen predicate cannot be rebuilt as a real expression.
                 return _refuse(
-                    point,
+                    request,
                     "a frozen partial-index predicate cannot be rebuilt as a "
                     "real expression for CREATE INDEX; pass the live "
                     "IndexDefinition in new_index_declarations.",
@@ -200,7 +213,7 @@ class PostgresTableIndexChangeSuggestionMixin:
             if include is not None:
                 if not self.supports_index_include():
                     return _refuse(
-                        point,
+                        request,
                         "this server version does not spell INCLUDE on CREATE INDEX: "
                         "omit INCLUDE from the declaration.",
                         _PLAIN_CLAUSE_ALTERNATIVE,
@@ -208,21 +221,21 @@ class PostgresTableIndexChangeSuggestionMixin:
                 include = list(include)
             if tablespace and not self.supports_index_tablespace():
                 return _refuse(
-                    point,
+                    request,
                     "this server version does not spell TABLESPACE on CREATE INDEX: "
                     "omit TABLESPACE from the declaration.",
                     _PLAIN_CLAUSE_ALTERNATIVE,
                 )
             if if_not_exists and not self.supports_index_if_not_exists():
                 return _refuse(
-                    point,
+                    request,
                     "this server version does not spell IF NOT EXISTS on CREATE INDEX: "
                     "omit the IF NOT EXISTS qualifier in the declaration.",
                     _PLAIN_CLAUSE_ALTERNATIVE,
                 )
             if concurrent and not self.supports_parallel_create_index():
                 return _refuse(
-                    point,
+                    request,
                     "this server version does not spell CREATE INDEX CONCURRENTLY: "
                     "omit the CONCURRENTLY qualifier in the declaration.",
                     _PLAIN_CLAUSE_ALTERNATIVE,
@@ -242,4 +255,4 @@ class PostgresTableIndexChangeSuggestionMixin:
                     concurrent=concurrent,
                 )
             )
-        return TableIndexChangeSuggestion(operations=tuple(chain))
+        return _satisfied(request, tuple(chain))

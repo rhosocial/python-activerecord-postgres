@@ -60,31 +60,52 @@ class TestGetTypeAdapters:
         """Neutral IPAddress binds as text for ``inet`` columns on the write path."""
         suggestions = backend.suggest_data_adapters().table
         assert IPAddress in suggestions, "missing suggestion for IPAddress"
-        adapter, target_type = suggestions[IPAddress]
+        adapter, target_type = suggestions[IPAddress].value
         assert target_type is str
         value = IPAddress.parse("192.0.2.1")
         assert adapter.from_database(adapter.to_database(value, str), IPAddress) == value
 
     def test_the_suggestion_table_reports_listed_and_unlisted(self, backend):
         """A verdict distinguishes a listed type from one the table omits."""
-        suggestion = backend.suggest_data_adapters()
-        assert suggestion.published is True
-        assert suggestion.verdict(IPAddress) == "listed"
-        assert suggestion.verdict(complex) == "unlisted"
-
-    def test_an_unpublished_suggestion_table_is_a_third_verdict(self):
         from rhosocial.activerecord.backend.suggestion import (
-            DataAdapterSuggestion,
-            SpecificDataAdapterSuggestion,
+            SuggestionAnswerStatus,
+            SuggestionValueState,
         )
 
-        assert (
-            DataAdapterSuggestion({int: (object, int)}, published=False).verdict(int)
-            == "unpublished"
+        suggestion = backend.suggest_data_adapters()
+        assert suggestion.verdict(IPAddress) == (
+            SuggestionAnswerStatus.SATISFIED,
+            SuggestionValueState.VALUED,
         )
-        assert (
-            SpecificDataAdapterSuggestion({int: (object, int)}, published=False).verdict(int)
-            == "unpublished"
+        assert suggestion.verdict(complex) == (
+            SuggestionAnswerStatus.SATISFIED,
+            SuggestionValueState.ABSENT,
+        )
+
+    def test_a_refused_entry_is_not_the_same_as_pass_through(self):
+        from rhosocial.activerecord.backend.suggestion import (
+            DataAdapterEntry,
+            DataAdapterSuggestion,
+            SuggestionAnswerStatus,
+            SuggestionValueState,
+            TypeFallback,
+        )
+
+        refused = DataAdapterEntry.refused(
+            (TypeFallback.NATIVE_PASSTHROUGH,), "no adapter for this value"
+        )
+        table = DataAdapterSuggestion(
+            SuggestionAnswerStatus.SATISFIED,
+            SuggestionValueState.VALUED,
+            {int: refused},
+        )
+        assert table.verdict(int) == (
+            SuggestionAnswerStatus.REFUSED,
+            SuggestionValueState.ABSENT,
+        )
+        assert table.verdict(str) == (
+            SuggestionAnswerStatus.SATISFIED,
+            SuggestionValueState.ABSENT,
         )
 
 
