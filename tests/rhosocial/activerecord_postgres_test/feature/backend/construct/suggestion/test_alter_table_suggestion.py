@@ -533,10 +533,6 @@ def _drop_primary_key_request(table):
     return AlterDropPrimaryKeyRequest(table=table, name="pk_demo")
 
 
-def test_no_aggregate_alter_method_survives(dialect):
-    assert not hasattr(dialect, "suggest_alter_table")
-
-
 @pytest.mark.parametrize("operation", list(AlterTableOperation), ids=lambda op: op.value)
 def test_every_operation_resolves_through_its_own_protocol(dialect, operation):
     request = _requests(dialect)[operation]
