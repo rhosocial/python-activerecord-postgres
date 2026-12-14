@@ -26,6 +26,7 @@ from ....suggestion import (
     has_plan_facts,
     partition_property_reports,
     supplied_properties,
+    CreateTableRequest,
 )
 from ....suggestion.protocols import GeneratedKeySuggestionSupport, PartitionBuildSuggestionSupport
 from ..partition.plan import PartitionSpec, PostgresPartitionPlan
@@ -49,7 +50,7 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
     #: after the table exists, so the plan defers it to the last step.
     defers_foreign_keys = True
 
-    def suggest_create_table(self, request) -> CreateTableSuggestion:
+    def suggest_create_table(self, request: CreateTableRequest) -> CreateTableSuggestion:
         table = request.table
         supported = isinstance(table, Table) and self.supports_create_table()
         partition_request = request.partition
