@@ -184,6 +184,360 @@ def test_apply_without_yes_executes_nothing(parser, backend):
 
 
 # ---------------------------------------------------------------------------
+# Every operation through plan
+# ---------------------------------------------------------------------------
+
+_PARTITION_ARG = "events_p3=RANGE:2026-01-01..2026-02-01"
+_REPLACEMENT_ARG = "events_p1a=RANGE:2026-01-01..2026-01-16"
+
+#: operation -> argv, exit code and the structured answer the CLI must report.
+#: The table audits the whole shared vocabulary against this adapter: valued
+#: where PostgreSQL renders SQL, refused where it declines with alternatives,
+#: and structurally absent where no protocol exists. Retention is covered
+#: separately because its cutoff is typed at the suggestion layer while the
+#: CLI carries text.
+_PLAN_CASES = {
+    "build": {
+        "argv": ["--key", "created_at"],
+        "code": partition_cli.EXIT_ACTION,
+        "status": "satisfied",
+        "state": "valued",
+        "sql": (' PARTITION BY RANGE ("created_at")',),
+    },
+    "add": {
+        "argv": ["--definition", _PARTITION_ARG],
+        "code": partition_cli.EXIT_ACTION,
+        "status": "satisfied",
+        "state": "valued",
+        "sql": (
+            'CREATE TABLE "events_p3" PARTITION OF "events" '
+            "FOR VALUES FROM ('2026-01-01') TO ('2026-02-01')",
+        ),
+    },
+    "drop": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_ACTION,
+        "status": "satisfied",
+        "state": "valued",
+        "sql": (
+            'ALTER TABLE "events" DETACH PARTITION "events_p1" CONCURRENTLY',
+            'DROP TABLE IF EXISTS "events_p1"',
+        ),
+    },
+    "truncate": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_ACTION,
+        "status": "satisfied",
+        "state": "valued",
+        "sql": ('TRUNCATE TABLE "events_p1"',),
+    },
+    "detach": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_ACTION,
+        "status": "satisfied",
+        "state": "valued",
+        "sql": ('ALTER TABLE "events" DETACH PARTITION "events_p1"',),
+    },
+    "attach": {
+        "argv": ["--name", "events_p1", "--definition", _PARTITION_ARG],
+        "code": partition_cli.EXIT_ACTION,
+        "status": "satisfied",
+        "state": "valued",
+        "sql": (
+            'ALTER TABLE "events" ATTACH PARTITION "events_p1" '
+            "FOR VALUES FROM ('2026-01-01') TO ('2026-02-01')",
+        ),
+    },
+    "exchange": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("detach", "attach"),
+    },
+    "split": {
+        "argv": ["--source", "events_p1", "--target", _REPLACEMENT_ARG],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("detach", "attach"),
+    },
+    "merge": {
+        "argv": ["--source", "events_p1", "--target", _PARTITION_ARG],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("detach", "attach"),
+    },
+    "coalesce": {
+        "argv": ["--count", "2"],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("rebuild",),
+    },
+    "remove_partitioning": {
+        "argv": [],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("rebuild",),
+    },
+    "move": {
+        "argv": ["--name", "events_p1", "--destination", "fast_ssd"],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("rebuild",),
+    },
+    "analyze": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("rebuild",),
+    },
+    "check": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("rebuild",),
+    },
+    "optimize": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("rebuild",),
+    },
+    "rebuild": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("add", "drop"),
+    },
+    "repair": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_REFUSED,
+        "status": "refused",
+        "state": "absent",
+        "alternatives": ("rebuild",),
+    },
+    "table_drop": {
+        "argv": [],
+        "code": partition_cli.EXIT_ACTION,
+        "status": "satisfied",
+        "state": "valued",
+        "sql": ('DROP TABLE "events"',),
+    },
+    "sub_add": {
+        "argv": ["--definition", _PARTITION_ARG],
+        "code": partition_cli.EXIT_ACTION,
+        "status": "satisfied",
+        "state": "valued",
+        "sql": (
+            'CREATE TABLE "events_p3" PARTITION OF "events" '
+            "FOR VALUES FROM ('2026-01-01') TO ('2026-02-01')",
+        ),
+    },
+    "sub_drop": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_ACTION,
+        "status": "satisfied",
+        "state": "valued",
+        "sql": (
+            'ALTER TABLE "events" DETACH PARTITION "events_p1" CONCURRENTLY',
+            'DROP TABLE IF EXISTS "events_p1"',
+        ),
+    },
+    "sub_split": {
+        "argv": ["--source", "events_p1", "--target", _REPLACEMENT_ARG],
+        "code": partition_cli.EXIT_ABSENT,
+        "implemented": False,
+    },
+    "sub_merge": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_ABSENT,
+        "implemented": False,
+    },
+    "sub_move": {
+        "argv": ["--name", "events_p1", "--destination", "fast_ssd"],
+        "code": partition_cli.EXIT_ABSENT,
+        "implemented": False,
+    },
+    "sub_exchange": {
+        "argv": ["--name", "events_p1"],
+        "code": partition_cli.EXIT_ABSENT,
+        "implemented": False,
+    },
+    "sub_coalesce": {
+        "argv": ["--count", "2"],
+        "code": partition_cli.EXIT_ABSENT,
+        "implemented": False,
+    },
+}
+
+
+def test_the_plan_cases_cover_the_shared_vocabulary():
+    """Every operation except the separately-typed retention has one case."""
+    expected = {item.value for item in partition_cli.PartitionOperation} - {"retention"}
+    assert set(_PLAN_CASES) == expected
+
+
+@pytest.mark.parametrize("operation", list(_PLAN_CASES), ids=list(_PLAN_CASES))
+def test_every_operation_plans_through_the_cli(parser, backend, operation):
+    case = _PLAN_CASES[operation]
+    code, output = _run(
+        parser,
+        ["partition", "plan", "--table", "events", "--op", operation, *case["argv"]],
+    )
+    assert code == case["code"]
+    lines = output.splitlines()
+    if case.get("implemented") is False:
+        assert lines[0] == f"{operation}: structurally absent"
+        assert "does not implement the operation's protocol" in output
+        return
+    assert lines[0] == f"{operation}: {case['status']} / {case['state']}"
+    for statement in case.get("sql", ()):
+        assert f"  SQL: {statement}" in lines
+    if case.get("alternatives"):
+        assert f"  alternatives: {', '.join(case['alternatives'])}" in lines
+
+
+@pytest.mark.parametrize("operation", list(_PLAN_CASES), ids=list(_PLAN_CASES))
+def test_every_operation_plans_as_json(parser, backend, operation):
+    case = _PLAN_CASES[operation]
+    code, output = _run(
+        parser,
+        [
+            "partition", "plan", "--table", "events", "--op", operation,
+            *case["argv"], "--format", "json",
+        ],
+    )
+    assert code == case["code"]
+    payload = json.loads(output)
+    assert payload["operation"] == operation
+    assert payload["table"] == "events"
+    if case.get("implemented") is False:
+        assert payload == {"operation": operation, "table": "events", "implemented": False}
+        return
+    assert payload["implemented"] is True
+    assert payload["status"] == case["status"]
+    assert payload["state"] == case["state"]
+    assert [item["sql"] for item in payload["sql"]] == list(case.get("sql", ()))
+    assert tuple(payload["alternatives"]) == case.get("alternatives", ())
+
+
+# ---------------------------------------------------------------------------
+# Retention: the cutoff is typed at the suggestion layer, text at the CLI
+# ---------------------------------------------------------------------------
+
+
+def test_retention_refuses_outside_a_range_scheme(parser, backend):
+    code, output = _run(
+        parser,
+        [
+            "partition", "plan", "--table", "events", "--op", "retention",
+            "--strategy", "LIST", "--cutoff", "2024-02-15",
+        ],
+    )
+    assert code == partition_cli.EXIT_REFUSED
+    assert output.splitlines()[0] == "retention: refused / absent"
+    assert "  alternatives: retention" in output
+
+
+def test_retention_refusal_as_json(parser, backend):
+    code, output = _run(
+        parser,
+        [
+            "partition", "plan", "--table", "events", "--op", "retention",
+            "--strategy", "LIST", "--cutoff", "2024-02-15", "--format", "json",
+        ],
+    )
+    assert code == partition_cli.EXIT_REFUSED
+    payload = json.loads(output)
+    assert payload["operation"] == "retention"
+    assert payload["status"] == "refused"
+    assert payload["state"] == "absent"
+    assert payload["sql"] == []
+    assert payload["alternatives"] == ["retention"]
+
+
+def test_retention_without_definitions_is_absent(parser, backend):
+    code, output = _run(
+        parser,
+        [
+            "partition", "plan", "--table", "events", "--op", "retention",
+            "--cutoff", "2024-02-15",
+        ],
+    )
+    assert code == partition_cli.EXIT_NO_ACTION
+    assert output.splitlines()[0] == "retention: satisfied / absent"
+
+
+# ---------------------------------------------------------------------------
+# Apply --yes
+# ---------------------------------------------------------------------------
+
+
+def test_apply_yes_executes_a_valued_chain(parser, backend):
+    code, output = _run(
+        parser,
+        [
+            "partition", "apply", "--table", "events", "--op", "drop",
+            "--name", "events_p1", "--yes",
+        ],
+    )
+    assert code == partition_cli.EXIT_ACTION
+    assert backend.executed == [
+        ('ALTER TABLE "events" DETACH PARTITION "events_p1" CONCURRENTLY', ()),
+        ('DROP TABLE IF EXISTS "events_p1"', ()),
+    ]
+    assert "applied: partitions before=['events_p1'] after=['events_p1']" in output
+
+
+def test_apply_yes_reports_the_executed_chain_as_json(parser, backend):
+    code, output = _run(
+        parser,
+        [
+            "partition", "apply", "--table", "events", "--op", "drop",
+            "--name", "events_p1", "--yes", "--format", "json",
+        ],
+    )
+    assert code == partition_cli.EXIT_ACTION
+    payload = json.loads(output)
+    assert payload["applied"] is True
+    assert payload["partitions_before"] == ["events_p1"]
+    assert payload["partitions_after"] == ["events_p1"]
+    assert [item["sql"] for item in payload["sql"]] == [
+        'ALTER TABLE "events" DETACH PARTITION "events_p1" CONCURRENTLY',
+        'DROP TABLE IF EXISTS "events_p1"',
+    ]
+    assert len(backend.executed) == 2
+
+
+@pytest.mark.parametrize(
+    "operation,argv,expected",
+    [
+        ("exchange", ["--name", "events_p1"], partition_cli.EXIT_REFUSED),
+        ("sub_split", [], partition_cli.EXIT_ABSENT),
+    ],
+)
+def test_apply_yes_on_a_non_valued_operation_executes_nothing(
+    parser, backend, operation, argv, expected
+):
+    code, _ = _run(
+        parser,
+        ["partition", "apply", "--table", "events", "--op", operation, "--yes", *argv],
+    )
+    assert code == expected
+    assert backend.executed == []
+    assert backend.disconnected == 1
+
+
+# ---------------------------------------------------------------------------
 # Adapter factories
 # ---------------------------------------------------------------------------
 
