@@ -84,10 +84,19 @@ class TestPreviouslyClaimedGaps:
         d = PostgresDialect((15, 0, 0))
         assert d.supports_explicit_inner_join() is True
 
-    def test_ip_similarity_does_not_silently_drop_column(self):
+    def test_ip_similarity_is_rendered_not_dropped(self):
         d = PostgresDialect((15, 0, 0))
-        with pytest.warns(UserWarning, match="include_similarity"):
-            sql, _ = vector_search(
-                d, "t", [1.0, 2.0, 3.0], metric="ip", include_similarity=True
+        sql, params = vector_search(
+            d, "t", [1.0, 2.0, 3.0], metric="ip", include_similarity=True
+        ).to_sql()
+        # ip used to be dropped with a warning; it now renders the positive
+        # inner product as a column of its own.
+        assert 'AS "inner_product_similarity"' in sql
+        assert -1 in params
+
+    def test_metric_without_similarity_form_is_refused(self):
+        d = PostgresDialect((15, 0, 0))
+        with pytest.raises(ValueError, match="has no similarity form"):
+            vector_search(
+                d, "t", [1.0, 2.0, 3.0], metric="l1", include_similarity=True
             ).to_sql()
-        assert "similarity" not in sql

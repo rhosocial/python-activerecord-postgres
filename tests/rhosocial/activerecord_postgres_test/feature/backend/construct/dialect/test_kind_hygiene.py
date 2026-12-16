@@ -170,6 +170,21 @@ FAMILY_FORMATTERS = {
     "column_types.PostgresPostgisGeometryColumn": (
         "a column class renders through core's shared format_column entry"
     ),
+    # The pgvector families share one operation surface
+    # (``PostgresPgvectorColumn``), so each declares no ``format_<kind>`` of its
+    # own and renders through core's shared ``format_column``.
+    "rhosocial.activerecord.backend.impl.postgres.expression.column_types."
+    "column_types.PostgresVectorColumn": (
+        "a pgvector family column renders through core's shared format_column entry"
+    ),
+    "rhosocial.activerecord.backend.impl.postgres.expression.column_types."
+    "column_types.PostgresHalfvecColumn": (
+        "a pgvector family column renders through core's shared format_column entry"
+    ),
+    "rhosocial.activerecord.backend.impl.postgres.expression.column_types."
+    "column_types.PostgresSparsevecColumn": (
+        "a pgvector family column renders through core's shared format_column entry"
+    ),
 }
 
 

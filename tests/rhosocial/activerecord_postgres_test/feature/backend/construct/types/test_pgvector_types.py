@@ -1,14 +1,23 @@
 # tests/rhosocial/activerecord_postgres_test/feature/backend/construct/types/test_pgvector_types.py
-"""Unit tests for PostgreSQL pgvector type.
+"""Unit tests for PostgreSQL pgvector value types.
 
 Tests for:
-- PostgresVector data class
-- PostgresVectorAdapter conversion
+- PostgresVector / PostgresHalfvec / PostgresSparseVector data classes
+- PostgresVectorAdapter / PostgresHalfvecAdapter / PostgresSparsevecAdapter
 """
+
 import pytest
 
-from rhosocial.activerecord.backend.impl.postgres.type_values.pgvector import PostgresVector
-from rhosocial.activerecord.backend.impl.postgres.adapters.pgvector import PostgresVectorAdapter
+from rhosocial.activerecord.backend.impl.postgres.type_values.pgvector import (
+    PostgresHalfvec,
+    PostgresSparseVector,
+    PostgresVector,
+)
+from rhosocial.activerecord.backend.impl.postgres.adapters.pgvector import (
+    PostgresHalfvecAdapter,
+    PostgresSparsevecAdapter,
+    PostgresVectorAdapter,
+)
 
 
 class TestPostgresVector:
@@ -224,3 +233,107 @@ class TestPostgresVectorAdapter:
         assert isinstance(results[1], PostgresVector)
         assert results[1].values == [3.0, 4.0]
         assert results[2] is None
+
+
+class TestPostgresHalfvec:
+    """Tests for the halfvec value type."""
+
+    def test_dimensions_inferred(self):
+        v = PostgresHalfvec([1.0, 2.0])
+        assert v.dimensions == 2
+
+    def test_sql_literal(self):
+        assert PostgresHalfvec([1.5, 2.5]).to_sql_literal() == ("[1.5, 2.5]::halfvec(2)")
+
+    def test_roundtrip(self):
+        v = PostgresHalfvec([1.25, -2.5, 3.0])
+        assert PostgresHalfvec.from_postgres_string(v.to_postgres_string()) == v
+
+    def test_dimension_mismatch(self):
+        with pytest.raises(ValueError, match="Expected 4 dimensions, got 2"):
+            PostgresHalfvec([1.0, 2.0], dimensions=4)
+
+
+class TestPostgresSparseVector:
+    """Tests for the sparse vector value type."""
+
+    def test_mapping_is_sorted(self):
+        v = PostgresSparseVector({3: 2.0, 1: 1.0}, 5)
+        assert v.entries == ((1, 1.0), (3, 2.0))
+
+    def test_text_form(self):
+        v = PostgresSparseVector({1: 1.0, 3: 2.0, 5: 3.0}, 5)
+        assert v.to_postgres_string() == "{1:1.0,3:2.0,5:3.0}/5"
+
+    def test_sql_literal(self):
+        assert PostgresSparseVector({1: 1.0}, 5).to_sql_literal() == ("{1:1.0}/5::sparsevec(5)")
+
+    def test_parse(self):
+        v = PostgresSparseVector.from_postgres_string("{1:1.0,3:2.0}/5")
+        assert v.dimensions == 5
+        assert v.entries == ((1, 1.0), (3, 2.0))
+
+    def test_empty_sparsevec(self):
+        v = PostgresSparseVector.from_postgres_string("{}/5")
+        assert v.entries == ()
+        assert v.to_postgres_string() == "{}/5"
+
+    def test_index_out_of_range(self):
+        with pytest.raises(ValueError, match="exceeds dimensions"):
+            PostgresSparseVector({6: 1.0}, 5)
+
+    def test_index_is_one_based(self):
+        with pytest.raises(ValueError, match="start at 1"):
+            PostgresSparseVector({0: 1.0}, 5)
+
+    def test_duplicate_index(self):
+        with pytest.raises(ValueError, match="duplicate"):
+            PostgresSparseVector([(1, 1.0), (1, 2.0)], 5)
+
+
+class TestPostgresHalfvecAdapter:
+    """Tests for the halfvec adapter."""
+
+    def test_supported_types(self):
+        adapter = PostgresHalfvecAdapter()
+        assert PostgresHalfvec in adapter.supported_types
+
+    def test_to_database(self):
+        adapter = PostgresHalfvecAdapter()
+        assert adapter.to_database([1.0, 2.0], str) == "[1.0, 2.0]"
+
+    def test_from_database(self):
+        adapter = PostgresHalfvecAdapter()
+        value = adapter.from_database("[1.0,2.0]", PostgresHalfvec)
+        assert value == PostgresHalfvec([1.0, 2.0])
+
+    def test_batch(self):
+        adapter = PostgresHalfvecAdapter()
+        assert adapter.to_database_batch([None, [1.0]], str) == [None, "[1.0]"]
+
+
+class TestPostgresSparsevecAdapter:
+    """Tests for the sparsevec adapter."""
+
+    def test_supported_types(self):
+        adapter = PostgresSparsevecAdapter()
+        assert PostgresSparseVector in adapter.supported_types
+
+    def test_to_database_value(self):
+        adapter = PostgresSparsevecAdapter()
+        v = PostgresSparseVector({1: 1.0}, 5)
+        assert adapter.to_database(v, str) == "{1:1.0}/5"
+
+    def test_mapping_needs_dimensions(self):
+        adapter = PostgresSparsevecAdapter()
+        with pytest.raises(ValueError, match="dimensions"):
+            adapter.to_database({1: 1.0}, str)
+
+    def test_mapping_with_dimensions(self):
+        adapter = PostgresSparsevecAdapter()
+        assert adapter.to_database({1: 1.0}, str, {"dimensions": 5}) == "{1:1.0}/5"
+
+    def test_from_database(self):
+        adapter = PostgresSparsevecAdapter()
+        value = adapter.from_database("{1:1.0}/5", PostgresSparseVector)
+        assert value == PostgresSparseVector({1: 1.0}, 5)

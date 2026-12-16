@@ -458,7 +458,10 @@ class PostgresIndexMixin:
                     None,
                 )
                 if opclass:
-                    col_sql = f"{col_sql} {opclass}"
+                    # An expression column needs parentheses before its
+                    # operator class: ``((expr) opclass)`` is the grammar
+                    # PostgreSQL accepts for a functional index element.
+                    col_sql = f"({col_sql}) {opclass}"
                 col_parts.append(col_sql)
                 all_params.extend(col_params)
             else:

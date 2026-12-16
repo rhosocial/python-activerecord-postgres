@@ -290,10 +290,11 @@ class PostgresBackendMixin(
         Note: every backend-named value type this package defines has its
         adapter registered here. Those adapters key on their own wrapper
         types (``PostgresXML``, ``PostgresJsonPath``, ``PostgresBitString``,
-        ``PostgresGeometry``, ``PostgresVector``, ``PostgresHstore``) rather
-        than on ``str``, so registering them cannot shadow the core string
-        handling -- an earlier note here described an older shape of these
-        adapters and no longer applies.
+        ``PostgresGeometry``, ``PostgresVector``, ``PostgresHalfvec``,
+        ``PostgresSparseVector``, ``PostgresHstore``) rather than on ``str``,
+        so registering them cannot shadow the core string handling -- an
+        earlier note here described an older shape of these adapters and no
+        longer applies.
 
         ``PostgresHstoreAdapter`` is registered for its own type only. It also
         accepts a plain ``dict``, but ``(dict, str)`` in this registry would
@@ -326,7 +327,11 @@ class PostgresBackendMixin(
         from ..adapters.bit_string import PostgresBitStringAdapter
         from ..adapters.hstore import PostgresHstoreAdapter
         from ..adapters.postgis import PostgresPostGISAdapter
-        from ..adapters.pgvector import PostgresVectorAdapter
+        from ..adapters.pgvector import (
+            PostgresHalfvecAdapter,
+            PostgresSparsevecAdapter,
+            PostgresVectorAdapter,
+        )
         from ..type_values.hstore import PostgresHstore
         from ..config import RangeAdapterMode
 
@@ -357,6 +362,8 @@ class PostgresBackendMixin(
             PostgresBitStringAdapter(),
             PostgresPostGISAdapter(),
             PostgresVectorAdapter(),
+            PostgresHalfvecAdapter(),
+            PostgresSparsevecAdapter(),
         ]
 
         for adapter in pg_adapters:

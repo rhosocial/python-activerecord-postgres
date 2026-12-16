@@ -98,6 +98,8 @@ from .xml import (
 
 # pgvector types
 from .pgvector import (
+    PostgresHalfvec,
+    PostgresSparseVector,
     PostgresVector,
 )
 
@@ -267,6 +269,8 @@ __all__ = [
     "PostgresXML",
     # pgvector types
     "PostgresVector",
+    "PostgresHalfvec",
+    "PostgresSparseVector",
     # PostGIS types
     "PostgresGeometry",
     # hstore types

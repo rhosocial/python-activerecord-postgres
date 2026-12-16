@@ -79,7 +79,11 @@ from .xml import PostgresXMLAdapter
 from .uuid import PostgresUUIDAdapter
 
 # pgvector types
-from .pgvector import PostgresVectorAdapter
+from .pgvector import (
+    PostgresHalfvecAdapter,
+    PostgresSparsevecAdapter,
+    PostgresVectorAdapter,
+)
 
 # PostGIS types
 from .postgis import PostgresPostGISAdapter
@@ -132,6 +136,8 @@ __all__ = [
     "PostgresUUIDAdapter",
     # pgvector types
     "PostgresVectorAdapter",
+    "PostgresHalfvecAdapter",
+    "PostgresSparsevecAdapter",
     # PostGIS types
     "PostgresPostGISAdapter",
     # hstore types

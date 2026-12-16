@@ -25,7 +25,7 @@ value class they answer for, so a field annotated with one of PostgreSQL's own
 value types resolves without a declaration.
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.column_types import (
@@ -47,7 +47,11 @@ if TYPE_CHECKING:  # pragma: no cover
         BinaryExpression,
         UnaryExpression,
     )
-    from rhosocial.activerecord.backend.expression.functions import FunctionCall
+    from rhosocial.activerecord.backend.expression.functions import (
+        AvgFunction,
+        FunctionCall,
+        SumFunction,
+    )
 
 
 #: Capability switches this module may require, each paired with the reader
@@ -59,6 +63,34 @@ _CAPABILITY_SWITCHES = {
     ),
     "supports_pgvector_similarity_search": (
         lambda dialect: dialect.supports_pgvector_similarity_search
+    ),
+    "supports_pgvector_l1_distance": (
+        lambda dialect: dialect.supports_pgvector_l1_distance
+    ),
+    "supports_pgvector_binary_vectors": (
+        lambda dialect: dialect.supports_pgvector_binary_vectors
+    ),
+    "supports_pgvector_halfvec_operators": (
+        lambda dialect: dialect.supports_pgvector_halfvec_operators
+    ),
+    "supports_pgvector_sparsevec_operators": (
+        lambda dialect: dialect.supports_pgvector_sparsevec_operators
+    ),
+    "supports_pgvector_functions": lambda dialect: dialect.supports_pgvector_functions,
+    "supports_pgvector_aggregates": lambda dialect: dialect.supports_pgvector_aggregates,
+    "supports_pgvector_halfvec_aggregates": (
+        lambda dialect: dialect.supports_pgvector_halfvec_aggregates
+    ),
+    "supports_pgvector_binary_quantize": (
+        lambda dialect: dialect.supports_pgvector_binary_quantize
+    ),
+    "supports_pgvector_subvector": lambda dialect: dialect.supports_pgvector_subvector,
+    "supports_pgvector_vector_elementwise": (
+        lambda dialect: dialect.supports_pgvector_vector_elementwise
+    ),
+    "supports_pgvector_concat": lambda dialect: dialect.supports_pgvector_concat,
+    "supports_pgvector_sparsevec_dims": (
+        lambda dialect: dialect.supports_pgvector_sparsevec_dims
     ),
     "supports_range_operators": lambda dialect: dialect.supports_range_operators,
     "supports_range_functions": lambda dialect: dialect.supports_range_functions,
@@ -189,40 +221,240 @@ class PostgresPostgisGeometryColumn(PostgresGeometryColumn):
         return st_length(self._dialect, self)
 
 
-class PostgresVectorColumn(VectorColumn):
-    """A column holding a pgvector value.
+class PostgresPgvectorColumn(VectorColumn):
+    """Shared pgvector operation surface for dense and sparse vector columns.
 
-    The ``<->`` / ``<=>`` / ``<#>`` distance operators belong here; the core
-    class states only the shared column surface until they are measured.
+    Concrete classes set :attr:`_kind`; the factories then produce operands
+    and casts of that family. Every operation is gated on the extension
+    capability that introduced it, so an older server refuses by name rather
+    than rendering SQL it cannot execute.
     """
+
+    _kind = "vector"
+    _feature = "supports_pgvector_similarity_search"
+
+    def distance(self, other, metric: str = "cosine") -> "BinaryExpression":
+        """``col <op> other`` for any metric the family supports."""
+        _require(self._dialect, self._feature)
+        from ...functions.pgvector import vector_distance
+
+        return vector_distance(
+            self._dialect, self, other, metric=metric, kind=self._kind
+        )
 
     def l2_distance(self, other) -> "BinaryExpression":
         """``col <-> other``: Euclidean distance."""
-        _require(self._dialect, "supports_pgvector_similarity_search")
-        from ...functions.pgvector import vector_l2_distance
-
-        return vector_l2_distance(self._dialect, self, other)
+        return self.distance(other, metric="l2")
 
     def cosine_distance(self, other) -> "BinaryExpression":
         """``col <=> other``: cosine distance."""
-        _require(self._dialect, "supports_pgvector_similarity_search")
-        from ...functions.pgvector import vector_cosine_distance
-
-        return vector_cosine_distance(self._dialect, self, other)
+        return self.distance(other, metric="cosine")
 
     def inner_product(self, other) -> "BinaryExpression":
         """``col <#> other``: negative inner product."""
-        _require(self._dialect, "supports_pgvector_similarity_search")
-        from ...functions.pgvector import vector_inner_product
+        return self.distance(other, metric="ip")
 
-        return vector_inner_product(self._dialect, self, other)
+    def l1_distance(self, other) -> "BinaryExpression":
+        """``col <+> other``: taxicab distance (pgvector 0.7+)."""
+        _require(self._dialect, "supports_pgvector_l1_distance")
+        from ...functions.pgvector import vector_l1_distance
+
+        return vector_l1_distance(self._dialect, self, other, kind=self._kind)
 
     def cosine_similarity(self, other) -> "ArithmeticOperation":
         """``1 - (col <=> other)``: cosine similarity."""
-        _require(self._dialect, "supports_pgvector_similarity_search")
+        _require(self._dialect, self._feature)
         from ...functions.pgvector import vector_cosine_similarity
 
-        return vector_cosine_similarity(self._dialect, self, other)
+        return vector_cosine_similarity(
+            self._dialect, self, other, kind=self._kind
+        )
+
+    def inner_product_similarity(self, other) -> "ArithmeticOperation":
+        """``(col <#> other) * -1``: positive inner product."""
+        _require(self._dialect, self._feature)
+        from ...functions.pgvector import vector_inner_product_similarity
+
+        return vector_inner_product_similarity(
+            self._dialect, self, other, kind=self._kind
+        )
+
+    def dims(self) -> "FunctionCall":
+        """``vector_dims(col)``."""
+        gate = (
+            "supports_pgvector_sparsevec_dims"
+            if self._kind == "sparsevec"
+            else "supports_pgvector_functions"
+        )
+        _require(self._dialect, gate)
+        from ...functions.pgvector import vector_dims
+
+        return vector_dims(self._dialect, self, kind=self._kind)
+
+    def norm(self) -> "FunctionCall":
+        """Euclidean norm: ``vector_norm`` for vector, ``l2_norm`` otherwise."""
+        gate = (
+            "supports_pgvector_functions"
+            if self._kind == "vector"
+            else self._feature
+        )
+        _require(self._dialect, gate)
+        from ...functions.pgvector import l2_norm, vector_norm
+
+        if self._kind == "vector":
+            return vector_norm(self._dialect, self, kind=self._kind)
+        return l2_norm(self._dialect, self, kind=self._kind)
+
+    def normalize(self) -> "FunctionCall":
+        """``l2_normalize(col)`` (pgvector 0.7+)."""
+        _require(self._dialect, "supports_pgvector_subvector")
+        from ...functions.pgvector import l2_normalize
+
+        return l2_normalize(self._dialect, self, kind=self._kind)
+
+    def subvector(self, start: int, count: int) -> "FunctionCall":
+        """``subvector(col, start, count)`` (pgvector 0.7+)."""
+        _require(self._dialect, "supports_pgvector_subvector")
+        from ...functions.pgvector import subvector
+
+        return subvector(self._dialect, self, start, count, kind=self._kind)
+
+
+class PostgresVectorColumn(PostgresPgvectorColumn):
+    """A column holding a pgvector ``vector`` value.
+
+    ``vector`` answers every distance operator, element-wise arithmetic,
+    concatenation, the aggregate functions and binary quantization.
+    """
+
+    _kind = "vector"
+
+    def add(self, other) -> "BinaryExpression":
+        """``col + other``: element-wise addition."""
+        _require(self._dialect, "supports_pgvector_similarity_search")
+        from ...functions.pgvector import vector_add
+
+        return vector_add(self._dialect, self, other, kind=self._kind)
+
+    def subtract(self, other) -> "BinaryExpression":
+        """``col - other``: element-wise subtraction."""
+        _require(self._dialect, "supports_pgvector_similarity_search")
+        from ...functions.pgvector import vector_subtract
+
+        return vector_subtract(self._dialect, self, other, kind=self._kind)
+
+    def multiply(self, other) -> "BinaryExpression":
+        """``col * other``: element-wise multiplication (pgvector 0.5+)."""
+        _require(self._dialect, "supports_pgvector_vector_elementwise")
+        from ...functions.pgvector import vector_multiply
+
+        return vector_multiply(self._dialect, self, other, kind=self._kind)
+
+    def concat(self, other) -> "BinaryExpression":
+        """``col || other``: concatenation (pgvector 0.7+)."""
+        _require(self._dialect, "supports_pgvector_concat")
+        from ...functions.pgvector import vector_concat
+
+        return vector_concat(self._dialect, self, other, kind=self._kind)
+
+    def binary_quantize(self, bit_dimensions: Optional[int] = None) -> "FunctionCall":
+        """``binary_quantize(col)``, optionally cast to ``bit(n)`` (0.7+)."""
+        _require(self._dialect, "supports_pgvector_binary_quantize")
+        from ...functions.pgvector import binary_quantize
+
+        return binary_quantize(
+            self._dialect, self, kind=self._kind,
+            bit_dimensions=bit_dimensions,
+        )
+
+    def avg(self, distinct: bool = False) -> "AvgFunction":
+        """``AVG(col)`` over a vector column (pgvector 0.5+)."""
+        _require(self._dialect, "supports_pgvector_aggregates")
+        from ...functions.pgvector import vector_avg
+
+        return vector_avg(self._dialect, self, distinct, kind=self._kind)
+
+    def sum(self, distinct: bool = False) -> "SumFunction":
+        """``SUM(col)`` over a vector column (pgvector 0.5+)."""
+        _require(self._dialect, "supports_pgvector_aggregates")
+        from ...functions.pgvector import vector_sum
+
+        return vector_sum(self._dialect, self, distinct, kind=self._kind)
+
+
+class PostgresHalfvecColumn(PostgresPgvectorColumn):
+    """A column holding a pgvector ``halfvec`` value (pgvector 0.5+).
+
+    The type exists from 0.5.0, but its distance and arithmetic operators
+    arrived in 0.7.0; those methods are gated on
+    ``supports_pgvector_halfvec_operators``.
+    """
+
+    _kind = "halfvec"
+    _feature = "supports_pgvector_halfvec_operators"
+
+    def add(self, other) -> "BinaryExpression":
+        """``col + other``: element-wise addition (pgvector 0.7+)."""
+        _require(self._dialect, "supports_pgvector_halfvec_operators")
+        from ...functions.pgvector import vector_add
+
+        return vector_add(self._dialect, self, other, kind=self._kind)
+
+    def subtract(self, other) -> "BinaryExpression":
+        """``col - other``: element-wise subtraction (pgvector 0.7+)."""
+        _require(self._dialect, "supports_pgvector_halfvec_operators")
+        from ...functions.pgvector import vector_subtract
+
+        return vector_subtract(self._dialect, self, other, kind=self._kind)
+
+    def multiply(self, other) -> "BinaryExpression":
+        """``col * other``: element-wise multiplication (pgvector 0.7+)."""
+        _require(self._dialect, "supports_pgvector_halfvec_operators")
+        from ...functions.pgvector import vector_multiply
+
+        return vector_multiply(self._dialect, self, other, kind=self._kind)
+
+    def concat(self, other) -> "BinaryExpression":
+        """``col || other``: concatenation (pgvector 0.7+)."""
+        _require(self._dialect, "supports_pgvector_halfvec_operators")
+        from ...functions.pgvector import vector_concat
+
+        return vector_concat(self._dialect, self, other, kind=self._kind)
+
+    def binary_quantize(self, bit_dimensions: Optional[int] = None) -> "FunctionCall":
+        """``binary_quantize(col)``, optionally cast to ``bit(n)`` (0.7+)."""
+        _require(self._dialect, "supports_pgvector_binary_quantize")
+        from ...functions.pgvector import binary_quantize
+
+        return binary_quantize(
+            self._dialect, self, kind=self._kind,
+            bit_dimensions=bit_dimensions,
+        )
+
+    def avg(self, distinct: bool = False) -> "AvgFunction":
+        """``AVG(col)`` over a halfvec column (pgvector 0.7+)."""
+        _require(self._dialect, "supports_pgvector_halfvec_aggregates")
+        from ...functions.pgvector import vector_avg
+
+        return vector_avg(self._dialect, self, distinct, kind=self._kind)
+
+    def sum(self, distinct: bool = False) -> "SumFunction":
+        """``SUM(col)`` over a halfvec column (pgvector 0.7+)."""
+        _require(self._dialect, "supports_pgvector_halfvec_aggregates")
+        from ...functions.pgvector import vector_sum
+
+        return vector_sum(self._dialect, self, distinct, kind=self._kind)
+
+
+class PostgresSparsevecColumn(PostgresPgvectorColumn):
+    """A column holding a pgvector ``sparsevec`` value (pgvector 0.7+).
+
+    The sparse family answers the four dense distances but has no arithmetic
+    operators, no binary quantization, and no AVG / SUM.
+    """
+
+    _kind = "sparsevec"
+    _feature = "supports_pgvector_sparsevec_operators"
 
 
 class PostgresRangeColumn(RangeColumn):
@@ -355,6 +587,20 @@ class PostgresBitStringColumn(BitStringColumn):
 
         return bit_shift_right(self._dialect, self, n)
 
+    def hamming_distance(self, other) -> "BinaryExpression":
+        """``col <~> other``: Hamming distance for pgvector binary vectors."""
+        _require(self._dialect, "supports_pgvector_binary_vectors")
+        from ...functions.pgvector import vector_hamming_distance
+
+        return vector_hamming_distance(self._dialect, self, other)
+
+    def jaccard_distance(self, other) -> "BinaryExpression":
+        """``col <%> other``: Jaccard distance for pgvector binary vectors."""
+        _require(self._dialect, "supports_pgvector_binary_vectors")
+        from ...functions.pgvector import vector_jaccard_distance
+
+        return vector_jaccard_distance(self._dialect, self, other)
+
 
 class PostgresTextSearchColumn(ColumnBase):
     """A column holding ``tsvector`` or ``tsquery``.
@@ -470,6 +716,8 @@ __all__ = [
     "PostgresAreaGeometryColumn",
     "PostgresPostgisGeometryColumn",
     "PostgresVectorColumn",
+    "PostgresHalfvecColumn",
+    "PostgresSparsevecColumn",
     "PostgresRangeColumn",
     "PostgresMultirangeColumn",
     "PostgresBitStringColumn",
