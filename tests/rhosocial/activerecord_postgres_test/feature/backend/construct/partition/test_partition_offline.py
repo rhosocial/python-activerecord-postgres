@@ -1,13 +1,14 @@
 # tests/rhosocial/activerecord_postgres_test/feature/backend/construct/partition/test_partition_offline.py
 """Offline unit tests for the PostgreSQL partition plan grammar.
 
-Everything here is connectionless: plan helpers, policies, branches and
-``PostgresPartitionPlan`` derivation are exercised in memory. No PostgreSQL
-server, network or driver connection is involved.
+Everything here is connectionless: plan helpers, policies, branches,
+``PostgresPartitionPlan`` derivation and the ``relpartbound`` scans are
+exercised in memory. No PostgreSQL server, network or driver connection is
+involved.
 """
 
 from dataclasses import FrozenInstanceError
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -21,6 +22,7 @@ from rhosocial.activerecord.backend.impl.postgres.partition import (
     RangeBranch,
     RangePolicy,
 )
+from rhosocial.activerecord.backend.impl.postgres.partition import maintenance as maintenance_mod
 from rhosocial.activerecord.backend.impl.postgres.partition import plan as plan_mod
 
 
@@ -508,3 +510,188 @@ class TestPartitionSpec:
         spec = _spec("p")
         with pytest.raises(FrozenInstanceError):
             spec.name = "other"
+
+
+class TestCatalogueBoundParsing:
+    """``relpartbound`` text is read by character-level scans, not patterns.
+
+    These cases pin the shapes a regular-expression spelling used to accept, so
+    the scans and the spelling they replaced cannot drift apart: quotes and
+    commas inside a value, the greedy ``) TO (`` split, ``MINVALUE``/
+    ``MAXVALUE``, the fixed-width date and zone fields, and the line-break rule
+    that ``.`` imposed on RANGE and LIST bounds but ``\\s`` never imposed on
+    HASH ones.
+    """
+
+    def parse(self, text):
+        return maintenance_mod._parse_partition_bound(text)
+
+    def test_range_dates(self):
+        assert self.parse("FOR VALUES FROM ('2026-01-01') TO ('2026-02-01')") == {
+            "kind": "RANGE",
+            "range_start": date(2026, 1, 1),
+            "range_end": date(2026, 2, 1),
+        }
+
+    @pytest.mark.parametrize(
+        "text, expected",
+        [
+            (
+                "'2026-01-01 10:00:00'",
+                datetime(2026, 1, 1, 10, 0, 0),
+            ),
+            (
+                "'2026-01-01T10:00'",
+                datetime(2026, 1, 1, 10, 0),
+            ),
+            (
+                "'2026-01-01 10:00:00.123456'",
+                datetime(2026, 1, 1, 10, 0, 0, 123456),
+            ),
+            (
+                "'2026-01-01 10:00:00.5'",
+                datetime(2026, 1, 1, 10, 0, 0, 500000),
+            ),
+            (
+                "'2026-01-01 10:00:00Z'",
+                datetime(2026, 1, 1, 10, 0, 0, tzinfo=timezone.utc),
+            ),
+            (
+                "'2026-01-01 10:00:00z'",
+                datetime(2026, 1, 1, 10, 0, 0, tzinfo=timezone.utc),
+            ),
+            (
+                "'2026-01-01 10:00:00+05'",
+                datetime(2026, 1, 1, 10, 0, 0, tzinfo=timezone(timedelta(hours=5))),
+            ),
+            (
+                "'2026-01-01 10:00:00+0530'",
+                # The zone is read with ``offset[1:3]`` / ``offset[4:6]``, which
+                # assumes the ``+HH:MM`` spelling: the compact ``+HHMM`` form
+                # keeps its hours and loses its minutes. That is inherited
+                # behaviour, pinned here rather than changed.
+                datetime(
+                    2026,
+                    1,
+                    1,
+                    10,
+                    0,
+                    0,
+                    tzinfo=timezone(timedelta(hours=5)),
+                ),
+            ),
+            (
+                "'2026-01-01 10:00:00+05:30'",
+                datetime(
+                    2026,
+                    1,
+                    1,
+                    10,
+                    0,
+                    0,
+                    tzinfo=timezone(timedelta(hours=5, minutes=30)),
+                ),
+            ),
+        ],
+    )
+    def test_range_temporal_shapes(self, text, expected):
+        assert maintenance_mod._parse_temporal(text) == expected
+
+    def test_range_open_ends(self):
+        assert self.parse("FOR VALUES FROM (MINVALUE) TO ('2026-02-01')") == {
+            "kind": "RANGE",
+            "range_end": date(2026, 2, 1),
+        }
+        assert self.parse("FOR VALUES FROM ('2026-01-01') TO (MAXVALUE)") == {
+            "kind": "RANGE",
+            "range_start": date(2026, 1, 1),
+        }
+        assert self.parse("FOR VALUES FROM (MINVALUE) TO (MAXVALUE)") == {"kind": "RANGE"}
+
+    def test_range_split_lands_on_the_last_joint(self):
+        """A quoted lower value may itself contain ``) TO (``."""
+        parsed = self.parse("FOR VALUES FROM ('a) TO (b') TO ('2026-02-01')")
+        assert parsed == {"kind": "RANGE", "range_end": date(2026, 2, 1)}
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "FOR VALUES FROM ('2026-01-01')\n TO ('2026-02-01')",
+            "FOR VALUES FROM ('2026-01-01') TO ('2026-02-01') trailing",
+            "FOR VALUES FROM ('2026-01-01')",
+            "FOR VALUES FROM '2026-01-01' TO '2026-02-01'",
+            "for value from ('2026-01-01') to ('2026-02-01')",
+        ],
+    )
+    def test_range_unparseable_shapes(self, text):
+        assert self.parse(text) is None
+
+    def test_list_values(self):
+        assert self.parse("FOR VALUES IN ('active', 'pending')") == {
+            "kind": "LIST",
+            "list_values": ("active", "pending"),
+        }
+        assert self.parse("FOR VALUES IN ('a,b', 'c(d)')") == {
+            "kind": "LIST",
+            "list_values": ("a,b", "c(d)"),
+        }
+        assert self.parse("FOR VALUES IN ('it''s')") == {
+            "kind": "LIST",
+            "list_values": ("it's",),
+        }
+        assert self.parse("FOR VALUES IN (1, 2.5, NULL)") == {
+            "kind": "LIST",
+            "list_values": (1, 2.5, None),
+        }
+        assert self.parse("FOR VALUES IN ()") == {"kind": "LIST", "list_values": ()}
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "FOR VALUES IN ('a',\n 'b')",
+            "FOR VALUES IN 'a'",
+            "FOR VALUES IN ('a') trailing",
+        ],
+    )
+    def test_list_unparseable_shapes(self, text):
+        assert self.parse(text) is None
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "FOR VALUES WITH (MODULUS 4, REMAINDER 1)",
+            "for values with (modulus 4, remainder 1)",
+            "FOR VALUES WITH ( MODULUS  4 ,  REMAINDER  1 )",
+            "FOR VALUES WITH (\nMODULUS\t4,\nREMAINDER 1\n)",
+        ],
+    )
+    def test_hash_shapes(self, text):
+        assert self.parse(text) == {"kind": "HASH", "modulus": 4, "remainder": 1}
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "FOR VALUES WITH (MODULUS 4 REMAINDER 1)",
+            "FOR VALUES WITH (MODULUS 4, REMAINDER)",
+            "FOR VALUES WITH (MODULUS 4, REMAINDER 1.0)",
+            "FOR VALUES WITH (MODULUS -1, REMAINDER 0)",
+            "FOR VALUES WITH (MODULUS 4, REMAINDER 1) trailing",
+        ],
+    )
+    def test_hash_unparseable_shapes(self, text):
+        assert self.parse(text) is None
+
+    @pytest.mark.parametrize("text", [None, "", "   ", "DEFAULT", "FOR VALUES"])
+    def test_other_bounds_stay_unparsed(self, text):
+        assert self.parse(text) is None
+
+
+class TestLabelFromValues:
+    def test_non_ascii_collapses_like_punctuation(self):
+        assert plan_mod._label_from_values(("中文",)) == "value"
+        assert plan_mod._label_from_values(("a中文b",)) == "a_b"
+
+    def test_leading_and_trailing_separators_are_stripped(self):
+        assert plan_mod._label_from_values(("-a b-",)) == "a_b"
+        assert plan_mod._label_from_values(("--",)) == "value"
+        assert plan_mod._label_from_values(("a_b", "c")) == "a_b_c"
