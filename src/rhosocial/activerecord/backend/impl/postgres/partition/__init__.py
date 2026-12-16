@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/postgres/partition/__init__.py
+# src/rhosocial/activerecord/backend/impl/postgres/partition/__init__.py
 """PostgreSQL partition plans and maintenance.
 
 Partition strategy lives in the backend, not on an ActiveRecord model: a

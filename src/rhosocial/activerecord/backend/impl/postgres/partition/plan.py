@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/postgres/partition/plan.py
+# src/rhosocial/activerecord/backend/impl/postgres/partition/plan.py
 """Owner-agnostic partition plans for PostgreSQL.
 
 ActiveRecord deliberately does not model partitioning (see the core plan
@@ -521,7 +521,10 @@ class PostgresPartitionPlan:
         compose under the same prefix.
         """
         suffix = self.branch_suffix(index, branch)
-        return self._name(suffix, index=index, remainder=getattr(branch, "remainder", None))
+        # ``remainder`` only exists on a hash branch; asking for it by name
+        # keeps this file free of dynamic attribute access.
+        remainder = branch.remainder if isinstance(branch, HashBranch) else None
+        return self._name(suffix, index=index, remainder=remainder)
 
     def _policy_specs(
         self,

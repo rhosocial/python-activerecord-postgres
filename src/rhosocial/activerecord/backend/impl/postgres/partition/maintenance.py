@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/postgres/partition/maintenance.py
+# src/rhosocial/activerecord/backend/impl/postgres/partition/maintenance.py
 """PostgreSQL partition maintenance: plan in, tree out, DDL in units.
 
 The executor is deliberately owner-agnostic. It knows a plan's parent, keys,

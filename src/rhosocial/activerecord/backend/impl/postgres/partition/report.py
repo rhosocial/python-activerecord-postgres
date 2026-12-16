@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/postgres/partition/report.py
+# src/rhosocial/activerecord/backend/impl/postgres/partition/report.py
 """PostgreSQL's partition reports are the core contract's reports.
 
 PostgreSQL is the backend whose report shape the contract was drawn from, so it
