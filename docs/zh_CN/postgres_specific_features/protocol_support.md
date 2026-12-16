@@ -273,8 +273,27 @@ SQL 语法层面的增强在这里——它们不属于任何一条具体的 DDL
 | `supports_pgvector_similarity_search()` | 0.1.0 | <-> 距离操作符 |
 | `supports_pgvector_ivfflat_index()` | 0.1.0 | IVFFlat 索引 |
 | `supports_pgvector_hnsw_index()` | 0.5.0 | HNSW 索引（需要 0.5.0+） |
+| `supports_pgvector_halfvec_type()` | 0.5.0 | halfvec 类型 |
+| `supports_pgvector_sparsevec_type()` | 0.7.0 | sparsevec 类型 |
+| `supports_pgvector_halfvec_operators()` | 0.7.0 | halfvec 距离与算术操作符 |
+| `supports_pgvector_sparsevec_operators()` | 0.7.0 | sparsevec 距离操作符 |
+| `supports_pgvector_vector_elementwise()` | 0.5.0 | vector 元素级乘法 |
+| `supports_pgvector_concat()` | 0.7.0 | 向量拼接 |
+| `supports_pgvector_binary_vectors()` | 0.7.0 | bit 向量与 Hamming / Jaccard 距离 |
+| `supports_pgvector_l1_distance()` | 0.7.0 | L1（`<+>`）距离 |
+| `supports_pgvector_functions()` | 0.5.0 | 向量函数族（`vector_norm`、`l2_normalize`、`subvector`） |
+| `supports_pgvector_aggregates()` | 0.5.0 | vector 的 `AVG` / `SUM` |
+| `supports_pgvector_halfvec_aggregates()` | 0.7.0 | halfvec 的 `AVG` / `SUM` |
+| `supports_pgvector_binary_quantize()` | 0.7.0 | `binary_quantize` |
+| `supports_pgvector_subvector()` | 0.7.0 | `subvector` |
+| `supports_pgvector_sparsevec_dims()` | 1.0.0 | `vector_dims(sparsevec)` |
+| `supports_pgvector_expression_index()` | 0.7.0 | 表达式索引 |
+| `supports_pgvector_iterative_scan()` | 1.0.0 | HNSW iterative scan |
+| `supports_pgvector_vacuum_progress()` | 1.0.0 | HNSW vacuum 进度 |
 
 **安装**：`CREATE EXTENSION vector;`
+
+表达式工厂、列类与索引辅助函数的说明见 **[pgvector](../plugins/pgvector.md)**。
 
 #### PostgresPostGISSupport
 

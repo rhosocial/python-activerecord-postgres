@@ -411,8 +411,28 @@ The framework supports version-aware feature detection for extensions. Each exte
 | `supports_pgvector_similarity_search()` | 0.1.0 | <-> distance operator |
 | `supports_pgvector_ivfflat_index()` | 0.1.0 | IVFFlat index |
 | `supports_pgvector_hnsw_index()` | 0.5.0 | HNSW index (requires 0.5.0+) |
+| `supports_pgvector_halfvec_type()` | 0.5.0 | halfvec type |
+| `supports_pgvector_sparsevec_type()` | 0.7.0 | sparsevec type |
+| `supports_pgvector_halfvec_operators()` | 0.7.0 | halfvec distance and arithmetic operators |
+| `supports_pgvector_sparsevec_operators()` | 0.7.0 | sparsevec distance operators |
+| `supports_pgvector_vector_elementwise()` | 0.5.0 | vector element-wise multiplication |
+| `supports_pgvector_concat()` | 0.7.0 | vector concatenation |
+| `supports_pgvector_binary_vectors()` | 0.7.0 | bit vectors and Hamming / Jaccard distance |
+| `supports_pgvector_l1_distance()` | 0.7.0 | L1 (`<+>`) distance |
+| `supports_pgvector_functions()` | 0.5.0 | vector function family (`vector_norm`, `l2_normalize`, `subvector`) |
+| `supports_pgvector_aggregates()` | 0.5.0 | `AVG` / `SUM` over vector |
+| `supports_pgvector_halfvec_aggregates()` | 0.7.0 | `AVG` / `SUM` over halfvec |
+| `supports_pgvector_binary_quantize()` | 0.7.0 | `binary_quantize` |
+| `supports_pgvector_subvector()` | 0.7.0 | `subvector` |
+| `supports_pgvector_sparsevec_dims()` | 1.0.0 | `vector_dims(sparsevec)` |
+| `supports_pgvector_expression_index()` | 0.7.0 | expression indexes |
+| `supports_pgvector_iterative_scan()` | 1.0.0 | HNSW iterative scan |
+| `supports_pgvector_vacuum_progress()` | 1.0.0 | HNSW vacuum progress |
 
 **Installation**: `CREATE EXTENSION vector;`
+
+The expression factories, column classes and index helpers are described in
+**[pgvector](../plugins/pgvector.md)**.
 
 #### PostgresPostGISSupport
 
