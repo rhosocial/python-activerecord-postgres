@@ -143,7 +143,7 @@ backend.introspect_and_adapt()
 - **[PGroonga](./pgroonga.md)**: Multilingual full text search
 - **[pg_hint_plan](./pg_hint_plan.md)**: Optimizer hints
 - **[unaccent](./unaccent.md)**: Accent-insensitive text
-- **[amcheck](./amcheck.md)** / **[pageinspect](./pageinspect.md)** / **[pgstattuple](./pgstattuple.md)** / **[pg_logicalinspect](./pg_logicalinspect.md)**: Diagnostics
+- **[amcheck](../amcheck.md)** / **[pageinspect](../pageinspect.md)** / **[pgstattuple](../pgstattuple.md)** / **[pg_logicalinspect](../pg_logicalinspect.md)**: Diagnostics
 - **[pg_jsonschema](./pg_jsonschema.md)**: JSON Schema validation
 - **[TimescaleDB](./timescaledb.md)**: Time-series hypertables
 - **[hstore](./hstore.md)**: Key-value storage

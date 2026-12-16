@@ -81,7 +81,7 @@ create = PostgresCreateMaterializedViewStatement(
 物化视图以普通堆表形式存储——服务端在 `fillRelOptions()` 中把
 `RELKIND_MATVIEW` 映射到 `RELOPT_KIND_HEAP`
 （`src/backend/access/common/reloptions.c`）。因此可用参数集合就是标准堆表
-关系选项，已由 [`PostgresStorageParameter`](../../api/storage_parameters.md) 枚举：
+关系选项，已由 `PostgresStorageParameter` 枚举：
 
 ```python
 from rhosocial.activerecord.backend.impl.postgres.storage_parameters import PostgresStorageParameter

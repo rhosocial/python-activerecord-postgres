@@ -283,7 +283,7 @@ In addition to standard protocols, PostgreSQL provides database-specific protoco
 | **PostgresDataTypeSupport** | Data type enhancements | PG 11+ | [Data Types Docs](https://www.postgresql.org/docs/current/datatype.html) |
 | **PostgresFeaturesSupport** | Generated columns, CTE SEARCH/CYCLE, FETCH WITH TIES | Generated columns PG 12+ | [SQL Syntax Docs](https://www.postgresql.org/docs/current/sql-syntax.html) |
 | **PostgresLogicalReplicationSupport** | Logical replication features | PG 10+ | [Replication Docs](https://www.postgresql.org/docs/current/logical-replication.html) |
-| **PostgresMaterializedViewSupport** | Materialized views (CREATE/REFRESH/ALTER/DROP, IF NOT EXISTS, CONCURRENTLY, TABLESPACE, storage parameters) | PG 9.3+ (CONCURRENTLY / IF NOT EXISTS: 9.4+) | [MV DDL Docs](https://www.postgresql.org/docs/current/sql-creatematerializedview.html) · [guide](../../ddl/materialized_view.md) |
+| **PostgresMaterializedViewSupport** | Materialized views (CREATE/REFRESH/ALTER/DROP, IF NOT EXISTS, CONCURRENTLY, TABLESPACE, storage parameters) | PG 9.3+ (CONCURRENTLY / IF NOT EXISTS: 9.4+) | [MV DDL Docs](https://www.postgresql.org/docs/current/sql-creatematerializedview.html) · [guide](../ddl/materialized_view.md) |
 | **PostgresTableSupport** | Table-specific features | All | [Table Docs](https://www.postgresql.org/docs/current/ddl.html) |
 
 ## Detailed Native Feature Support
@@ -765,4 +765,4 @@ assert new_dialect.supports_truncate_restart_identity()  # True (≥ 8.4)
 
 - [PostgreSQL Official Documentation](https://www.postgresql.org/docs/current/)
 - [PostgreSQL Feature Matrix](https://www.postgresql.org/about/featurematrix/)
-- [rhosocial.activerecord Backend Development Guide](../../../python-activerecord/docs/backend_development.md)
+- [rhosocial.activerecord Backend Development Guide](../../../../python-activerecord/docs/en_US/backend/README.md)

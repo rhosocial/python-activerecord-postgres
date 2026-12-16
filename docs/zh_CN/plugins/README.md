@@ -143,7 +143,7 @@ backend.introspect_and_adapt()
 - **[PGroonga](./pgroonga.md)**: 多语言全文检索
 - **[pg_hint_plan](./pg_hint_plan.md)**: 优化器提示
 - **[unaccent](./unaccent.md)**: 重音不敏感文本
-- **[amcheck](./amcheck.md)** / **[pageinspect](./pageinspect.md)** / **[pgstattuple](./pgstattuple.md)** / **[pg_logicalinspect](./pg_logicalinspect.md)**: 诊断类扩展
+- **[amcheck](../amcheck.md)** / **[pageinspect](../pageinspect.md)** / **[pgstattuple](../pgstattuple.md)** / **[pg_logicalinspect](../pg_logicalinspect.md)**: 诊断类扩展
 - **[pg_jsonschema](./pg_jsonschema.md)**: JSON Schema 校验
 - **[TimescaleDB](./timescaledb.md)**: 时序 hypertable
 - **[hstore](./hstore.md)**: 键值存储

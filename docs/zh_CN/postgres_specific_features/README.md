@@ -18,7 +18,10 @@ PostgreSQL 提供了许多超越标准 SQL 的高级功能。本节介绍 Postgr
 from rhosocial.activerecord.model import ActiveRecord
 
 class Article(ActiveRecord):
-    __table_name__ = "articles"
+    @classmethod
+    def table_name(cls):
+        return "articles"
+
     title: str
     tags: list  # PostgreSQL ARRAY
     metadata: dict  # PostgreSQL JSONB
@@ -29,4 +32,4 @@ class Article(ActiveRecord):
 
 ## 相关主题
 
-- **[后端特定功能](../backend_specific_features/README.md)**: SSL/TLS、物化视图、内省与适配
+- **[后端特定功能](../README.md)**: SSL/TLS、物化视图、内省与适配

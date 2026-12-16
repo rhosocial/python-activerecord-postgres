@@ -145,7 +145,7 @@ PostgreSQL 方言实现了 `rhosocial.activerecord.backend.dialect.protocols` �
 | **PostgresDataTypeSupport** | 数据类型增强 | PG 11+ | [数据类型文档](https://www.postgresql.org/docs/current/datatype.html) |
 | **PostgresFeaturesSupport** | 生成列、CTE SEARCH/CYCLE、FETCH WITH TIES | 生成列 PG 12+ | [SQL 语法文档](https://www.postgresql.org/docs/current/sql-syntax.html) |
 | **PostgresLogicalReplicationSupport** | 逻辑复制特性 | PG 10+ | [复制文档](https://www.postgresql.org/docs/current/logical-replication.html) |
-| **PostgresMaterializedViewSupport** | 物化视图（CREATE/REFRESH/ALTER/DROP、IF NOT EXISTS、CONCURRENTLY、TABLESPACE、存储参数） | PG 9.3+（CONCURRENTLY / IF NOT EXISTS：9.4+） | [物化视图 DDL 文档](https://www.postgresql.org/docs/current/sql-creatematerializedview.html) · [指南](../../ddl/materialized_view.md) |
+| **PostgresMaterializedViewSupport** | 物化视图（CREATE/REFRESH/ALTER/DROP、IF NOT EXISTS、CONCURRENTLY、TABLESPACE、存储参数） | PG 9.3+（CONCURRENTLY / IF NOT EXISTS：9.4+） | [物化视图 DDL 文档](https://www.postgresql.org/docs/current/sql-creatematerializedview.html) · [指南](../ddl/materialized_view.md) |
 | **PostgresTableSupport** | 表特定特性 | 所有版本 | [表文档](https://www.postgresql.org/docs/current/ddl.html) |
 
 ## 详细原生特性支持
@@ -627,4 +627,4 @@ assert new_dialect.supports_truncate_restart_identity()  # True（≥ 8.4）
 
 - [PostgreSQL 官方文档](https://www.postgresql.org/docs/current/)
 - [PostgreSQL 特性矩阵](https://www.postgresql.org/about/featurematrix/)
-- [rhosocial.activerecord 后端开发指南](../../../python-activerecord/docs/backend_development.md)
+- [rhosocial.activerecord 后端开发指南](../../../../python-activerecord/docs/zh_CN/backend/README.md)

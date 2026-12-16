@@ -16,6 +16,7 @@
 * [SSL/TLS 配置](installation_and_configuration/ssl.md)
 * [连接管理](installation_and_configuration/pool.md)
 * [客户端编码](installation_and_configuration/encoding.md)
+* [???](installation_and_configuration/backend_group.md)
 
 ## 插件
 

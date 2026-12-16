@@ -82,5 +82,5 @@ query = QueryStatement(
 ## 另见
 
 - **[pg_trgm](./pg_trgm.md)**：短字符串与容错拼写相似度的三元组检索
-- **[全文检索](../postgres_specific_features/full_text_search.md)**：PostgreSQL 原生 tsvector 检索
+- **[全文检索](../type_adapters/README.md)**：PostgreSQL 原生 tsvector 检索
 - **[pgvector](./pgvector.md)**：向量相似度检索

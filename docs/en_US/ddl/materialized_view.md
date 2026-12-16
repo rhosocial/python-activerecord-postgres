@@ -24,7 +24,8 @@ usable; they simply do not carry `schema` / `if_not_exists`.
 ## Creating a materialized view
 
 ```python
-from rhosocial.activerecord.backend.expression import Column, FunctionCall, QueryStatement, TableExpression
+from rhosocial.activerecord.backend.expression import Column, FunctionCall, QueryStatement
+from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.impl.postgres.storage_parameters import PostgresStorageParameter
 from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresCreateMaterializedViewStatement,
@@ -37,7 +38,7 @@ summary = QueryStatement(
         FunctionCall(dialect, "COUNT", Column(dialect, "id")),
         FunctionCall(dialect, "SUM", Column(dialect, "amount")),
     ],
-    from_=TableExpression(dialect, "sales"),
+    from_=Table(dialect, "sales"),
     group_by_having=GroupByHavingClause(dialect, group_by=[Column(dialect, "product_id")]),
 )
 
@@ -83,7 +84,7 @@ A materialized view is stored as a regular heap relation — the server maps
 `RELKIND_MATVIEW` onto `RELOPT_KIND_HEAP` in `fillRelOptions()`
 (`src/backend/access/common/reloptions.c`). The accepted set is therefore the
 standard heap relation options, enumerated by
-[`PostgresStorageParameter`](../../api/storage_parameters.md):
+`PostgresStorageParameter`:
 
 ```python
 from rhosocial.activerecord.backend.impl.postgres.storage_parameters import PostgresStorageParameter

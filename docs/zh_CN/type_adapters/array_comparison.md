@@ -27,7 +27,9 @@ from rhosocial.activerecord.model import ActiveRecord
 from typing import List, Optional
 
 class Article(ActiveRecord):
-    __table_name__ = "articles"
+    @classmethod
+    def table_name(cls):
+        return "articles"
     
     title: str
     tags: Optional[List[str]] = None      # 直接映射到 TEXT[]
@@ -73,7 +75,9 @@ class ListToStringAdapter(BaseSQLTypeAdapter):
         return value.split(",") if value else []
 
 class Article(ActiveRecord):
-    __table_name__ = "articles"
+    @classmethod
+    def table_name(cls):
+        return "articles"
     
     title: str
     tags: Optional[List[str]] = None  # 需要序列化适配器
@@ -144,7 +148,10 @@ class PostgresMixedAnnotationModel(ActiveRecord):
 ```python
 # 大多数数据库支持 JSON
 class Article(ActiveRecord):
-    __table_name__ = "articles"
+    @classmethod
+    def table_name(cls):
+        return "articles"
+
     tags: Optional[List[str]] = None  # 存储为 JSON
 ```
 
@@ -153,9 +160,9 @@ class Article(ActiveRecord):
 运行时检测数组支持：
 
 ```python
-from rhosocial.activerecord.backend.interface import SupportsArrayQueries
+from rhosocial.activerecord.backend.impl.postgres.protocols import PostgresArrayEnhancedSupport
 
-if isinstance(model.__backend__, SupportsArrayQueries):
+if isinstance(model.__backend__.dialect, PostgresArrayEnhancedSupport):
     # 使用原生数组操作符
     results = model.query().where("tags @> ARRAY[?]", ('python',)).all()
 else:

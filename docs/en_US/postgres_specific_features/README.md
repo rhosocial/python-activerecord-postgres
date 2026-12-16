@@ -20,7 +20,10 @@ PostgreSQL offers many advanced features beyond standard SQL. This section cover
 from rhosocial.activerecord.model import ActiveRecord
 
 class Article(ActiveRecord):
-    __table_name__ = "articles"
+    @classmethod
+    def table_name(cls):
+        return "articles"
+
     title: str
     tags: list  # PostgreSQL ARRAY
     metadata: dict  # PostgreSQL JSONB
@@ -31,4 +34,4 @@ class Article(ActiveRecord):
 
 ## Related Topics
 
-- **[Backend Specific Features](../backend_specific_features/README.md)**: SSL/TLS, materialized views, introspection
+- **[Backend Specific Features](../README.md)**: SSL/TLS, materialized views, introspection

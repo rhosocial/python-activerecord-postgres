@@ -27,7 +27,9 @@ from rhosocial.activerecord.model import ActiveRecord
 from typing import List, Optional
 
 class Article(ActiveRecord):
-    __table_name__ = "articles"
+    @classmethod
+    def table_name(cls):
+        return "articles"
     
     title: str
     tags: Optional[List[str]] = None      # Direct mapping to TEXT[]
@@ -73,7 +75,9 @@ class ListToStringAdapter(BaseSQLTypeAdapter):
         return value.split(",") if value else []
 
 class Article(ActiveRecord):
-    __table_name__ = "articles"
+    @classmethod
+    def table_name(cls):
+        return "articles"
     
     title: str
     tags: Optional[List[str]] = None  # Requires adapter for serialization
@@ -144,7 +148,10 @@ For portability across databases, use JSON arrays instead:
 ```python
 # Most databases support JSON
 class Article(ActiveRecord):
-    __table_name__ = "articles"
+    @classmethod
+    def table_name(cls):
+        return "articles"
+
     tags: Optional[List[str]] = None  # Stored as JSON
 ```
 
@@ -153,9 +160,9 @@ class Article(ActiveRecord):
 Detect array support at runtime:
 
 ```python
-from rhosocial.activerecord.backend.interface import SupportsArrayQueries
+from rhosocial.activerecord.backend.impl.postgres.protocols import PostgresArrayEnhancedSupport
 
-if isinstance(model.__backend__, SupportsArrayQueries):
+if isinstance(model.__backend__.dialect, PostgresArrayEnhancedSupport):
     # Use native array operators
     results = model.query().where("tags @> ARRAY[?]", ('python',)).all()
 else:

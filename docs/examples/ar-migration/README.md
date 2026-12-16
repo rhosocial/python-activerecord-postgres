@@ -28,10 +28,11 @@ never called (that would require a live backend connection).
   `ALTER TABLE ... DETACH PARTITION ... CONCURRENTLY` followed by `DROP TABLE`.
   Dropping a whole branch is a single cascading `DROP TABLE ... CASCADE`.
 - **Retention is date-bound.** Only a RANGE partition with a concrete
-  date/datetime bound has a mechanism (the same detach-then-drop chain); LIST
-  and HASH retention report `operations is False`.
-- **No in-place re-partitioning.** `table_alter`, `split` and `merge` all report
-  `operations is False` — changing a partitioned table's scheme is a rebuild.
+  date/datetime cutoff has a mechanism (the same detach-then-drop chain); LIST
+  and HASH retention refuse with property reports instead of inventing bounds.
+- **No in-place re-partitioning guarantee.** `split`, `merge` and
+  `remove_partitioning` answers may refuse, naming the properties PostgreSQL
+  cannot honour; changing a partitioned table's scheme is a rebuild.
 - **Version gate.** Use `PostgresDialect(version=(14, 0, 0))`: on older servers
   `DETACH ... CONCURRENTLY` is unavailable and the drop chain is just one
   `DROP TABLE`.
@@ -41,7 +42,7 @@ never called (that would require a live backend connection).
 | Script | Scenarios shown |
 |---|---|
 | `01_partition_build.py` | Build a RANGE / HASH / LIST parent (`PARTITION BY`); unsupported strategy (KEY) → no mechanism; drop the whole parent (`DROP TABLE`) |
-| `02_partition_lifecycle.py` | Add RANGE / HASH / LIST leaves (`CREATE TABLE ... PARTITION OF`); drop a leaf (detach → drop) and a whole subtree (`CASCADE`); dated RANGE retention and unsupported LIST retention; the no-mechanism trio (table_alter / split / merge) |
+| `02_partition_lifecycle.py` | Add RANGE / HASH / LIST leaves (`CREATE TABLE ... PARTITION OF`); drop a leaf (detach → drop) and a whole subtree (`CASCADE`); dated RANGE retention and refused LIST retention; split / merge / remove-partitioning answers |
 
 ## Running
 

@@ -1,25 +1,22 @@
 # docs/examples/ar-migration/02_partition_lifecycle.py
-"""Backend-specific AR migration example — PostgreSQL: partition lifecycle.
+"""Backend-specific AR migration example -- PostgreSQL: partition lifecycle.
 
 Runs fully OFFLINE: no server, no connection, no ``ctx.apply()``. As in the
 build example, we use a connection-free :class:`PostgresDialect` and real
-``PostgresPartitionPlan`` policy objects, turn the plan's fields into one
-:class:`PartitionRequest` per lifecycle verb, then print the SQL each returned
-expression renders via ``expr.to_sql()``. No SQL text is hand-written here.
+``PostgresPartitionPlan`` policy objects, turn the plan's fields into each
+operation's own request class, then print the SQL each answer renders via
+``expr.to_sql()``. No SQL text is hand-written here.
 
-PostgreSQL lifecycle answers:
-  * add a leaf -> ``CREATE TABLE ... PARTITION OF ... FOR VALUES``;
-  * drop a leaf -> ``DETACH PARTITION ... CONCURRENTLY`` then ``DROP TABLE``;
-  * drop a whole branch -> a single cascading ``DROP TABLE``;
-  * retention of a dated RANGE partition -> the same detach-then-drop chain;
-  * split / merge / ALTER partitioning scheme have no mechanism — the honest
-    answer is ``operations is False``.
+Every answer is a ``Partition<Operation>Suggestion``: ``status`` / ``state``
+say whether it was satisfied or refused, ``operations`` carries the renderable
+chain, and ``property_reports`` / ``alternatives`` explain what PostgreSQL
+could not honour.
 """
 
-from dataclasses import replace
 from datetime import date
 
 from rhosocial.activerecord.backend.expression.column_types.column import Column
+from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import (
     PartitionByHashClause,
     PartitionByListClause,
@@ -33,7 +30,15 @@ from rhosocial.activerecord.backend.impl.postgres.partition import (
     PostgresPartitionPlan,
     RangePolicy,
 )
-from rhosocial.activerecord.backend.suggestion import PartitionRequest
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionAddRequest,
+    PartitionDropRequest,
+    PartitionMergeRequest,
+    PartitionRemovePartitioningRequest,
+    PartitionRetentionRequest,
+    PartitionSplitRequest,
+    SuggestionValueState,
+)
 
 _CLAUSE_TYPES = {
     "RANGE": PartitionByRangeClause,
@@ -52,25 +57,31 @@ def _specs(plan):
     return tuple(plan.iter_specs())
 
 
-def _drop_request(strategy, plan):
-    """A drop request: ``names`` names the leaf; definitions keep leaf/branch facts."""
+def _drop_request(dialect, strategy, plan):
+    """A drop request: ``names`` names the leaf."""
     specs = _specs(plan)
-    request = PartitionRequest.for_drop(
+    return PartitionDropRequest(
         strategy,
-        table=plan.parent,
+        table=Table(dialect, plan.parent),
         names=tuple(spec.name for spec in specs),
     )
-    return replace(request, definitions=specs) if specs else request
 
 
 def render(label, suggestion):
-    """Print a suggestion's operations as SQL, or the honest 'no mechanism' answer."""
+    """Print a suggestion's answer and every expression it carries."""
     print("== %s ==" % label)
-    operations = suggestion.operations
-    if operations is False:
-        print("   <no PostgreSQL mechanism: operations is False>")
+    print("   %s / %s" % (suggestion.status.value, suggestion.state.value))
+    for report in suggestion.property_reports:
+        if not report.honoured:
+            print("   %s: %s" % (report.name.value, report.reason))
+    if suggestion.alternatives:
+        print(
+            "   alternatives: "
+            + ", ".join(item.value for item in suggestion.alternatives)
+        )
+    if suggestion.state is not SuggestionValueState.VALUED:
         return
-    for operation in operations:
+    for operation in suggestion.operations:
         print("   " + operation.to_sql()[0])
 
 
@@ -90,9 +101,9 @@ def main():
     render(
         "add RANGE leaf (orders_2024_01_01)",
         dialect.suggest_partition_add(
-            PartitionRequest.for_add(
+            PartitionAddRequest(
                 _strategy(dialect, "RANGE", "created_at"),
-                table=orders.parent,
+                table=Table(dialect, orders.parent),
                 definitions=_specs(orders),
             )
         ),
@@ -108,9 +119,9 @@ def main():
     render(
         "add HASH leaf (MODULUS/REMAINDER)",
         dialect.suggest_partition_add(
-            PartitionRequest.for_add(
+            PartitionAddRequest(
                 _strategy(dialect, "HASH", "tenant"),
-                table=events.parent,
+                table=Table(dialect, events.parent),
                 definitions=_specs(events),
             )
         ),
@@ -125,9 +136,9 @@ def main():
     render(
         "add LIST leaf (FOR VALUES IN)",
         dialect.suggest_partition_add(
-            PartitionRequest.for_add(
+            PartitionAddRequest(
                 _strategy(dialect, "LIST", "status"),
-                table=tickets.parent,
+                table=Table(dialect, tickets.parent),
                 definitions=_specs(tickets),
             )
         ),
@@ -137,7 +148,7 @@ def main():
     render(
         "drop RANGE leaf (detach -> drop)",
         dialect.suggest_partition_drop(
-            _drop_request(_strategy(dialect, "RANGE", "created_at"), orders)
+            _drop_request(dialect, _strategy(dialect, "RANGE", "created_at"), orders)
         ),
     )
 
@@ -154,7 +165,7 @@ def main():
     render(
         "drop subtree (cascading DROP)",
         dialect.suggest_partition_drop(
-            _drop_request(_strategy(dialect, "HASH", "tenant"), tree)
+            _drop_request(dialect, _strategy(dialect, "HASH", "tenant"), tree)
         ),
     )
 
@@ -162,10 +173,11 @@ def main():
     render(
         "retire dated RANGE partition",
         dialect.suggest_partition_retention(
-            PartitionRequest.for_retention(
+            PartitionRetentionRequest(
                 _strategy(dialect, "RANGE", "created_at"),
-                table=orders.parent,
+                table=Table(dialect, orders.parent),
                 definitions=_specs(orders),
+                cutoff=date(2024, 2, 1),
             )
         ),
     )
@@ -173,39 +185,41 @@ def main():
     render(
         "retention on LIST (unsupported)",
         dialect.suggest_partition_retention(
-            PartitionRequest.for_retention(
+            PartitionRetentionRequest(
                 _strategy(dialect, "LIST", "status"),
-                table=tickets.parent,
+                table=Table(dialect, tickets.parent),
                 definitions=_specs(tickets),
+                cutoff=date(2024, 2, 1),
             )
         ),
     )
 
-    # 4) Mechanisms PostgreSQL does not provide.
+    # 4) Operations whose mechanism PostgreSQL may not provide. The answer says
+    # which property it could not honour; it is never a bare False.
     render(
-        "REMOVE PARTITIONING (unsupported)",
+        "REMOVE PARTITIONING",
         dialect.suggest_partition_remove_partitioning(
-            PartitionRequest.for_remove_partitioning(
+            PartitionRemovePartitioningRequest(
                 _strategy(dialect, "RANGE", "created_at"),
-                table=orders.parent,
+                table=Table(dialect, orders.parent),
             )
         ),
     )
     render(
-        "split partition (unsupported)",
+        "split partition",
         dialect.suggest_partition_split(
-            PartitionRequest.for_split(
+            PartitionSplitRequest(
                 _strategy(dialect, "RANGE", "created_at"),
-                table=orders.parent,
+                table=Table(dialect, orders.parent),
             )
         ),
     )
     render(
-        "merge partitions (unsupported)",
+        "merge partitions",
         dialect.suggest_partition_merge(
-            PartitionRequest.for_merge(
+            PartitionMergeRequest(
                 _strategy(dialect, "RANGE", "created_at"),
-                table=orders.parent,
+                table=Table(dialect, orders.parent),
             )
         ),
     )

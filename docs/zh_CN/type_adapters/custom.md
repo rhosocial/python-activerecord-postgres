@@ -34,7 +34,10 @@ backend.register_type_adapter(IPAddressAdapter())
 
 ```python
 class Server(ActiveRecord):
-    __table_name__ = "servers"
+    @classmethod
+    def table_name(cls):
+        return "servers"
+
     name: str
     ip_address: str  # 将使用 IPAddressAdapter
 ```

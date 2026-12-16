@@ -1,6 +1,6 @@
 # BackendGroup and BackendManager (PostgreSQL)
 
-This document describes how to use `BackendGroup` and `BackendManager` with the PostgreSQL backend. For detailed API documentation, refer to the [core library documentation](../../../rhosocial-activerecord/docs/en_US/connection/connection_management.md).
+This document describes how to use `BackendGroup` and `BackendManager` with the PostgreSQL backend. For detailed API documentation, refer to the [core library documentation](../../../../python-activerecord/docs/en_US/connection/connection_management.md).
 
 ## Quick Example
 

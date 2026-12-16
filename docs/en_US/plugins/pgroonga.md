@@ -83,5 +83,5 @@ Prefix (`&^`, `&^|`) and regexp (`&~`, `&~|`) searches need their respective ope
 ## See also
 
 - **[pg_trgm](./pg_trgm.md)**: Trigram similarity for short strings and typo tolerance
-- **[Full text search](../postgres_specific_features/full_text_search.md)**: PostgreSQL's native tsvector search
+- **[Full text search](../type_adapters/README.md)**: PostgreSQL's native tsvector search
 - **[pgvector](./pgvector.md)**: Vector similarity search

@@ -66,33 +66,34 @@ PostgreSQL 没有 `SUBPARTITION BY` 关键字：嵌套声明就是子分区自�
 嵌套子句：
 
 ```python
+from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.suggestion import (
-    PartitionProperty, PartitionRequest, PartitionStrategy, PartitionSubpartition,
+    PartitionAddRequest, PartitionBuildRequest, PartitionStrategy, PartitionSubpartition,
 )
 
 # 父表声明就是 build 答案的全部：嵌套子句挂不上父表，build 只报告它在哪里表达。
 build = dialect.suggest_partition_build(
-    PartitionRequest.for_build(
-        PartitionStrategy.HASH, keys=("tenant_bucket",),
+    PartitionBuildRequest(
+        strategy=PartitionStrategy.HASH, keys=("tenant_bucket",),
         subpartition=PartitionSubpartition(strategy=PartitionStrategy.RANGE,
                                            keys=("created_at",)),
     )
 )
 
-# 每个一级子分区在创建时即带上二级分区：``for_add`` 用 subpartition 声明承载嵌套分区。
+# 每个一级子分区在创建时即带上二级分区：add 请求用 subpartition 声明承载嵌套分区。
 add = dialect.suggest_partition_add(
-    PartitionRequest.for_add(
-        PartitionStrategy.HASH,
-        table="logs", definitions=specs,
+    PartitionAddRequest(
+        strategy=PartitionStrategy.HASH,
+        table=Table(dialect, "logs"), definitions=specs,
         subpartition=PartitionSubpartition(strategy=PartitionStrategy.RANGE,
                                            keys=("created_at",)),
     )
 )
 ```
 
-当请求的二级策略不在 RANGE/LIST/HASH 之内，或声明未携带任何键时，无法构成该
-子句：答案是显式的 `False`，其 `alternatives` 给出兜底类型（替换策略用
-`REBUILD`，缺少键用 `SUPPLY_FIELD`），而不是伪造一个子句。
+当请求的二级策略不在 RANGE/LIST/HASH 之内，或声明未携带任何键时，不会伪造
+子句：答案是显式拒绝（`status=refused`、`state=absent`），其 `property_reports`
+说明缺少什么，`alternatives` 是调用方可改问的 `PartitionOperation` 成员。
 
 父表主键必须包含**每一级**的分区键。若一级按 `tenant_bucket` HASH、二级按
 `created_at` RANGE，父表主键应为 `(id, tenant_bucket, created_at)`；当继承的
@@ -111,8 +112,9 @@ from datetime import datetime, timezone
 from rhosocial.activerecord.backend.impl.postgres.partition import (
     HashBranch, PostgresPartitionPlan, RangePolicy,
 )
+from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.suggestion import (
-    PartitionRequest, PartitionStrategy,
+    PartitionAddRequest, PartitionBuildRequest, PartitionRetentionRequest, PartitionStrategy,
 )
 
 start = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -132,19 +134,19 @@ plan = PostgresPartitionPlan(
 
 specs = tuple(plan.iter_specs())                   # 推导出的分支/叶子 spec
 
-# 每个建议只接收一个 PartitionRequest：策略是词表成员（PartitionStrategy），
-# 计划字段映射为 keys / table / definitions，按生命周期动词选择对应构造器。
+# 每个建议接收其操作对应的请求类：策略是词表成员（PartitionStrategy），
+# 计划字段填充请求的 keys / table / definitions。
 build = dialect.suggest_partition_build(
-    PartitionRequest.for_build(PartitionStrategy.HASH, keys=plan.columns)
+    PartitionBuildRequest(strategy=PartitionStrategy.HASH, keys=tuple(plan.columns))
 )
 adds = dialect.suggest_partition_add(
-    PartitionRequest.for_add(
-        PartitionStrategy.HASH, table=plan.parent, definitions=specs
+    PartitionAddRequest(
+        strategy=PartitionStrategy.HASH, table=Table(dialect, plan.parent), definitions=specs
     )
 )
 retention = dialect.suggest_partition_retention(
-    PartitionRequest.for_retention(
-        PartitionStrategy.RANGE, table=plan.parent, definitions=specs
+    PartitionRetentionRequest(
+        strategy=PartitionStrategy.RANGE, table=Table(dialect, plan.parent), definitions=specs
     )
 )
 ```

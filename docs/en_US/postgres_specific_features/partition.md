@@ -64,26 +64,27 @@ intent as a typed `PartitionSubpartition` (`strategy`, `keys`, `count`,
 child's nested clause:
 
 ```python
+from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.suggestion import (
-    PartitionProperty, PartitionRequest, PartitionStrategy, PartitionSubpartition,
+    PartitionAddRequest, PartitionBuildRequest, PartitionStrategy, PartitionSubpartition,
 )
 
 # The parent declaration is the whole of the build answer: the nested clause
 # cannot ride the parent, so build reports where it is expressed instead.
 build = dialect.suggest_partition_build(
-    PartitionRequest.for_build(
-        PartitionStrategy.HASH, keys=("tenant_bucket",),
+    PartitionBuildRequest(
+        strategy=PartitionStrategy.HASH, keys=("tenant_bucket",),
         subpartition=PartitionSubpartition(strategy=PartitionStrategy.RANGE,
                                            keys=("created_at",)),
     )
 )
 
-# Each child partition is created already partitioned: ``for_add`` carries the
-# nested partitioning as the subpartition declaration.
+# Each child partition is created already partitioned: the add request carries
+# the nested partitioning as the subpartition declaration.
 add = dialect.suggest_partition_add(
-    PartitionRequest.for_add(
-        PartitionStrategy.HASH,
-        table="logs", definitions=specs,
+    PartitionAddRequest(
+        strategy=PartitionStrategy.HASH,
+        table=Table(dialect, "logs"), definitions=specs,
         subpartition=PartitionSubpartition(strategy=PartitionStrategy.RANGE,
                                            keys=("created_at",)),
     )
@@ -91,10 +92,10 @@ add = dialect.suggest_partition_add(
 ```
 
 When the requested nested strategy is outside RANGE/LIST/HASH, or the
-declaration carries no key, no clause can be built: the answer is an explicit
-`False` whose `alternatives` names the fallback kind (`REBUILD` for a
-replacement strategy, `SUPPLY_FIELD` for a missing key) rather than a faked
-clause.
+declaration carries no key, no clause is faked: the answer is an explicit
+refusal (`status=refused`, `state=absent`) whose `property_reports` explain the
+missing piece and whose `alternatives` are `PartitionOperation` members the
+caller can ask for instead.
 
 A parent primary key must contain every level's partition key. With a HASH
 parent on `tenant_bucket` and RANGE children on `created_at`, the parent key is
@@ -117,8 +118,9 @@ from datetime import datetime, timezone
 from rhosocial.activerecord.backend.impl.postgres.partition import (
     HashBranch, PostgresPartitionPlan, RangePolicy,
 )
+from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.suggestion import (
-    PartitionRequest, PartitionStrategy,
+    PartitionAddRequest, PartitionBuildRequest, PartitionRetentionRequest, PartitionStrategy,
 )
 
 start = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -138,20 +140,20 @@ plan = PostgresPartitionPlan(
 
 specs = tuple(plan.iter_specs())                   # derived branch/leaf specs
 
-# Each suggestion takes one PartitionRequest: the strategy is a vocabulary
-# member (PartitionStrategy), the plan fields become its keys / table /
-# definitions, and the lifecycle verb selects the constructor.
+# Each suggestion takes the request class of its operation: the strategy is a
+# vocabulary member (PartitionStrategy), and the plan fields fill its keys /
+# table / definitions.
 build = dialect.suggest_partition_build(
-    PartitionRequest.for_build(PartitionStrategy.HASH, keys=plan.columns)
+    PartitionBuildRequest(strategy=PartitionStrategy.HASH, keys=tuple(plan.columns))
 )
 adds = dialect.suggest_partition_add(
-    PartitionRequest.for_add(
-        PartitionStrategy.HASH, table=plan.parent, definitions=specs
+    PartitionAddRequest(
+        strategy=PartitionStrategy.HASH, table=Table(dialect, plan.parent), definitions=specs
     )
 )
 retention = dialect.suggest_partition_retention(
-    PartitionRequest.for_retention(
-        PartitionStrategy.RANGE, table=plan.parent, definitions=specs
+    PartitionRetentionRequest(
+        strategy=PartitionStrategy.RANGE, table=Table(dialect, plan.parent), definitions=specs
     )
 )
 ```
