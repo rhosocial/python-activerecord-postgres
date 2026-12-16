@@ -858,7 +858,7 @@ class _PartitionMaintenanceBase:
         transactional ``DROP TABLE`` path.
         """
         concurrent = (
-            concurrent_detach and self.dialect.supports_concurrent_detach()
+            concurrent_detach and self.dialect.supports_detach_partition_concurrently()
         )
         drop_sql, drop_params = self._drop_statement(plan, spec.name, cascade=False)
         if not concurrent:
@@ -1410,7 +1410,7 @@ class PostgresPartitionMaintenance(_PartitionMaintenanceBase):
         )
         if not dry_run:
             concurrent = (
-                concurrent_detach and self.dialect.supports_concurrent_detach()
+                concurrent_detach and self.dialect.supports_detach_partition_concurrently()
             )
             if concurrent:
                 # DETACH ... CONCURRENTLY cannot run inside a transaction block,
@@ -1460,7 +1460,7 @@ class PostgresPartitionMaintenance(_PartitionMaintenanceBase):
             describes the pre-run state; a real run describes the post-state.
         """
         pair_entries, batch_plans = self._resolve_batch(plans, pairs)
-        supports_concurrent = self.dialect.supports_concurrent_detach()
+        supports_concurrent = self.dialect.supports_detach_partition_concurrently()
         concurrent = bool(concurrent_detach) and supports_concurrent
         batch_issues: List[str] = []
         if concurrent and len(batch_plans) > 1:
@@ -1706,7 +1706,7 @@ class AsyncPostgresPartitionMaintenance(_PartitionMaintenanceBase):
         )
         if not dry_run:
             concurrent = (
-                concurrent_detach and self.dialect.supports_concurrent_detach()
+                concurrent_detach and self.dialect.supports_detach_partition_concurrently()
             )
             if concurrent:
                 # DETACH ... CONCURRENTLY cannot run inside a transaction block.
@@ -1740,7 +1740,7 @@ class AsyncPostgresPartitionMaintenance(_PartitionMaintenanceBase):
         :meth:`PostgresPartitionMaintenance.drop_before_many`.
         """
         pair_entries, batch_plans = self._resolve_batch(plans, pairs)
-        supports_concurrent = self.dialect.supports_concurrent_detach()
+        supports_concurrent = self.dialect.supports_detach_partition_concurrently()
         concurrent = bool(concurrent_detach) and supports_concurrent
         batch_issues: List[str] = []
         if concurrent and len(batch_plans) > 1:
