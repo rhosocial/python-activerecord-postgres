@@ -1,4 +1,4 @@
-# src/rhosocial/activerecord/backend/impl/postgres/partition/plan.py
+﻿# src/rhosocial/activerecord/backend/impl/postgres/partition/plan.py
 """Owner-agnostic partition plans for PostgreSQL.
 
 ActiveRecord deliberately does not model partitioning (see the core plan
@@ -23,11 +23,11 @@ Policies describe the partitions *below* their parent. ``RangePolicy``,
 labels; naming and DDL rendering are the maintenance executor's job.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Dict, Iterator, Optional, Tuple, Union
 
-from .._scan import collapse_non_alnum
 from .bounds import default_label, iter_range_bounds, normalize_interval
 
 __all__ = [
@@ -71,10 +71,7 @@ def _normalise_method(method: Any) -> str:
 
 def _label_from_values(values: Tuple[Any, ...]) -> str:
     text = "_".join(str(value) for value in values)
-    # Runs of anything outside [0-9A-Za-z] collapse to one underscore, and
-    # leading/trailing underscores are trimmed; an all-punctuation label
-    # falls back to "value".
-    label = collapse_non_alnum(text).strip("_")
+    label = re.sub(r"[^0-9A-Za-z]+", "_", text).strip("_")
     return label or "value"
 
 
@@ -524,8 +521,7 @@ class PostgresPartitionPlan:
         compose under the same prefix.
         """
         suffix = self.branch_suffix(index, branch)
-        remainder = branch.remainder if isinstance(branch, HashBranch) else None
-        return self._name(suffix, index=index, remainder=remainder)
+        return self._name(suffix, index=index, remainder=getattr(branch, "remainder", None))
 
     def _policy_specs(
         self,
