@@ -138,7 +138,7 @@ class AsyncPostgresBackend(
                 "replication",
                 "assume_role",
                 "role",
-                "search_path",
+                "default_schema",
                 "row_security",
                 "datestyle",
                 "intervalstyle",
@@ -247,7 +247,6 @@ class AsyncPostgresBackend(
                 "application_name",
                 "fallback_application_name",
                 "connect_timeout",
-                "options",
                 "service",
                 "target_session_attrs",
                 "gssencmode",
@@ -255,7 +254,6 @@ class AsyncPostgresBackend(
                 "replication",
                 "assume_role",
                 "role",
-                "search_path",
                 "row_security",
                 "datestyle",
                 "intervalstyle",
@@ -279,19 +277,11 @@ class AsyncPostgresBackend(
                 if value is not None:  # Only add the parameter if it's not None
                     conn_params[param] = value
 
-            # Handle 'options' parameter specially as it should be a string, not a dict
-            if self.config.options is not None:
-                options_value = self.config.options
-                if isinstance(options_value, dict):
-                    # Framework policy keys (retry_on_transient) are not server GUCs.
-                    options_str = " ".join(
-                        f"-c {k}={v}"
-                        for k, v in options_value.items()
-                        if k not in self._NON_SERVER_OPTION_KEYS
-                    )
-                    conn_params["options"] = options_str
-                else:
-                    conn_params["options"] = options_value
+            # Server settings in the user's ``options`` travel through libpq's
+            # ``options`` keyword as ``-c name=value`` pairs.
+            options_value = self.config.get_libpq_options(self._NON_SERVER_OPTION_KEYS)
+            if options_value is not None:
+                conn_params["options"] = options_value
 
             # Add SSL/TLS parameters. The config exposes libpq keyword names
             # (sslmode/sslcert/sslkey/sslrootcert/sslcrl/sslcompression) so they

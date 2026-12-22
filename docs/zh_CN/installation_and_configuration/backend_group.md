@@ -86,9 +86,10 @@ config = PostgresConnectionConfig(
 )
 ```
 
-### Search Path
+### Default Schema
 
-设置默认 schema 搜索路径：
+`default_schema` 用于限定未声明 `schema_name()` 的模型的 SQL 对象引用。模型自身声明的
+`schema_name()` 始终优先；两者都未设置时，生成的 SQL 不带对象名限定，由服务器按自身规则解析。
 
 ```python
 config = PostgresConnectionConfig(
@@ -97,6 +98,21 @@ config = PostgresConnectionConfig(
     database="myapp",
     username="app",
     password="secret",
-    options="-c search_path=public,extensions",
+    default_schema="tenant_a",
+)
+```
+
+ORM 从不下发 `SET search_path`：schema 选择通过生成 SQL 中的限定表达。如果你还希望设置连接级
+会话 `search_path`，可通过通用 `options` 字典传入；每个条目都会转发为 libpq 的
+`-c key=value` 选项，例如 `options={"search_path": "public,extensions"}`。
+
+```python
+config = PostgresConnectionConfig(
+    host="localhost",
+    port=5432,
+    database="myapp",
+    username="app",
+    password="secret",
+    options={"search_path": "public,extensions"},
 )
 ```

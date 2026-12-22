@@ -38,10 +38,12 @@ backend.introspect_and_adapt()  # detect server version + installed extensions
 
 Notes specific to this backend:
 
-- `PostgresConnectionConfig` accepts PostgreSQL/libpq-style options (`sslmode`, `search_path`,
-  `default_schema`, `application_name`, `target_session_attrs`, `connect_timeout`, `service`, …).
-  `search_path` / `default_schema` are worth setting when migrations target a non-`public` schema.
-  See [Connection configuration](../installation_and_configuration/configuration.md).
+- `PostgresConnectionConfig` accepts PostgreSQL/libpq-style options (`sslmode`, `application_name`,
+  `target_session_attrs`, `connect_timeout`, `service`, …) plus `default_schema`, which qualifies
+  SQL object references for models that do not declare `schema_name()` themselves. Set
+  `default_schema` when migrations target a non-`public` schema; when it is unset, generated SQL
+  leaves object names unqualified. See
+  [Connection configuration](../installation_and_configuration/configuration.md).
 - The connection runs with driver-level autocommit; transaction boundaries are managed explicitly by
   the framework. You do **not** need to open a transaction yourself around a migration group —
   `run_migration_group` does it (§2).

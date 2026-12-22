@@ -1,5 +1,9 @@
+# tests/rhosocial/activerecord_postgres_test/feature/backend/execute/connection/test_config.py
+
+from urllib.parse import parse_qs
 
 import pytest
+
 from rhosocial.activerecord.backend.impl.postgres.config import (
     PostgresConnectionConfig,
     RangeAdapterMode,
@@ -23,6 +27,34 @@ def test_pg_config_to_dict():
     # Test that parameters with default value None are not present
     assert 'sslcert' not in config_dict
 
+def test_pg_config_default_schema_in_to_dict():
+    """default_schema is part of the config dictionary when set."""
+    config = PostgresConnectionConfig(
+        host="localhost",
+        database="test_db",
+        default_schema="tenant_a",
+    )
+    assert config.to_dict()['default_schema'] == 'tenant_a'
+    assert 'search_path' not in config.to_dict()
+
+def test_pg_config_has_no_search_path_field():
+    """search_path is not a connection keyword; the field has been removed."""
+    with pytest.raises(TypeError):
+        PostgresConnectionConfig(
+            host="localhost",
+            database="test_db",
+            search_path="tenant_a",
+        )
+
+def test_pg_config_default_schema_not_in_connection_string():
+    """default_schema is ORM qualification, not a libpq conninfo keyword."""
+    config = PostgresConnectionConfig(
+        host="localhost",
+        database="test_db",
+        default_schema="tenant_a",
+    )
+    assert "default_schema" not in config.to_connection_string()
+
 def test_pg_config_to_connection_string_with_params():
     """Test connection string builds correctly with various pg parameters."""
     config = PostgresConnectionConfig(
@@ -38,13 +70,14 @@ def test_pg_config_to_connection_string_with_params():
     
     conn_str = config.to_connection_string()
     base_url, params_str = conn_str.split('?')
-    params = dict(p.split('=') for p in params_str.split('&'))
+    params = parse_qs(params_str)
     
     assert base_url == "postgres://user@localhost:5432/test_db" # Password is None, so it's omitted
-    assert params['sslmode'] == 'verify-full'
-    assert params['application_name'] == 'my_app'
-    assert params['connect_timeout'] == '20'
-    assert params['custom_opt'] == 'custom_val'
+    assert params['sslmode'] == ['verify-full']
+    assert params['application_name'] == ['my_app']
+    assert params['connect_timeout'] == ['20']
+    # ``options`` is one libpq keyword; its entries are server settings.
+    assert params['options'] == ['-c custom_opt=custom_val']
 
 def test_pg_config_to_connection_string_no_auth():
     """Test connection string with no username or password."""

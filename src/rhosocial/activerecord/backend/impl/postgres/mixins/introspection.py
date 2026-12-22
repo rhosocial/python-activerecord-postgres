@@ -350,22 +350,17 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
     @property
     def default_schema(self) -> str:
-        """The default schema name.
+        """The schema used when introspection names none explicitly.
 
-        PostgreSQL's default schema is 'public', but may be overridden by
-        the connection config's `default_schema` or the first entry of
-        `search_path`. Returns 'public' if neither is set.
+        PostgreSQL's default schema is ``'public'``, overridden by the
+        connection config's ``default_schema`` when set.
         """
         candidate: Any = self._config or self._backend
         cfg = candidate.config if isinstance(candidate, StorageBackend) else candidate
         if isinstance(cfg, PostgresConnectionConfig):
-            if cfg.default_schema:
-                return str(cfg.default_schema)
-            if cfg.search_path:
-                # search_path 形如 "broker", public → 取第一个有效 schema
-                first = str(cfg.search_path).split(",")[0].strip().strip('"').strip("'")
-                if first:
-                    return first
+            default_schema = getattr(cfg, "default_schema", None)
+            if default_schema:
+                return str(default_schema)
         return "public"
 
     # ========== Query Formatting Methods ==========

@@ -2,8 +2,9 @@
 """postgres connection configuration."""
 
 from dataclasses import dataclass
-from typing import Dict, Any, Optional, Literal
+from typing import AbstractSet, Dict, Any, Optional, Literal
 from enum import Enum
+from urllib.parse import quote
 
 from rhosocial.activerecord.backend.config import ConnectionConfig, ConnectionPoolMixin
 
@@ -74,9 +75,11 @@ class PostgresConnectionMixin:
     # When False (default), the backend issues an explicit COMMIT after statements
     # executed outside a managed transaction; when True, those commits are skipped.
     autocommit: bool = False
-    # Schema namespace support
-    search_path: Optional[str] = None  # Set connection's search_path (passed directly to psycopg)
-    default_schema: Optional[str] = None  # Default schema when Model doesn't specify __schema_name__
+    # Schema namespace support.
+    # default_schema qualifies SQL object references for models that do not
+    # declare schema_name() themselves. It is never sent to the server as a
+    # session setting; when unset, object references stay unqualified.
+    default_schema: Optional[str] = None
 
 
 @dataclass
@@ -140,6 +143,25 @@ class PostgresConnectionConfig(
                 params[name] = value
         return params
 
+    def get_libpq_options(self, exclude: AbstractSet[str] = frozenset()) -> Optional[str]:
+        """The ``options`` keyword to hand to ``psycopg.connect()``.
+
+        The user's ``options`` mapping (or a pre-rendered string) becomes
+        libpq ``-c name=value`` pairs, minus ``exclude`` -- framework policy
+        keys such as ``retry_on_transient`` are not server settings.
+
+        Returns ``None`` when there is nothing to send, so the driver keeps
+        libpq/PGSERVICE defaults.
+        """
+        fragments: list[str] = []
+        if isinstance(self.options, dict):
+            fragments.extend(
+                f"-c {key}={value}" for key, value in self.options.items() if key not in exclude
+            )
+        elif self.options:
+            fragments.append(str(self.options))
+        return " ".join(fragments) if fragments else None
+
     def to_dict(self) -> Dict[str, Any]:
         """Convert config to dictionary, including postgres-specific parameters."""
         # Get base config
@@ -160,7 +182,7 @@ class PostgresConnectionConfig(
             "service": self.service,
             "gssencmode": self.gssencmode,
             "channel_binding": self.channel_binding,
-            "search_path": self.search_path,
+            "default_schema": self.default_schema,
         }
 
         # Only include non-None values
@@ -219,14 +241,11 @@ class PostgresConnectionConfig(
             params.append(f"gssencmode={self.gssencmode}")
         if self.channel_binding:
             params.append(f"channel_binding={self.channel_binding}")
-        if self.search_path:
-            params.append(f"search_path={self.search_path}")
 
-        # Add any additional options
-        if self.options:
-            for key, value in self.options.items():
-                if key not in params:  # Avoid duplicates
-                    params.append(f"{key}={value}")
+        # ``options`` carries server settings as ``-c name=value`` pairs.
+        options_value = self.get_libpq_options()
+        if options_value:
+            params.append(f"options={quote(options_value, safe='')}")
 
         if params:
             conn_str += "?" + "&".join(params)

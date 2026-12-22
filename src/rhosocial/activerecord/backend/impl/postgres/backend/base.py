@@ -241,18 +241,17 @@ class PostgresBackendMixin(
             return mapped(DatabaseError(error_msg), "PostgreSQL error")
         return None
 
-    def get_default_schema(self) -> str:
-        """Get the default schema name for PostgreSQL.
+    def get_default_schema(self) -> Optional[str]:
+        """Get the configured default schema for object references.
 
-        Returns the configured default_schema, or 'public' as the
-        PostgreSQL standard default if not explicitly set.
+        Returns the connection config's ``default_schema`` when set; ``None``
+        otherwise, so generated SQL leaves object names unqualified and the
+        server resolves them by its own rules.
 
         Returns:
-            str: Default schema name
+            Optional[str]: Configured default schema, or None
         """
-        if isinstance(self.config, PostgresConnectionConfig):
-            return self.config.default_schema or "public"
-        return "public"
+        return getattr(self.config, "default_schema", None) or None
 
     def create_expression(self, expression_str: str):
         """Create an expression object for raw SQL expressions."""

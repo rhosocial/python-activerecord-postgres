@@ -71,7 +71,6 @@ from rhosocial.activerecord.backend.introspection.types import (
     ProfileSource,
 )
 from .._scan import balanced_content, find_ci, is_pg_identifier, read_digits, split_top_level
-from ..config import PostgresConnectionConfig
 from .status_introspector import (
     PostgreSQLStatusIntrospector,
     AsyncPostgreSQLStatusIntrospector,
@@ -270,22 +269,14 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
 
     @property
     def default_schema(self) -> str:
-        """The actual schema from backend config or search_path.
+        """The schema used when introspection names none explicitly.
 
-        Priority:
-        1. config.default_schema
-        2. First entry of config.search_path (e.g. 'broker, public' → 'broker')
-        3. Fallback to 'public'
+        Uses ``config.default_schema`` when configured, otherwise falls back
+        to PostgreSQL's ``'public'``.
         """
-        config = self._backend.config
-        if isinstance(config, PostgresConnectionConfig):
-            if config.default_schema:
-                return str(config.default_schema)
-            if config.search_path:
-                sp = str(config.search_path)
-                first = sp.split(",")[0].strip().strip('"').strip("'")
-                if first:
-                    return first
+        config = getattr(self._backend, "config", None) if hasattr(self, "_backend") else None
+        if config is not None and getattr(config, "default_schema", None):
+            return str(config.default_schema)
         return "public"
 
     def _get_database_name(self) -> str:

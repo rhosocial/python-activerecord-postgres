@@ -86,9 +86,12 @@ config = PostgresConnectionConfig(
 )
 ```
 
-### Search Path
+### Default Schema
 
-Set default schema search path:
+`default_schema` qualifies SQL object references for models that do not declare
+`schema_name()`. A model's own `schema_name()` always takes precedence; when neither is
+set, generated SQL leaves object names unqualified and the server resolves them by its
+own rules.
 
 ```python
 config = PostgresConnectionConfig(
@@ -97,6 +100,22 @@ config = PostgresConnectionConfig(
     database="myapp",
     username="app",
     password="secret",
-    options="-c search_path=public,extensions",
+    default_schema="tenant_a",
+)
+```
+
+The ORM never issues `SET search_path`: schema selection is expressed through qualification
+in the generated SQL. If you also want a connection-level session `search_path`, pass it
+through the generic `options` dictionary; each entry is forwarded as a libpq `-c key=value`
+option, for example `options={"search_path": "public,extensions"}`.
+
+```python
+config = PostgresConnectionConfig(
+    host="localhost",
+    port=5432,
+    database="myapp",
+    username="app",
+    password="secret",
+    options={"search_path": "public,extensions"},
 )
 ```
