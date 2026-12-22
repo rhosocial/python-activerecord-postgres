@@ -357,10 +357,8 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         """
         candidate: Any = self._config or self._backend
         cfg = candidate.config if isinstance(candidate, StorageBackend) else candidate
-        if isinstance(cfg, PostgresConnectionConfig):
-            default_schema = getattr(cfg, "default_schema", None)
-            if default_schema:
-                return str(default_schema)
+        if isinstance(cfg, PostgresConnectionConfig) and cfg.default_schema:
+            return str(cfg.default_schema)
         return "public"
 
     # ========== Query Formatting Methods ==========

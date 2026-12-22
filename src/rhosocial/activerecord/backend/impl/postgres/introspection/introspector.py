@@ -71,6 +71,7 @@ from rhosocial.activerecord.backend.introspection.types import (
     ProfileSource,
 )
 from .._scan import balanced_content, find_ci, is_pg_identifier, read_digits, split_top_level
+from ..config import PostgresConnectionConfig
 from .status_introspector import (
     PostgreSQLStatusIntrospector,
     AsyncPostgreSQLStatusIntrospector,
@@ -274,8 +275,8 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
         Uses ``config.default_schema`` when configured, otherwise falls back
         to PostgreSQL's ``'public'``.
         """
-        config = getattr(self._backend, "config", None) if hasattr(self, "_backend") else None
-        if config is not None and getattr(config, "default_schema", None):
+        config = self._backend.config
+        if isinstance(config, PostgresConnectionConfig) and config.default_schema:
             return str(config.default_schema)
         return "public"
 

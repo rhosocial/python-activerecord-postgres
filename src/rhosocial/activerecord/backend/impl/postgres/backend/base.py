@@ -251,7 +251,9 @@ class PostgresBackendMixin(
         Returns:
             Optional[str]: Configured default schema, or None
         """
-        return getattr(self.config, "default_schema", None) or None
+        if isinstance(self.config, PostgresConnectionConfig):
+            return self.config.default_schema or None
+        return None
 
     def create_expression(self, expression_str: str):
         """Create an expression object for raw SQL expressions."""
