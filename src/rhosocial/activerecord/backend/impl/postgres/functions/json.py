@@ -431,6 +431,50 @@ def jsonb_get_text(
     )
 
 
+def jsonb_get(
+    dialect: "SQLDialectBase",
+    document: BaseExpression,
+    key: str,
+) -> BinaryExpression:
+    """Generate SQL expression for JSONB extraction (``->``).
+
+    Args:
+        dialect: The SQL dialect instance
+        document: The JSONB expression or column
+        key: The object key read as JSONB
+
+    Returns:
+        BinaryExpression for document -> key
+    """
+    return BinaryExpression(
+        dialect, "->",
+        document if isinstance(document, BaseExpression) else Parameter(dialect, document),
+        Parameter(dialect, key),
+    )
+
+
+def jsonb_array_elements_text(
+    dialect: "SQLDialectBase",
+    document: BaseExpression,
+) -> FunctionCall:
+    """Generate SQL expression for ``jsonb_array_elements_text``.
+
+    A set-returning function: it belongs in a FROM clause (or a subquery's
+    SELECT list), one row per array element as text.
+
+    Args:
+        dialect: The SQL dialect instance
+        document: The JSONB array expression or column
+
+    Returns:
+        FunctionCall for jsonb_array_elements_text(document)
+    """
+    return FunctionCall(
+        dialect, "jsonb_array_elements_text",
+        document if isinstance(document, BaseExpression) else Parameter(dialect, document),
+    )
+
+
 __all__ = [
     "create_jsonb_index",
     "json_path_root",
@@ -443,4 +487,6 @@ __all__ = [
     "jsonb_path_exists",
     "jsonb_path_match",
     "jsonb_get_text",
+    "jsonb_get",
+    "jsonb_array_elements_text",
 ]
