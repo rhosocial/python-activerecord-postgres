@@ -45,7 +45,7 @@ Examples:
         >>> ts_headline(dialect, "content", "to_tsquery('hello')")
 """
 
-from typing import List, Optional, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING, Union
 
 from rhosocial.activerecord.backend.expression.functions import FunctionCall
 from rhosocial.activerecord.backend.expression.value_types import Parameter
@@ -62,7 +62,7 @@ if TYPE_CHECKING:
 def to_tsvector(
     dialect: "SQLDialectBase",
     document: BaseExpression,
-    config: str | BaseExpression = "english",
+    config: Union[str, BaseExpression] = "english",
 ) -> FunctionCall:
     """Generate SQL expression for PostgreSQL to_tsvector function.
 
@@ -174,7 +174,7 @@ def phraseto_tsquery(
 def websearch_to_tsquery(
     dialect: "SQLDialectBase",
     query: BaseExpression,
-    config: str | BaseExpression = "english",
+    config: Union[str, BaseExpression] = "english",
 ) -> FunctionCall:
     """Generate SQL expression for PostgreSQL websearch_to_tsquery function.
 
@@ -274,7 +274,7 @@ def ts_headline(
     dialect: "SQLDialectBase",
     document: BaseExpression,
     query: BaseExpression,
-    config: str = "english",
+    config: Union[str, BaseExpression] = "english",
     options: Optional[str] = None,
 ) -> FunctionCall:
     """Generate SQL expression for PostgreSQL ts_headline function.
@@ -299,7 +299,7 @@ def ts_headline(
         >>> ts_headline(dialect, 'content', "to_tsquery('hello')", options='StartSel=<b>, StopSel=</b>')
     """
     args: list = [
-        Parameter(dialect, config),
+        config if isinstance(config, BaseExpression) else Parameter(dialect, config),
         document if isinstance(document, BaseExpression) else Parameter(dialect, document),
         query if isinstance(query, BaseExpression) else Parameter(dialect, query),
     ]
