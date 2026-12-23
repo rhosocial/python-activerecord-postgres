@@ -209,6 +209,20 @@ class PostgresTSQueryType(DataType):
     name = "postgres_tsquery"
 
 
+class PostgresRegconfigType(DataType):
+    """PostgreSQL ``REGCONFIG`` — a text search configuration name.
+
+    The third member of the text-search family: a ``tsvector`` is produced by
+    a configuration, a ``tsquery`` is parsed by one, and ``regconfig`` is the
+    configuration itself as a value (``'english'::regconfig``) so it can be a
+    column, a cast target or a function argument.
+
+    On ``DataType`` for the same reason as ``TSVECTOR`` and ``TSQUERY``.
+    """
+
+    name = "postgres_regconfig"
+
+
 # ---------------------------------------------------------------------------
 # JSON path
 # ---------------------------------------------------------------------------

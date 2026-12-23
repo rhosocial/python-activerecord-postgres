@@ -87,6 +87,9 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
     def format_data_type_postgres_tsquery(self, expr) -> Tuple[str, tuple]:
         return "TSQUERY", ()
 
+    def format_data_type_postgres_regconfig(self, expr) -> Tuple[str, tuple]:
+        return "REGCONFIG", ()
+
     def format_data_type_postgres_jsonpath(self, expr) -> Tuple[str, tuple]:
         return "JSONPATH", ()
 
@@ -718,6 +721,9 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
         return True
 
     def supports_data_type_postgres_tsquery(self) -> bool:
+        return True
+
+    def supports_data_type_postgres_regconfig(self) -> bool:
         return True
 
     def supports_data_type_postgres_jsonpath(self) -> bool:

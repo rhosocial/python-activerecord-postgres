@@ -174,7 +174,7 @@ def phraseto_tsquery(
 def websearch_to_tsquery(
     dialect: "SQLDialectBase",
     query: BaseExpression,
-    config: str = "english",
+    config: str | BaseExpression = "english",
 ) -> FunctionCall:
     """Generate SQL expression for PostgreSQL websearch_to_tsquery function.
 
@@ -194,7 +194,7 @@ def websearch_to_tsquery(
     """
     return FunctionCall(
         dialect, "websearch_to_tsquery",
-        Parameter(dialect, config),
+        config if isinstance(config, BaseExpression) else Parameter(dialect, config),
         query if isinstance(query, BaseExpression) else Parameter(dialect, query),
     )
 
@@ -236,6 +236,7 @@ def ts_rank_cd(
     vector: BaseExpression,
     query: BaseExpression,
     weights: Optional[List[float]] = None,
+    normalization: Optional[int] = None,
 ) -> FunctionCall:
     """Generate SQL expression for PostgreSQL ts_rank_cd function.
 
@@ -246,13 +247,17 @@ def ts_rank_cd(
         vector: The tsvector expression or column
         query: The tsquery expression
         weights: Optional list of 4 weights [D, C, B, A]
+        normalization: Optional bit mask that normalises the rank by
+            document length (PostgreSQL's fourth argument, e.g. ``32``
+            divides by ``rank + 1``)
 
     Returns:
-        FunctionCall for ts_rank_cd([weights,] vector, query)
+        FunctionCall for ts_rank_cd([weights,] vector, query [, normalization])
 
     Example:
         >>> ts_rank_cd(dialect, 'title_tsvector', "to_tsquery('hello')")
         >>> ts_rank_cd(dialect, 'title_tsvector', "to_tsquery('hello')", [0.1, 0.2, 0.4, 1.0])
+        >>> ts_rank_cd(dialect, 'title_tsvector', "to_tsquery('hello')", normalization=32)
     """
     args: list = []
     if weights is not None:
@@ -260,6 +265,8 @@ def ts_rank_cd(
         args.append(Parameter(dialect, weights_str))
     args.append(vector if isinstance(vector, BaseExpression) else Parameter(dialect, vector))
     args.append(query if isinstance(query, BaseExpression) else Parameter(dialect, query))
+    if normalization is not None:
+        args.append(Parameter(dialect, normalization))
     return FunctionCall(dialect, "ts_rank_cd", *args)
 
 
