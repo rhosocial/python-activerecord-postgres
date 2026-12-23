@@ -16,7 +16,7 @@ from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeature
 from rhosocial.activerecord.backend.expression.objects import Table
 
 if TYPE_CHECKING:
-    from ...expression.ddl.rls_config import (
+    from ...expression.statements.ddl.rls_config import (
         PostgresAlterTableRlsStatement,
         PostgresForceRlsStatement,
     )
@@ -26,8 +26,11 @@ class PostgresRlsConfigMixin:
     """PostgreSQL Row-Level Security table configuration implementation."""
 
     # ------------------------------------------------------------------ #
-    # Capability switches
+    # Support switches
     # ------------------------------------------------------------------ #
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_rls_enable_disable(self) -> bool:
         """``ENABLE/DISABLE ROW LEVEL SECURITY`` requires PostgreSQL 9.5+."""
         return self.version_at_least((9, 5, 0))

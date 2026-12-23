@@ -25,8 +25,9 @@ import argparse
 import sys
 from dataclasses import asdict, is_dataclass
 from enum import Enum
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
+from rhosocial.activerecord.backend.dialect.base import SQLDialectBase
 from rhosocial.activerecord.backend.impl.postgres.async_support import run_coroutine
 from rhosocial.activerecord.backend.impl.postgres.backend.async_backend import AsyncPostgresBackend
 from rhosocial.activerecord.backend.impl.postgres.backend import PostgresBackend
@@ -34,9 +35,11 @@ from rhosocial.activerecord.backend.errors import ConnectionError, QueryError
 from rhosocial.activerecord.backend.introspection.status import ExtensionInfo
 
 from .connection import add_connection_args, resolve_connection_config_from_args
+from ._args import CliArgs
+from ._protocols import ModelDump
 from .output import OUTPUT_CHOICES, create_provider
 
-#: CLI type -> the dialect capability switch that answers for it.
+#: CLI type -> the dialect support switch that answers for it.
 #:
 #: The advertised list is derived from this mapping, so a type cannot be
 #: offered without saying which switch decides whether the connected server
@@ -60,7 +63,12 @@ _TYPE_CAPABILITIES = {
     "sequences": "supports_sequence_introspection",
     # The schema-object families that were previously reachable only through
     # hand-written catalog SQL. Each reads its own pg_catalog relation.
-    "partitions": "supports_partition_introspection",
+    # Partition metadata is the one family whose switch lives in the partition
+    # protocol rather than this introspection mixin: core asks every dialect
+    # ``supports_partition_metadata_introspection`` there, PostgreSQL answers
+    # PG 10+, and this listing is the question that switch gates. There is no
+    # second partition spelling here.
+    "partitions": "supports_partition_metadata_introspection",
     "routines": "supports_routine_introspection",
     "types": "supports_type_introspection",
     "operators": "supports_operator_introspection",
@@ -145,22 +153,83 @@ _NAME_RULE = {
 }
 
 
-def _require_capability(backend, args) -> None:
+def _capability_of(
+    dialect: SQLDialectBase, switch: str
+) -> Optional[Callable[[], bool]]:
+    """Return the dialect method ``switch`` names.
+
+    Each capability is selected by an explicit branch over a declared
+    member; the switch string is never resolved as an attribute.
+    """
+    if switch == "supports_table_introspection":
+        return dialect.supports_table_introspection
+    if switch == "supports_view_introspection":
+        return dialect.supports_view_introspection
+    if switch == "supports_column_introspection":
+        return dialect.supports_column_introspection
+    if switch == "supports_index_introspection":
+        return dialect.supports_index_introspection
+    if switch == "supports_foreign_key_introspection":
+        return dialect.supports_foreign_key_introspection
+    if switch == "supports_trigger_introspection":
+        return dialect.supports_trigger_introspection
+    if switch == "supports_database_info":
+        return dialect.supports_database_info
+    if switch == "supports_extension_introspection":
+        return dialect.supports_extension_introspection
+    if switch == "supports_materialized_view_introspection":
+        return dialect.supports_materialized_view_introspection
+    if switch == "supports_sequence_introspection":
+        return dialect.supports_sequence_introspection
+    if switch == "supports_partition_metadata_introspection":
+        return dialect.supports_partition_metadata_introspection
+    if switch == "supports_routine_introspection":
+        return dialect.supports_routine_introspection
+    if switch == "supports_type_introspection":
+        return dialect.supports_type_introspection
+    if switch == "supports_operator_introspection":
+        return dialect.supports_operator_introspection
+    if switch == "supports_operator_class_introspection":
+        return dialect.supports_operator_class_introspection
+    if switch == "supports_operator_family_introspection":
+        return dialect.supports_operator_family_introspection
+    if switch == "supports_table_storage_introspection":
+        return dialect.supports_table_storage_introspection
+    if switch == "supports_unused_indexes_detection":
+        return dialect.supports_unused_indexes_detection
+    if switch == "supports_table_stats":
+        return dialect.supports_table_stats
+    if switch == "supports_runtime_stats":
+        return dialect.supports_runtime_stats
+    if switch == "supports_index_stats":
+        return dialect.supports_index_stats
+    if switch == "supports_object_dependencies":
+        return dialect.supports_object_dependencies
+    if switch == "supports_column_data_profile":
+        return dialect.supports_column_data_profile
+    if switch == "supports_column_value_sample":
+        return dialect.supports_column_value_sample
+    if switch == "supports_join_coverage":
+        return dialect.supports_join_coverage
+    return None
+
+
+def _require_capability(backend: "PostgresBackend", args: argparse.Namespace) -> None:
     """Refuse a type the connected server cannot answer.
 
     The dialect is adapted before this runs, so the switches answer for the
     server in front of us rather than for the newest release this backend
-    knows.
+    knows. A stub standing in for the backend (the offline CLI tests) may carry
+    no dialect, or one that does not declare the switch; an absent answer is
+    not a refusal.
     """
     switch = _TYPE_CAPABILITIES.get(args.type)
     if switch is None:
         return
-    dialect = getattr(backend, "dialect", None)
-    if dialect is None:
-        # A stub standing in for the backend (the offline CLI tests) has no
-        # dialect to ask; a real one always does.
+    try:
+        supported = _capability_of(backend.dialect, switch)
+    except AttributeError:
         return
-    supported = getattr(dialect, switch, None)
     if supported is None or supported():
         return
     print(
@@ -206,13 +275,14 @@ def _refuse_unused_arguments(args: argparse.Namespace) -> None:
     if the column had been part of the question. Only the families whose
     probe takes a column read the flag, so only they may be given it.
 
-    The flags are read with ``getattr`` because the handler is also driven
-    with hand-built namespaces (the offline tests), which carry no flags at
-    all -- an absent attribute is "not given", not an error.
+    The flags are read through :class:`CliArgs` because the handler is also
+    driven with hand-built namespaces (the offline tests), which carry no
+    flags at all -- an absent flag is "not given", not an error.
     """
-    column = getattr(args, "column", None)
-    right_table = getattr(args, "right_table", None)
-    right_column = getattr(args, "right_column", None)
+    flags = CliArgs.of(args)
+    column = flags.column
+    right_table = flags.right_table
+    right_column = flags.right_column
 
     if column is not None and args.type not in ("value-samples", "join-coverage"):
         print(
@@ -390,7 +460,7 @@ def handle(args):
     """Handle the introspect subcommand."""
     provider = create_provider(args.output, ascii_borders=args.rich_ascii)
 
-    named_conn = getattr(args, "named_connection", None)
+    named_conn = CliArgs.of(args).named_connection
     if not named_conn and not args.database:
         print("Error: --database is required for introspection", file=sys.stderr)
         sys.exit(1)
@@ -414,7 +484,7 @@ def _serialize_for_output(obj: Any) -> Any:
     """Serialize object for JSON output, handling non-serializable types."""
     if obj is None:
         return None
-    if hasattr(obj, "model_dump"):
+    if isinstance(obj, ModelDump):
         try:
             result = obj.model_dump(mode="json")
             return _serialize_for_output(result)
@@ -562,9 +632,17 @@ def _handle_introspect_sync(args, backend: PostgresBackend, provider):
 
         elif args.type == "partitions":
             # The parent table is the question, so NAME was already required
-            # by _validate_name; the listing carries each child's bound.
-            partitions = introspector.list_partitions(args.name, schema=None)
-            data = _serialize_for_output(partitions)
+            # by _validate_name. The neutral state answers the scheme and every
+            # partition's bound; ``scheme=None`` is the table saying it is not
+            # partitioned at all, which a listing of children could not say.
+            state = introspector.get_partition_state(args.name, schema=None)
+            if state.scheme is None:
+                print(
+                    f"Error: Table '{args.name}' is not partitioned",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            data = _serialize_for_output([state])
             provider.display_results(data, title=f"Partitions of {args.name}")
 
         elif args.type == "routines":
@@ -730,7 +808,7 @@ async def _handle_introspect_async(args, backend: AsyncPostgresBackend, provider
     try:
         await backend.connect()
         # Same reason as the sync handler: the dialect must know the server
-        # before a capability switch -- or a formatter -- can answer.
+        # before a support switch -- or a formatter -- can answer.
         await backend.introspect_and_adapt()
         _require_capability(backend, args)
         _refuse_unused_arguments(args)
@@ -832,8 +910,14 @@ async def _handle_introspect_async(args, backend: AsyncPostgresBackend, provider
                 provider.display_results(data, title="Sequences")
 
         elif args.type == "partitions":
-            partitions = await introspector.list_partitions(args.name, schema=None)
-            data = _serialize_for_output(partitions)
+            state = await introspector.get_partition_state(args.name, schema=None)
+            if state.scheme is None:
+                print(
+                    f"Error: Table '{args.name}' is not partitioned",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            data = _serialize_for_output([state])
             provider.display_results(data, title=f"Partitions of {args.name}")
 
         elif args.type == "routines":

@@ -1,0 +1,1 @@
+{"kind":"postgres_alter_policy_statement","params":{"name":"x","table_name":"x","schema":null,"new_name":null,"roles":null,"using":null,"with_check":null}}

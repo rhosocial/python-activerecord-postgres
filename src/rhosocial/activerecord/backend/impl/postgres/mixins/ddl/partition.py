@@ -14,7 +14,7 @@ from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import PartitionClause
 
 if TYPE_CHECKING:
-    from ...expression.ddl import (
+    from ...expression.statements.ddl import (
         PostgresPartitionValue,
         PostgresCreatePartitionStatement,
         PostgresDetachPartitionStatement,
@@ -24,15 +24,27 @@ if TYPE_CHECKING:
     )
 
 
+def _inline_partition_string(value: str) -> str:
+    """Quote one partition-bound string atom for a DDL literal position.
+
+    The caller has already decided that this string is a bound value rather
+    than a parsed expression; doubling its quotes is escaping of that single
+    declared atom, not a rewrite of an assembled SQL string.
+    """
+    escaped = value.replace("'", "''")
+    return f"'{escaped}'"
+
+
 class PostgresPartitionMixin:
     """PostgreSQL partitioning enhancements implementation.
 
     All features are native, using version number for detection.
     """
 
-    def _format_partition_table_ref(
-        self, schema: Optional[str], table_name: str
-    ) -> str:
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
+    def _format_partition_table_ref(self, schema: Optional[str], table_name: str) -> str:
         """Render a partition or its parent table.
 
         Both sides of every partition statement -- CREATE ... PARTITION OF,
@@ -104,7 +116,7 @@ class PostgresPartitionMixin:
         Returns:
             True if PostgreSQL version >= 11.
         """
-        return self.supports_hash_partitioning()
+        return self.version_at_least((11, 0, 0))
 
     def supports_subpartitioning(self) -> bool:
         """Check if nested partitioning is supported.
@@ -118,66 +130,6 @@ class PostgresPartitionMixin:
         """Check if partition metadata introspection is available.
 
         Uses pg_catalog views to introspect partition structure, PG 10+.
-
-        Returns:
-            True if PostgreSQL version >= 10.
-        """
-        return self.supports_table_partitioning()
-
-    def supports_add_partition(self) -> bool:
-        """Check if adding a partition is supported.
-
-        Maps to CREATE TABLE ... PARTITION OF, PG 10+.
-
-        Returns:
-            True if PostgreSQL version >= 10.
-        """
-        return self.supports_table_partitioning()
-
-    def supports_drop_partition(self) -> bool:
-        """Check if dropping a partition is supported.
-
-        Maps to DROP TABLE on the child partition table, PG 10+.
-
-        Returns:
-            True if PostgreSQL version >= 10.
-        """
-        return self.supports_table_partitioning()
-
-    def supports_truncate_partition(self) -> bool:
-        """Check if truncating a partition is supported.
-
-        Maps to TRUNCATE TABLE on the child partition table, PG 10+.
-
-        Returns:
-            True if PostgreSQL version >= 10.
-        """
-        return self.supports_table_partitioning()
-
-    def supports_reorganize_partition(self) -> bool:
-        """Check if REORGANIZE PARTITION is supported.
-
-        PostgreSQL does not support MySQL-style REORGANIZE PARTITION operation.
-
-        Returns:
-            Always False.
-        """
-        return False
-
-    def supports_attach_partition(self) -> bool:
-        """Check if ATTACH PARTITION is supported.
-
-        PostgreSQL supports ALTER TABLE ... ATTACH PARTITION, PG 10+.
-
-        Returns:
-            True if PostgreSQL version >= 10.
-        """
-        return self.supports_table_partitioning()
-
-    def supports_detach_partition(self) -> bool:
-        """Check if DETACH PARTITION is supported.
-
-        PostgreSQL supports ALTER TABLE ... DETACH PARTITION, PG 10+.
 
         Returns:
             True if PostgreSQL version >= 10.
@@ -218,9 +170,7 @@ class PostgresPartitionMixin:
         else:
             raise ValueError(f"Invalid PostgreSQL partition method: {expr.method}")
         if method == "LIST" and len(expr.keys) != 1:
-            raise ValueError(
-                "PostgreSQL LIST partitioning accepts exactly one key expression"
-            )
+            raise ValueError("PostgreSQL LIST partitioning accepts exactly one key expression")
 
         key_parts: List[str] = []
         params: List[Any] = []
@@ -232,16 +182,6 @@ class PostgresPartitionMixin:
                 raise ValueError("partition key expressions must not contain bind parameters")
             key_parts.append(key_sql)
         return f" PARTITION BY {method} ({', '.join(key_parts)})", tuple(params)
-
-    def supports_hash_partitioning(self) -> bool:
-        """Check if HASH partitioning is supported.
-
-        Native feature, PostgreSQL 11+. Enables PARTITION BY HASH clause.
-
-        Returns:
-            True if PostgreSQL version >= 11.
-        """
-        return self.version_at_least((11, 0, 0))
 
     def supports_default_partition(self) -> bool:
         """Check if DEFAULT partition is supported.
@@ -264,25 +204,6 @@ class PostgresPartitionMixin:
             True if PostgreSQL version >= 11.
         """
         return self.version_at_least((11, 0, 0))
-
-    def supports_concurrent_detach(self) -> bool:
-        """Check if CONCURRENTLY DETACH is supported.
-
-        Native feature, PostgreSQL 14+. Enables non-blocking partition
-        detachment without exclusive locks.
-
-        Returns:
-            True if PostgreSQL version >= 14.
-        """
-        return self.version_at_least((14, 0, 0))
-
-    def supports_concurrent_attach(self) -> bool:
-        """Check if CONCURRENTLY ATTACH is exposed by this implementation.
-
-        Returns:
-            Always False.
-        """
-        return False
 
     def supports_partition_bounds_expression(self) -> bool:
         """Check if partition bounds expressions are supported.
@@ -364,8 +285,7 @@ class PostgresPartitionMixin:
                         "DEFAULT partitions require PostgreSQL 11+.",
                     )
                 return "DEFAULT", ()
-            escaped = value.replace("'", "''")
-            return f"'{escaped}'", ()
+            return _inline_partition_string(value), ()
         if isinstance(value, int):
             return str(value), ()
         if isinstance(value, float):
@@ -394,7 +314,7 @@ class PostgresPartitionMixin:
                 "nested rows are not supported"
             )
 
-        from ...expression.ddl import PostgresPartitionValue
+        from ...expression.statements.ddl import PostgresPartitionValue
 
         value_sql_parts = []
         params: List[Any] = []
@@ -441,19 +361,15 @@ class PostgresPartitionMixin:
         parts = ["CREATE TABLE"]
         if expr.if_not_exists:
             parts.append("IF NOT EXISTS")
-        child_name = self._format_partition_table_ref(
-            expr.schema, expr.partition_name
-        )
+        child_name = self._format_partition_table_ref(expr.schema, expr.partition_name)
         parts.append(child_name)
 
         parent_schema = expr.parent_schema if expr.parent_schema is not None else expr.schema
-        parent_name = self._format_partition_table_ref(
-            parent_schema, expr.parent_table
-        )
+        parent_name = self._format_partition_table_ref(parent_schema, expr.parent_table)
         parts.append(f"PARTITION OF {parent_name}")
 
         params: List[Any] = []
-        from ...expression.ddl import PostgresPartitionValue
+        from ...expression.statements.ddl import PostgresPartitionValue
 
         if default_marker:
             parts.append("DEFAULT")
@@ -462,7 +378,9 @@ class PostgresPartitionMixin:
             to_value = expr.partition_values.get("to")
             if from_value is None or to_value is None:
                 raise ValueError("RANGE partition requires 'from' and 'to' values")
-            from_values = list(from_value) if isinstance(from_value, (list, tuple)) else [from_value]
+            from_values = (
+                list(from_value) if isinstance(from_value, (list, tuple)) else [from_value]
+            )
             to_values = list(to_value) if isinstance(to_value, (list, tuple)) else [to_value]
             if not from_values or not to_values:
                 raise ValueError("RANGE partition boundaries must not be empty")
@@ -487,8 +405,7 @@ class PostgresPartitionMixin:
                 to_sql_parts.append(value_sql)
                 params.extend(value_params)
             parts.append(
-                f"FOR VALUES FROM ({', '.join(from_sql_parts)}) "
-                f"TO ({', '.join(to_sql_parts)})"
+                f"FOR VALUES FROM ({', '.join(from_sql_parts)}) " f"TO ({', '.join(to_sql_parts)})"
             )
         elif partition_type == "LIST":
             value_sql_parts, value_params = self._format_list_partition_values(
@@ -497,7 +414,7 @@ class PostgresPartitionMixin:
             params.extend(value_params)
             parts.append(f"FOR VALUES IN ({', '.join(value_sql_parts)})")
         else:
-            if not self.supports_hash_partitioning():
+            if not self.supports_hash_table_partitioning():
                 raise UnsupportedFeatureError(
                     self.name,
                     "HASH partitioning",
@@ -558,17 +475,13 @@ class PostgresPartitionMixin:
         parts = ["ALTER TABLE"]
 
         parent_schema = expr.parent_schema if expr.parent_schema is not None else expr.schema
-        parts.append(
-            self._format_partition_table_ref(parent_schema, expr.parent_table)
-        )
+        parts.append(self._format_partition_table_ref(parent_schema, expr.parent_table))
 
-        if expr.concurrently and not self.supports_concurrent_detach():
+        if expr.concurrently and not self.supports_detach_partition_concurrently():
             raise ValueError("DETACH CONCURRENTLY requires PostgreSQL 14+")
         parts.append("DETACH PARTITION")
 
-        parts.append(
-            self._format_partition_table_ref(expr.schema, expr.partition_name)
-        )
+        parts.append(self._format_partition_table_ref(expr.schema, expr.partition_name))
 
         if expr.concurrently:
             parts.append("CONCURRENTLY")
@@ -618,16 +531,12 @@ class PostgresPartitionMixin:
 
         parts = ["ALTER TABLE"]
         parent_schema = expr.parent_schema if expr.parent_schema is not None else expr.schema
-        parent_name = self._format_partition_table_ref(
-            parent_schema, expr.parent_table
-        )
-        partition_name = self._format_partition_table_ref(
-            expr.schema, expr.partition_name
-        )
+        parent_name = self._format_partition_table_ref(parent_schema, expr.parent_table)
+        partition_name = self._format_partition_table_ref(expr.schema, expr.partition_name)
         parts.extend((parent_name, "ATTACH PARTITION", partition_name))
 
         params: List[Any] = []
-        from ...expression.ddl import PostgresPartitionValue
+        from ...expression.statements.ddl import PostgresPartitionValue
 
         if default_marker:
             parts.append("DEFAULT")
@@ -636,7 +545,9 @@ class PostgresPartitionMixin:
             to_value = expr.partition_values.get("to")
             if from_value is None or to_value is None:
                 raise ValueError("RANGE partition requires 'from' and 'to' values")
-            from_values = list(from_value) if isinstance(from_value, (list, tuple)) else [from_value]
+            from_values = (
+                list(from_value) if isinstance(from_value, (list, tuple)) else [from_value]
+            )
             to_values = list(to_value) if isinstance(to_value, (list, tuple)) else [to_value]
             if not from_values or not to_values:
                 raise ValueError("RANGE partition boundaries must not be empty")
@@ -661,8 +572,7 @@ class PostgresPartitionMixin:
                 to_sql_parts.append(value_sql)
                 params.extend(value_params)
             parts.append(
-                f"FOR VALUES FROM ({', '.join(from_sql_parts)}) "
-                f"TO ({', '.join(to_sql_parts)})"
+                f"FOR VALUES FROM ({', '.join(from_sql_parts)}) " f"TO ({', '.join(to_sql_parts)})"
             )
         elif partition_type == "LIST":
             value_sql_parts, value_params = self._format_list_partition_values(
@@ -671,7 +581,7 @@ class PostgresPartitionMixin:
             params.extend(value_params)
             parts.append(f"FOR VALUES IN ({', '.join(value_sql_parts)})")
         else:
-            if not self.supports_hash_partitioning():
+            if not self.supports_hash_table_partitioning():
                 raise UnsupportedFeatureError(
                     self.name,
                     "HASH partitioning",
@@ -692,7 +602,6 @@ class PostgresPartitionMixin:
             parts.append(f"FOR VALUES WITH (MODULUS {modulus}, REMAINDER {remainder})")
 
         return " ".join(parts), tuple(params)
-
 
     def format_partition_tree_query_statement(
         self, expr: "PostgresPartitionTreeQueryStatement"

@@ -1,0 +1,1 @@
+{"kind":"postgres_create_foreign_table_statement","params":{"name":"x","server_name":"x","schema":null,"columns":[],"options":[],"if_not_exists":false}}

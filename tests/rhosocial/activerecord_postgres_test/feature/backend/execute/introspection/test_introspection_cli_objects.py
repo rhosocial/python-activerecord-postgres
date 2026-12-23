@@ -24,6 +24,13 @@ from rhosocial.activerecord.backend.impl.postgres.cli.introspect import INTROSPE
 from rhosocial.activerecord.backend.impl.postgres.config import PostgresConnectionConfig
 from support.postgres import SCENARIO_MAP, get_scenario_raw
 
+from support.rich_env import no_rich
+
+# The rendering is the subject here: each case reads the listing the command
+# prints. With rich installed that listing is a table, so the module runs in
+# the no-rich environment only.
+pytestmark = no_rich
+
 # The CLI runs its async handler inside ``asyncio.run``, which on Windows
 # builds the ProactorEventLoop psycopg refuses to work with. That is the
 # fate of every subcommand, not of these two, so the async cases are held

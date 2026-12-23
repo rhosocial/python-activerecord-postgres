@@ -35,7 +35,9 @@ from rhosocial.activerecord.relation.async_descriptors import (
 class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
     """Blog user (synchronous)"""
 
-    __table_name__ = "users"
+    @classmethod
+    def table_name(cls):
+        return "users"
 
     id: Optional[int] = None
     username: str
@@ -51,7 +53,9 @@ class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
 class Post(IntegerPKMixin, TimestampMixin, ActiveRecord):
     """Blog post (synchronous)"""
 
-    __table_name__ = "posts"
+    @classmethod
+    def table_name(cls):
+        return "posts"
 
     id: Optional[int] = None
     user_id: int
@@ -69,7 +73,9 @@ class Post(IntegerPKMixin, TimestampMixin, ActiveRecord):
 class Comment(IntegerPKMixin, TimestampMixin, ActiveRecord):
     """Comment (synchronous)"""
 
-    __table_name__ = "comments"
+    @classmethod
+    def table_name(cls):
+        return "comments"
 
     id: Optional[int] = None
     post_id: int
@@ -91,7 +97,9 @@ class Comment(IntegerPKMixin, TimestampMixin, ActiveRecord):
 class AsyncUser(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
     """Blog user (asynchronous)"""
 
-    __table_name__ = "users"
+    @classmethod
+    def table_name(cls):
+        return "users"
 
     id: Optional[int] = None
     username: str
@@ -107,7 +115,9 @@ class AsyncUser(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
 class AsyncPost(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
     """Blog post (asynchronous)"""
 
-    __table_name__ = "posts"
+    @classmethod
+    def table_name(cls):
+        return "posts"
 
     id: Optional[int] = None
     user_id: int
@@ -125,7 +135,9 @@ class AsyncPost(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
 class AsyncComment(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
     """Comment (asynchronous)"""
 
-    __table_name__ = "comments"
+    @classmethod
+    def table_name(cls):
+        return "comments"
 
     id: Optional[int] = None
     post_id: int

@@ -10,11 +10,26 @@ a ``False`` answer is a decision about the backend's grammar, and it should be
 readable here rather than inferred from an inherited default.
 """
 
-from rhosocial.activerecord.backend.dialect.mixins import AutoIncrementMixin
+from rhosocial.activerecord.backend.dialect.mixins import AutoIncrementColumnMixin
 
 
-class PostgresAutoIncrementMixin(AutoIncrementMixin):
+class PostgresAutoIncrementColumnMixin(AutoIncrementColumnMixin):
     """PostgreSQL auto-increment marker override implementation."""
+
+    #: The group is addressed by the capability the probe names, not by the module spelling.
+    __capability_group__ = "auto_increment_column"
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_auto_increment_column_gate(self, expr: object) -> bool:
+        """One check: AUTO_INCREMENT column is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_auto_increment_column():
+            raise UnsupportedFeatureError(self.name, "AUTO_INCREMENT column")
+        return True
 
     def supports_auto_increment_column(self) -> bool:
         """Whether a bare ``AUTO_INCREMENT`` column marker can be used.

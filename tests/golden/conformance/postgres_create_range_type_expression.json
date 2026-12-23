@@ -1,0 +1,1 @@
+{"kind":"postgres_create_range_type_expression","params":{"name":"r","subtype":{"kind":"integer_type","params":{"unsigned":false,"spelling":"integer"}},"schema":null,"subtype_opclass":null,"collation":null,"canonical":null,"subtype_diff":null,"if_not_exists":false,"multirange_type_name":null}}

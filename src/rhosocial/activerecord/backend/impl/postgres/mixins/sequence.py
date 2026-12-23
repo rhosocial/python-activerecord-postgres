@@ -20,7 +20,7 @@ which fail if a switch is declared in one and not the other.
 from typing import Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.statements.ddl_sequence import (
+    from rhosocial.activerecord.backend.expression.statements import (
         AlterSequenceStatement,
         CreateSequenceStatement,
     )
@@ -42,6 +42,19 @@ class PostgresSequenceMixin:
     the same fail-closed rule the core formatters apply to options whose probe
     is False, applied here to the one spelling of an option whose probe is True.
     """
+
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_sequence_gate(self, expr: object) -> bool:
+        """One check: sequence is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_sequence():
+            raise UnsupportedFeatureError(self.name, "sequence")
+        return True
 
     def supports_sequence_introspection(self) -> bool:
         """PostgreSQL answers for its sequences from ``information_schema.sequences``.
@@ -115,6 +128,16 @@ class PostgresSequenceMixin:
     def supports_sequence_owned_by(self) -> bool:
         return True
 
+    def drops_owned_sequence_with_table(self) -> bool:
+        """PostgreSQL drops a sequence owned by a dropped table's column.
+
+        ``OWNED BY`` ties the sequence's lifetime to the column, so dropping
+        the table drops the sequence too.  A sequence without an owner
+        survives, which is why the caller must still say which sequences it
+        considers owned.
+        """
+        return True
+
     # ------------------------------------------------------------------
     # Formatter overrides: the one spelling PostgreSQL cannot express
     # ------------------------------------------------------------------
@@ -139,6 +162,9 @@ class PostgresSequenceMixin:
         gating and ordering stay in one place. ``no_cache`` is the one spelling
         PostgreSQL's synopsis lacks; it is refused by name rather than rendered.
         """
+        self.validate_sequence_gate(expr)
+
+        expr.validate()
         if expr.no_cache:
             self._refuse_no_cache("SEQUENCE NO CACHE")
         return super().format_create_sequence_statement(expr)
@@ -148,6 +174,9 @@ class PostgresSequenceMixin:
 
         See :meth:`format_create_sequence_statement`.
         """
+        self.validate_sequence_gate(expr)
+
+        expr.validate()
         if expr.no_cache:
             self._refuse_no_cache("ALTER SEQUENCE NO CACHE")
         return super().format_alter_sequence_statement(expr)

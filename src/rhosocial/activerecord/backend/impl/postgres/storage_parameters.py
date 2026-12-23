@@ -24,6 +24,7 @@ Scope notes
   introduction version; ``None`` means "no client-side gate, the server
   validates the value".
 """
+from collections.abc import Iterable
 from enum import Enum
 from typing import Any, Dict, Optional, Tuple
 
@@ -227,7 +228,7 @@ def validate_storage_parameters(
             ``allow_unlisted`` is False.
         TypeError: If ``names`` is not an iterable of names.
     """
-    if isinstance(names, (str, bytes)) or not hasattr(names, "__iter__"):
+    if isinstance(names, (str, bytes)) or not isinstance(names, Iterable):
         raise TypeError(f"{field_name} must be an iterable of storage parameter names")
 
     resolved = []

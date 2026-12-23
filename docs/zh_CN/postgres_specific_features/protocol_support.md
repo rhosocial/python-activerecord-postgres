@@ -2,6 +2,14 @@
 
 本文档提供了 PostgreSQL 后端支持的 SQL 方言协议的完整矩阵，以及特定版本的功能支持。
 
+> **实时查询**：下表的静态矩阵用于阅读；当前连接实际支持情况请以 CLI 的 `info` 命令为准：
+> `rhosocial-activerecord-postgres info -o json`（连接可选，未连接时仍按构造出的方言离线计算）。
+> 其 `capabilities` 段按协议分组，每项含 `supported`/`total`/`percentage` 及 `origin`；
+> `origin` 取值 `reuse`（原样继承 core）、`override`（core 定义、后端覆写）、
+> `proprietary`（后端专有）、`not-supported`（方言未实现该协议）。
+> `suggestions` 段列出方言实现的所有 `*SuggestionSupport` 协议。
+> `server.variables` 来自 `pg_settings`。`protocols` 是 `capabilities` 的兼容别名。
+
 ## 概述
 
 PostgreSQL 方言实现了 `rhosocial.activerecord.backend.dialect.protocols` 模块中的众多协议，为数据库特定功能提供细粒度的特性检测和优雅的错误处理。
@@ -137,7 +145,7 @@ PostgreSQL 方言实现了 `rhosocial.activerecord.backend.dialect.protocols` �
 | **PostgresDataTypeSupport** | 数据类型增强 | PG 11+ | [数据类型文档](https://www.postgresql.org/docs/current/datatype.html) |
 | **PostgresFeaturesSupport** | 生成列、CTE SEARCH/CYCLE、FETCH WITH TIES | 生成列 PG 12+ | [SQL 语法文档](https://www.postgresql.org/docs/current/sql-syntax.html) |
 | **PostgresLogicalReplicationSupport** | 逻辑复制特性 | PG 10+ | [复制文档](https://www.postgresql.org/docs/current/logical-replication.html) |
-| **PostgresMaterializedViewSupport** | 物化视图（CREATE/REFRESH/ALTER/DROP、IF NOT EXISTS、CONCURRENTLY、TABLESPACE、存储参数） | PG 9.3+（CONCURRENTLY / IF NOT EXISTS：9.4+） | [物化视图 DDL 文档](https://www.postgresql.org/docs/current/sql-creatematerializedview.html) · [指南](../../ddl/materialized_view.md) |
+| **PostgresMaterializedViewSupport** | 物化视图（CREATE/REFRESH/ALTER/DROP、IF NOT EXISTS、CONCURRENTLY、TABLESPACE、存储参数） | PG 9.3+（CONCURRENTLY / IF NOT EXISTS：9.4+） | [物化视图 DDL 文档](https://www.postgresql.org/docs/current/sql-creatematerializedview.html) · [指南](../ddl/materialized_view.md) |
 | **PostgresTableSupport** | 表特定特性 | 所有版本 | [表文档](https://www.postgresql.org/docs/current/ddl.html) |
 
 ## 详细原生特性支持
@@ -150,7 +158,7 @@ PostgreSQL 分区特性超越 SQL 标准：
 
 | 特性 | 支持 | 版本 | 描述 |
 |------|------|------|------|
-| `supports_hash_partitioning()` | ✅ | ≥ 11.0 | HASH 分区方法 |
+| `supports_hash_table_partitioning()` | ✅ | ≥ 11.0 | HASH 分区方法 |
 | `supports_default_partition()` | ✅ | ≥ 11.0 | 用于不匹配行的 DEFAULT 分区 |
 | `supports_partition_key_update()` | ✅ | ≥ 11.0 | 键更新时自动行移动 |
 | `supports_concurrent_detach()` | ✅ | ≥ 14.0 | 非阻塞分区分离 |
@@ -265,8 +273,27 @@ SQL 语法层面的增强在这里——它们不属于任何一条具体的 DDL
 | `supports_pgvector_similarity_search()` | 0.1.0 | <-> 距离操作符 |
 | `supports_pgvector_ivfflat_index()` | 0.1.0 | IVFFlat 索引 |
 | `supports_pgvector_hnsw_index()` | 0.5.0 | HNSW 索引（需要 0.5.0+） |
+| `supports_pgvector_halfvec_type()` | 0.5.0 | halfvec 类型 |
+| `supports_pgvector_sparsevec_type()` | 0.7.0 | sparsevec 类型 |
+| `supports_pgvector_halfvec_operators()` | 0.7.0 | halfvec 距离与算术操作符 |
+| `supports_pgvector_sparsevec_operators()` | 0.7.0 | sparsevec 距离操作符 |
+| `supports_pgvector_vector_elementwise()` | 0.5.0 | vector 元素级乘法 |
+| `supports_pgvector_concat()` | 0.7.0 | 向量拼接 |
+| `supports_pgvector_binary_vectors()` | 0.7.0 | bit 向量与 Hamming / Jaccard 距离 |
+| `supports_pgvector_l1_distance()` | 0.7.0 | L1（`<+>`）距离 |
+| `supports_pgvector_functions()` | 0.5.0 | 向量函数族（`vector_norm`、`l2_normalize`、`subvector`） |
+| `supports_pgvector_aggregates()` | 0.5.0 | vector 的 `AVG` / `SUM` |
+| `supports_pgvector_halfvec_aggregates()` | 0.7.0 | halfvec 的 `AVG` / `SUM` |
+| `supports_pgvector_binary_quantize()` | 0.7.0 | `binary_quantize` |
+| `supports_pgvector_subvector()` | 0.7.0 | `subvector` |
+| `supports_pgvector_sparsevec_dims()` | 1.0.0 | `vector_dims(sparsevec)` |
+| `supports_pgvector_expression_index()` | 0.7.0 | 表达式索引 |
+| `supports_pgvector_iterative_scan()` | 1.0.0 | HNSW iterative scan |
+| `supports_pgvector_vacuum_progress()` | 1.0.0 | HNSW vacuum 进度 |
 
 **安装**：`CREATE EXTENSION vector;`
+
+表达式工厂、列类与索引辅助函数的说明见 **[pgvector](../plugins/pgvector.md)**。
 
 #### PostgresPostGISSupport
 
@@ -418,7 +445,7 @@ backend.introspect_and_adapt()  # 一次数据库查询获取所有信息
 dialect = backend.dialect
 
 # 所有这些都使用缓存数据
-dialect.supports_hash_partitioning()  # 使用缓存的版本
+dialect.supports_hash_table_partitioning()  # 使用缓存的版本
 dialect.supports_pgvector_hnsw_index()  # 使用缓存的扩展版本
 dialect.supports_postgis_spatial_functions()  # 使用缓存的扩展状态
 
@@ -619,4 +646,4 @@ assert new_dialect.supports_truncate_restart_identity()  # True（≥ 8.4）
 
 - [PostgreSQL 官方文档](https://www.postgresql.org/docs/current/)
 - [PostgreSQL 特性矩阵](https://www.postgresql.org/about/featurematrix/)
-- [rhosocial.activerecord 后端开发指南](../../../python-activerecord/docs/backend_development.md)
+- [rhosocial.activerecord 后端开发指南](../../../../python-activerecord/docs/zh_CN/backend/README.md)

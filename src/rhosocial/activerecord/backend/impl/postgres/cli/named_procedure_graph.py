@@ -18,6 +18,7 @@ Usage:
 from rhosocial.activerecord.backend.impl.postgres.backend import PostgresBackend
 
 from .connection import create_connection_parent_parser, resolve_connection_config_from_args
+from ._args import CliArgs
 from .output import create_provider
 
 
@@ -57,7 +58,7 @@ def handle(args):
         if backend and backend._connection:
             backend.disconnect()
 
-    is_async = getattr(args, "is_async", False)
+    is_async = CliArgs.of(args).is_async
 
     if is_async:
         async_backend = None

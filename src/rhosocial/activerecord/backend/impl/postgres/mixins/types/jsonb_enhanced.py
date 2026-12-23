@@ -5,8 +5,7 @@ PostgreSQL JSONB enhanced mixin.
 Implements the PostgresJSONBEnhancedSupport protocol.
 """
 
-import re
-from typing import Tuple, Union, TYPE_CHECKING
+from typing import Optional, Tuple, Union, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
@@ -38,18 +37,13 @@ if TYPE_CHECKING:
 #: wildcards, arithmetic, ``last`` -- has no spelling here, and
 #: :func:`_jsonpath_key_array` refuses rather than approximate it.
 #:
-#: The three alternatives are exactly PostgreSQL's lax-mode accessor syntax:
+#: The three shapes are exactly PostgreSQL's lax-mode accessor syntax:
 #: ``.key`` for an unquoted key, ``."key"`` for anything else (a space, a dash,
 #: a leading digit), and ``[0]`` for a subscript. ``$.tags[0]`` therefore
 #: translates to ``("tags", "0")``, which is what ``#> '{tags,0}'`` walks.
-_JSONPATH_ACCESSOR = re.compile(
-    r"""
-      \.\s*(?P<key>[A-Za-z_][A-Za-z0-9_]*)      # .key
-    | \.\s*"(?P<quoted>(?:[^"\\]|\\.)*)"        # ."a key with spaces"
-    | \[\s*(?P<index>[0-9]+)\s*\]              # [0]
-    """,
-    re.VERBOSE,
-)
+_JSONPATH_KEY_START = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+_JSONPATH_KEY_BODY = _JSONPATH_KEY_START + "0123456789"
+_JSONPATH_INDEX_DIGITS = "0123456789"
 
 #: Constructs a jsonpath can contain that a key array cannot express, each with
 #: the clause to use when refusing it. Looked for in this order because some of
@@ -86,12 +80,72 @@ def _describe_untranslatable_path(fragment: str) -> str:
     return f"is not a path the -> and #> operators can express: {fragment.strip()!r}"
 
 
+def _scan_jsonpath_accessor(text: str, position: int) -> Optional[Tuple[str, str, int]]:
+    """Read the accessor at ``position`` as ``(kind, text, end)``.
+
+    The three accepted shapes are the ones a key array can hold: ``.key`` (an
+    unquoted name), ``."quoted"`` (anything else, kept as written with its
+    backslash escapes) and ``[0]`` (a subscript). Whitespace is allowed around
+    the key and the subscript, as the jsonpath language allows it. ``None``
+    means the text at ``position`` is not an accessor at all.
+    """
+    if position >= len(text):
+        return None
+    marker = text[position]
+    if marker == ".":
+        index = position + 1
+        while index < len(text) and text[index].isspace():
+            index += 1
+        if index >= len(text):
+            return None
+        if text[index] == '"':
+            start = index + 1
+            index = start
+            while index < len(text):
+                char = text[index]
+                if char == "\\":
+                    # An escape consumes the next character; a backslash at
+                    # the end of the text, or before a newline, is not an
+                    # escape the accessor syntax accepts.
+                    if index + 1 >= len(text) or text[index + 1] == "\n":
+                        return None
+                    index += 2
+                    continue
+                if char == '"':
+                    return "quoted", text[start:index], index + 1
+                index += 1
+            return None
+        if text[index] in _JSONPATH_KEY_START:
+            start = index
+            index += 1
+            while index < len(text) and text[index] in _JSONPATH_KEY_BODY:
+                index += 1
+            return "key", text[start:index], index
+        return None
+    if marker == "[":
+        index = position + 1
+        while index < len(text) and text[index].isspace():
+            index += 1
+        start = index
+        while index < len(text) and text[index] in _JSONPATH_INDEX_DIGITS:
+            index += 1
+        digits = text[start:index]
+        if not digits:
+            return None
+        while index < len(text) and text[index].isspace():
+            index += 1
+        if index >= len(text) or text[index] != "]":
+            return None
+        return "index", digits, index + 1
+    return None
+
+
 def _jsonpath_accessors(text: str) -> Tuple[Tuple[str, str], ...]:
     """Walk an accessor chain into ``(kind, text)`` pairs.
 
     ``kind`` is ``"index"`` (``[0]``), ``"key"`` (``.a``) or ``"quoted"``
-    (``."a b"``), one per alternative of :data:`_JSONPATH_ACCESSOR`; ``text``
-    is the match as written, so a quoted key keeps its backslash escapes.
+    (``."a b"``), one per shape :func:`_scan_jsonpath_accessor` reads; ``text``
+    is the accessor as written, so a quoted key keeps its backslash escapes.
 
     This is the one walk both spellings of a path are built from.
     :func:`_jsonpath_key_array` takes the values, and
@@ -107,16 +161,11 @@ def _jsonpath_accessors(text: str) -> Tuple[Tuple[str, str], ...]:
     accessors = []
     position = 0
     while position < len(text):
-        accessor = _JSONPATH_ACCESSOR.match(text, position)
+        accessor = _scan_jsonpath_accessor(text, position)
         if accessor is None:
             raise ValueError(_describe_untranslatable_path(text[position:]))
-        position = accessor.end()
-        if accessor.group("index") is not None:
-            accessors.append(("index", accessor.group("index")))
-        elif accessor.group("key") is not None:
-            accessors.append(("key", accessor.group("key")))
-        else:
-            accessors.append(("quoted", accessor.group("quoted")))
+        kind, value, position = accessor
+        accessors.append((kind, value))
     return tuple(accessors)
 
 
@@ -267,6 +316,52 @@ def _canonical_jsonpath(path: str) -> str:
     return f'$."{literal}"'
 
 
+def _jsonpath_arrow_chain(path: str) -> Tuple[Tuple[str, Union[str, int]], ...]:
+    """Translate a jsonpath into the key/subscript chain the ``->`` operators walk.
+
+    The arrow operators read a *key name*, not a jsonpath: ``data->>'$.name'``
+    looks up a key literally named ``$.name`` and returns NULL on every server.
+    The standard ``build_json_path`` helper produces rooted jsonpaths, so ARROW
+    mode has to split them into segments before rendering. Each segment is
+    ``("key", name)`` or ``("index", n)``; the last one carries the node's
+    ``->`` / ``->>`` operation and the earlier ones are always ``->``.
+
+    Raises:
+        ValueError: For an empty path, a jsonpath variable, a longer rootless
+            chain, or a construct the arrow operators cannot express. The
+            message is a clause ready for an ``UnsupportedFeatureError``.
+    """
+    text = path.strip()
+    if not text:
+        raise ValueError("is empty")
+
+    rootless = not text.startswith("$")
+    if rootless:
+        if text[0] not in ".[":
+            text = "." + text
+    else:
+        text = text[1:].lstrip()
+        if text and text[0] not in ".[":
+            raise ValueError("uses a jsonpath variable")
+
+    accessors = _jsonpath_accessors(text)
+    chain: list = []
+    for kind, raw in accessors:
+        if kind == "index":
+            chain.append(("index", int(raw)))
+        elif kind == "quoted":
+            chain.append(("key", raw.replace('\\"', '"').replace("\\\\", "\\")))
+        else:
+            chain.append(("key", raw))
+
+    if rootless and len(chain) != 1:
+        raise ValueError(
+            "omits the root $, which the arrow operators read the same way "
+            "only for a single accessor"
+        )
+    return tuple(chain)
+
+
 class PostgresJSONBEnhancedMixin:
     """Mixin for PostgreSQL enhanced JSONB support.
 
@@ -294,39 +389,16 @@ class PostgresJSONBEnhancedMixin:
     that returns the wrong answer instead of an error.
     """
 
-    #: The JSON functions this backend declares, each with the version that
-    #: introduced it, so :meth:`supports_json_function` never claims a function
-    #: the server does not have. Before 12.0 the ``jsonb_path_query_*`` family
-    #: does not exist at all -- that is the entire reason for the second
-    #: spelling of a path below -- and the probe answered from a flat set with
-    #: no version in it, so it claimed all three on a 9.6 server.
-    #:
-    #: ``#>`` and ``#>>`` are deliberately absent: they are operators, and a
-    #: probe that takes a function name should not answer about one.
-    _JSON_FUNCTIONS_BY_VERSION = (
-        ((9, 3, 0), ("json_extract_path",)),
-        ((9, 4, 0), ("jsonb_extract_path",)),
-        ((9, 5, 0), ("json_extract_path_text",)),
-        (
-            (12, 0, 0),
-            ("jsonb_path_query", "jsonb_path_query_array", "jsonb_path_query_first"),
-        ),
-    )
+    # A support switch takes no argument, so the version table this class used
+    # to answer per function name is gone. The two facts the formatter acts on
+    # are the switches it calls -- :meth:`supports_json_path` (the ``->`` and
+    # ``#>`` operators, 9.3) and :meth:`supports_sql_json_path` (the
+    # ``jsonb_path_query_*`` family, 12.0) -- so a server's version reaches the
+    # renderer through those, not through a function-name list. ``#>`` and
+    # ``#>>`` are operators, so no function switch ever spoke for them.
 
-    def supports_json_function(self, function_name: str) -> bool:
-        """Whether a named JSON function exists on this server.
-
-        Gated per function rather than as one set, because the names did not
-        arrive together: ``json_extract_path`` is 9.3, ``jsonb_extract_path``
-        is 9.4, ``json_extract_path_text`` is 9.5 and the ``jsonb_path_query_*``
-        family is 12.0. A server has some of these and not others.
-        """
-        wanted = function_name.lower()
-        return any(
-            wanted in {name.lower() for name in names}
-            for introduced, names in self._JSON_FUNCTIONS_BY_VERSION
-            if self.version_at_least(introduced)
-        )
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def format_json_expression(self, expr: "JSONPathNode") -> Tuple[str, tuple]:
         """Render a JSON path access according to the expression's mode.
@@ -367,7 +439,7 @@ class PostgresJSONBEnhancedMixin:
                 server older than 12.0. Both are refusals of something the
                 server cannot do -- never of something it can.
         """
-        from rhosocial.activerecord.backend.expression.advanced_functions import JSONPathMode
+        from rhosocial.activerecord.backend.expression.functions import JSONPathMode
 
         mode: JSONPathMode = expr.mode
 
@@ -377,6 +449,59 @@ class PostgresJSONBEnhancedMixin:
         # AUTO and FUNCTION both render the path form: the path argument is a
         # jsonpath, which the arrow operators cannot consume.
         return self._format_json_path_expression(expr)
+
+    def format_json_arrow_expression(self, expr: "JSONPathNode") -> Tuple[str, tuple]:
+        """Render ``->`` / ``->>`` from a path *chain*, never from a jsonpath.
+
+        The core formatter emits a single operator with ``expr.path`` as a
+        literal key. That is correct for a raw key but wrong for the rooted
+        jsonpath the standard helpers build: ``$.name`` would be read as a key
+        literally named ``$.name`` and yield NULL. PostgreSQL spells a walk as
+        one operator per segment (``data->'profile'->>'name'``), with a numeric
+        subscript for an array step (``data->'tags'->0``).
+
+        A path a chain cannot express -- a filter, a wildcard, ``last``, a
+        variable -- is refused with a named error rather than rendered into
+        SQL that quietly reads the wrong key.
+        """
+        from rhosocial.activerecord.backend.expression.bases import BaseExpression
+
+        if not self.supports_json_arrow_operators():
+            raise UnsupportedFeatureError(
+                self.name,
+                "JSON arrow operators (-> / ->>)",
+                "This PostgreSQL is older than 9.3, which added the arrow "
+                "operators. Use the default path mode instead.",
+            )
+
+        if isinstance(expr.column, BaseExpression):
+            col_sql, params = expr.column.to_sql()
+        else:
+            col_sql, params = self.format_identifier(str(expr.column)), ()
+
+        try:
+            chain = _jsonpath_arrow_chain(expr.path)
+        except ValueError as exc:
+            raise UnsupportedFeatureError(
+                self.name,
+                "this JSON path in ARROW mode",
+                f"The arrow operators walk keys and array subscripts; this path "
+                f"{exc}. Use the default path mode, which renders the SQL/JSON "
+                f"path form and can express filters and wildcards.",
+            ) from None
+
+        pieces = []
+        for position, (kind, value) in enumerate(chain):
+            operator = expr.operation if position == len(chain) - 1 else "->"
+            if kind == "index":
+                pieces.append(f"{operator}{value}")
+            else:
+                pieces.append(f"{operator}'{self.escape_sql_string(value)}'")
+
+        sql = col_sql + "".join(pieces)
+        if expr.alias:
+            sql = f"{sql} AS {self.format_identifier(expr.alias)}"
+        return sql, params
 
     def _format_json_path_expression(self, expr: "JSONPathNode") -> Tuple[str, tuple]:
         """Render the path form, in whichever spelling this server has.
@@ -396,7 +521,7 @@ class PostgresJSONBEnhancedMixin:
         itself on 12.0+, and as one bound element per key before that -- so a
         document-driven path cannot alter the statement's shape either way.
         """
-        from rhosocial.activerecord.backend.expression import bases
+        from rhosocial.activerecord.backend.expression.bases import BaseExpression
 
         if not self.supports_json_path():
             raise UnsupportedFeatureError(
@@ -408,7 +533,7 @@ class PostgresJSONBEnhancedMixin:
                 "Python instead.",
             )
 
-        if isinstance(expr.column, bases.BaseExpression):
+        if isinstance(expr.column, BaseExpression):
             col_sql, col_params = expr.column.to_sql()
         else:
             col_sql, col_params = self.format_identifier(str(expr.column)), ()
@@ -470,12 +595,22 @@ class PostgresJSONBEnhancedMixin:
                 f"e.g. '$.a'.",
             ) from None
 
+        if expr.inline_path:
+            # A functional index cannot carry a bind parameter. Callers that
+            # build a DDL expression opt in; the path is escaped here rather
+            # than parameterized, and the choice is explicit on the node.
+            path_sql = f"'{self.escape_sql_string(path)}'::jsonpath"
+            params: tuple = ()
+        else:
+            path_sql = f"{placeholder}::jsonpath"
+            params = (path,)
+
         value_sql = (
-            f"jsonb_path_query_first(({col_sql})::jsonb, {placeholder}::jsonpath)"
+            f"jsonb_path_query_first(({col_sql})::jsonb, {path_sql})"
         )
         if expr.operation == "->>":
-            return f"({value_sql} #>> '{{}}')", (path,)
-        return value_sql, (path,)
+            return f"({value_sql} #>> '{{}}')", params
+        return value_sql, params
 
     def _format_key_path_expression(
         self, col_sql: str, expr: "JSONPathNode"
@@ -530,11 +665,21 @@ class PostgresJSONBEnhancedMixin:
             ) from None
 
         if keys:
-            placeholder = self.get_parameter_placeholder()
-            array_sql = "ARRAY[{}]::text[]".format(
-                ", ".join(f"{placeholder}::text" for _ in keys)
-            )
-            params = keys
+            if expr.inline_path:
+                # See ``_format_sql_json_path_expression``: DDL positions need
+                # a literal, and the caller chose that explicitly.
+                array_sql = "ARRAY[{}]::text[]".format(
+                    ", ".join(
+                        f"'{self.escape_sql_string(key)}'::text" for key in keys
+                    )
+                )
+                params = ()
+            else:
+                placeholder = self.get_parameter_placeholder()
+                array_sql = "ARRAY[{}]::text[]".format(
+                    ", ".join(f"{placeholder}::text" for _ in keys)
+                )
+                params = tuple(keys)
         else:
             # The root. No key to bind, and '{}' is an empty text[] literal, so
             # there is nothing here a caller could have influenced.

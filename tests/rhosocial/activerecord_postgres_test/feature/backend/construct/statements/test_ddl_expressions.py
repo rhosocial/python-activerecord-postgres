@@ -14,21 +14,21 @@ from rhosocial.activerecord.backend.expression.objects import MaterializedView, 
 from rhosocial.activerecord.backend.expression import (
     Column,
     FunctionCall,
-    Literal,
-    RawSQL,
+    Parameter,
     ColumnNotNullConstraint,
 )
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnDefinition,
     CreateTableStatement,
-    PartitionClause,
-    PartitionStrategy,
+    PartitionByHashClause,
+    PartitionByListClause,
+    PartitionByRangeClause,
 )
 from rhosocial.activerecord.backend.impl.dummy.backend import DummyDialect
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresPartitionValue,
-    PostgresRefreshMaterializedViewPgStatement,
+    PostgresRefreshMaterializedViewStatement,
     PostgresCommentOnStatement,
     PostgresCreatePartitionStatement,
     PostgresDetachPartitionStatement,
@@ -52,7 +52,7 @@ from rhosocial.activerecord.backend.impl.postgres.mixins.dml.extended_statistics
 )
 
 class TestRefreshMaterializedViewExpression:
-    """Test PostgresRefreshMaterializedViewPgStatement."""
+    """Test PostgresRefreshMaterializedViewStatement."""
 
     @pytest.fixture
     def dialect(self):
@@ -60,7 +60,7 @@ class TestRefreshMaterializedViewExpression:
 
     def test_basic_refresh(self, dialect):
         """Test basic REFRESH MATERIALIZED VIEW statement."""
-        expr = PostgresRefreshMaterializedViewPgStatement(
+        expr = PostgresRefreshMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, "monthly_sales_summary"),
         )
@@ -70,7 +70,7 @@ class TestRefreshMaterializedViewExpression:
 
     def test_refresh_with_schema(self, dialect):
         """Test REFRESH MATERIALIZED VIEW with schema."""
-        expr = PostgresRefreshMaterializedViewPgStatement(
+        expr = PostgresRefreshMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, "monthly_sales_summary", schema_name="analytics"),
         )
@@ -81,7 +81,7 @@ class TestRefreshMaterializedViewExpression:
     def test_refresh_concurrently_pg13(self):
         """Test CONCURRENTLY refresh requires PG 9.4+."""
         dialect_pg93 = PostgresDialect(version=(9, 3, 0))
-        expr = PostgresRefreshMaterializedViewPgStatement(
+        expr = PostgresRefreshMaterializedViewStatement(
             dialect=dialect_pg93,
             view=MaterializedView(dialect_pg93, "monthly_sales_summary"),
             concurrently=True,
@@ -94,7 +94,7 @@ class TestRefreshMaterializedViewExpression:
 
     def test_refresh_concurrently_pg94(self, dialect):
         """Test CONCURRENTLY refresh with PG 9.4+."""
-        expr = PostgresRefreshMaterializedViewPgStatement(
+        expr = PostgresRefreshMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, "monthly_sales_summary"),
             concurrently=True,
@@ -106,7 +106,7 @@ class TestRefreshMaterializedViewExpression:
     def test_refresh_no_data_pg93(self):
         """Test WITH NO DATA on the PG 9.3 baseline."""
         dialect_pg93 = PostgresDialect(version=(9, 3, 0))
-        expr = PostgresRefreshMaterializedViewPgStatement(
+        expr = PostgresRefreshMaterializedViewStatement(
             dialect=dialect_pg93,
             view=MaterializedView(dialect_pg93, "monthly_sales_summary"),
             no_data=True,
@@ -117,7 +117,7 @@ class TestRefreshMaterializedViewExpression:
 
     def test_refresh_no_data_pg94(self, dialect):
         """Test WITH NO DATA with PG 9.4+."""
-        expr = PostgresRefreshMaterializedViewPgStatement(
+        expr = PostgresRefreshMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, "monthly_sales_summary"),
             no_data=True,
@@ -128,7 +128,7 @@ class TestRefreshMaterializedViewExpression:
 
     def test_refresh_concurrently_and_no_data(self, dialect):
         """Test CONCURRENTLY with WITH NO DATA."""
-        expr = PostgresRefreshMaterializedViewPgStatement(
+        expr = PostgresRefreshMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, "monthly_sales_summary"),
             concurrently=True,
@@ -264,9 +264,8 @@ class TestPartitionedTableCreation:
                     constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))],
                 ),
             ],
-            partition=PartitionClause(
+            partition=PartitionByRangeClause(
                 dialect=dialect,
-                method=PartitionStrategy.RANGE,
                 keys=[Column(dialect, "created_at")],
             ),
         )
@@ -294,9 +293,8 @@ class TestPartitionedTableCreation:
                     ],
                 ),
             ],
-            partition=PartitionClause(
+            partition=PartitionByListClause(
                 dialect=dialect,
-                method=PartitionStrategy.LIST,
                 keys=[Column(dialect, "status")],
             ),
         )
@@ -318,9 +316,8 @@ class TestPartitionedTableCreation:
                     constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))],
                 )
             ],
-            partition=PartitionClause(
+            partition=PartitionByHashClause(
                 dialect=dialect,
-                method=PartitionStrategy.HASH,
                 keys=[Column(dialect, "tenant_id")],
             ),
         )
@@ -341,9 +338,8 @@ class TestPartitionedTableCreation:
                     constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))],
                 )
             ],
-            partition=PartitionClause(
+            partition=PartitionByHashClause(
                 dialect=dialect,
-                method=PartitionStrategy.HASH,
                 keys=[Column(dialect, "tenant_id")],
             ),
         )
@@ -365,9 +361,8 @@ class TestPartitionedTableCreation:
                     constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))],
                 )
             ],
-            partition=PartitionClause(
+            partition=PartitionByRangeClause(
                 dialect=dialect,
-                method=PartitionStrategy.RANGE,
                 keys=[Column(dialect, "created_at")],
             ),
         )
@@ -376,19 +371,17 @@ class TestPartitionedTableCreation:
             expr.to_sql()
 
     def test_key_partitioning_is_rejected(self, dialect):
-        """Generic PartitionClause rejects non-core KEY partitioning."""
-        with pytest.raises(TypeError, match="PartitionStrategy"):
-            PartitionClause(
-                dialect=dialect,
-                method="KEY",
-                keys=[Column(dialect, "id")],
-            )
+        """A strategy is fixed by the clause class; KEY has no clause node."""
+        assert PartitionByRangeClause(dialect, [Column(dialect, "id")]).method == "RANGE"
+        assert PartitionByListClause(dialect, [Column(dialect, "id")]).method == "LIST"
+        assert PartitionByHashClause(dialect, [Column(dialect, "id")]).method == "HASH"
+        with pytest.raises(TypeError):
+            PartitionByRangeClause(dialect, [Column(dialect, "id")], method="KEY")
 
     def test_partition_clause_is_the_generic_clause(self, dialect):
-        """PostgreSQL uses core's PartitionClause; it adds no field of its own."""
-        clause = PartitionClause(
+        """PostgreSQL uses core's strategy clause; it adds no field of its own."""
+        clause = PartitionByRangeClause(
             dialect=dialect,
-            method=PartitionStrategy.RANGE,
             keys=[Column(dialect, "created_at")],
         )
         sql, params = clause.to_sql()
@@ -407,9 +400,8 @@ class TestPartitionedTableCreation:
                     constraints=[ColumnConstraint(dialect, branch=ColumnNotNullConstraint(dialect))],
                 )
             ],
-            partition=PartitionClause(
+            partition=PartitionByRangeClause(
                 dialect=dialect,
-                method=PartitionStrategy.RANGE,
                 keys=[Column(dialect, "created_at")],
             ),
         )
@@ -417,18 +409,16 @@ class TestPartitionedTableCreation:
         assert "PARTITION BY RANGE" in sql
 
     def test_partition_clause_rejects_cross_dialect_key(self, dialect):
-        clause = PartitionClause(
+        clause = PartitionByRangeClause(
             dialect,
-            PartitionStrategy.RANGE,
             [Column(DummyDialect(), "created_at")],
         )
         with pytest.raises(ValueError, match="same dialect|PostgreSQL dialect"):
             clause.to_sql()
 
     def test_create_partition_rejects_cross_dialect_clause(self, dialect):
-        clause = PartitionClause(
+        clause = PartitionByHashClause(
             DummyDialect(),
-            PartitionStrategy.HASH,
             [Column(DummyDialect(), "bucket")],
         )
         with pytest.raises(ValueError, match="same dialect"):
@@ -459,9 +449,8 @@ class TestPartitionedTableCreation:
                 ),
                 ColumnDefinition(dialect, "payload", TextType(dialect=dialect)),
             ],
-            partition=PartitionClause(
+            partition=PartitionByRangeClause(
                 dialect=dialect,
-                method=PartitionStrategy.RANGE,
                 keys=[Column(dialect, "tenant_id"), Column(dialect, "created_at")],
             ),
         )
@@ -472,9 +461,8 @@ class TestPartitionedTableCreation:
         assert params == ()
 
     def test_multi_column_list_partitioned_parent_table_rejected(self, dialect):
-        clause = PartitionClause(
+        clause = PartitionByListClause(
             dialect=dialect,
-            method=PartitionStrategy.LIST,
             keys=[Column(dialect, "region"), Column(dialect, "status")],
         )
 
@@ -482,9 +470,8 @@ class TestPartitionedTableCreation:
             clause.to_sql()
 
     def test_child_multi_column_list_partition_clause_rejected(self, dialect):
-        clause = PartitionClause(
+        clause = PartitionByListClause(
             dialect=dialect,
-            method=PartitionStrategy.LIST,
             keys=[Column(dialect, "region"), Column(dialect, "status")],
         )
         expr = PostgresCreatePartitionStatement(
@@ -498,6 +485,53 @@ class TestPartitionedTableCreation:
 
         with pytest.raises(ValueError, match="exactly one key expression"):
             expr.to_sql()
+
+    @pytest.mark.parametrize(
+        ("clause_type", "method", "bounds"),
+        [
+            (PartitionByRangeClause, "RANGE", {"from": "2026-01-01", "to": "2027-01-01"}),
+            (PartitionByListClause, "LIST", {"values": ["eu"]}),
+            (PartitionByHashClause, "HASH", {"modulus": 2, "remainder": 0}),
+        ],
+    )
+    def test_multi_column_keys_rendering_by_strategy(self, dialect, clause_type, method, bounds):
+        """Multi-column partition keys: RANGE and HASH render both columns.
+
+        A clause renders every key it carries in order, whether the clause
+        stands alone, rides a CREATE TABLE or is the nested clause of a child
+        partition. PostgreSQL's LIST grammar accepts exactly one key
+        expression, so the two-key LIST case is the refusal, not a rendering.
+        """
+        expected = 'PARTITION BY %s ("tenant_id", "created_at")' % method
+        keys = [Column(dialect, "tenant_id"), Column(dialect, "created_at")]
+        if method == "LIST":
+            with pytest.raises(ValueError, match="exactly one key expression"):
+                clause_type(dialect=dialect, keys=keys).to_sql()
+            return
+        sql, params = clause_type(dialect=dialect, keys=keys).to_sql()
+        assert sql == " " + expected
+        assert params == ()
+
+        # The same keys render on a CREATE TABLE and on a nested child clause.
+        table_sql, table_params = CreateTableStatement(
+            dialect=dialect,
+            table=Table(dialect, "tenanted_events"),
+            columns=[ColumnDefinition(dialect, "tenant_id", BigIntType(dialect=dialect))],
+            partition=clause_type(dialect=dialect, keys=keys),
+        ).to_sql()
+        assert expected in table_sql
+        assert table_params == ()
+
+        child_sql, child_params = PostgresCreatePartitionStatement(
+            dialect,
+            "tenanted_events_p0",
+            "tenanted_events",
+            method,
+            bounds,
+            partition_clause=clause_type(dialect=dialect, keys=keys),
+        ).to_sql()
+        assert expected in child_sql
+        assert child_params == ()
 
 
 class TestPartitionValue:
@@ -554,7 +588,7 @@ class TestPartitionValue:
         expr = PostgresPartitionValue(
             dialect,
             FunctionCall(
-                dialect, "DATE_TRUNC", Literal(dialect, "month", inline=True)
+                dialect, "DATE_TRUNC", Parameter(dialect, "month", inline=True)
             ),
         )
         assert expr.to_sql() == ("DATE_TRUNC('month')", ())
@@ -567,15 +601,15 @@ class TestPartitionValue:
         """
         expr = PostgresPartitionValue(
             dialect,
-            FunctionCall(dialect, "DATE_TRUNC", Literal(dialect, "month")),
+            FunctionCall(dialect, "DATE_TRUNC", Parameter(dialect, "month")),
         )
         with pytest.raises(ValueError, match="must not contain bind parameters"):
             expr.to_sql()
 
-    def test_partition_value_rejects_parameterized_raw_sql(self, dialect):
+    def test_partition_value_rejects_parameterized_fragment(self, dialect):
         expr = PostgresPartitionValue(
             dialect,
-            RawSQL(dialect, "DATE %s", ("2024-01-01",)),
+            FunctionCall(dialect, "DATE", Parameter(dialect, "2024-01-01")),
         )
         with pytest.raises(ValueError, match="must not contain bind parameters"):
             expr.to_sql()
@@ -589,9 +623,10 @@ class TestPartitionValue:
         lambda dialect: Column(dialect, "created_at"),
         lambda dialect: FunctionCall(dialect, "DATE", Column(dialect, "created_at")),
     ])
-    def test_partition_value_rejects_unsafe_expression(self, dialect, expression_factory):
-        with pytest.raises(TypeError, match="FunctionCall, Literal, or RawSQL"):
-            PostgresPartitionValue(dialect, expression_factory(dialect))
+    def test_partition_value_accepts_typed_expression(self, dialect, expression_factory):
+        sql, params = PostgresPartitionValue(dialect, expression_factory(dialect)).to_sql()
+        assert sql
+        assert params == ()
 
     def test_default_partition_value_requires_pg11(self):
         dialect = PostgresDialect(version=(10, 0, 0))
@@ -792,9 +827,8 @@ class TestCreatePartitionExpression:
         assert "IN ('MINVALUE', 'MAXVALUE', 'DEFAULT')" in sql
 
     def test_child_partition_clause_order_and_schemas(self, dialect):
-        clause = PartitionClause(
+        clause = PartitionByHashClause(
             dialect,
-            PartitionStrategy.HASH,
             [Column(dialect, "bucket")],
         )
         expr = PostgresCreatePartitionStatement(
@@ -819,10 +853,9 @@ class TestCreatePartitionExpression:
         assert params == ()
 
     def test_create_partition_rejects_nested_parameters(self, dialect):
-        clause = PartitionClause(
+        clause = PartitionByHashClause(
             dialect,
-            PartitionStrategy.HASH,
-            [RawSQL(dialect, "bucket %s", (1,))],
+            [FunctionCall(dialect, "bucket", Parameter(dialect, 1))],
         )
         expr = PostgresCreatePartitionStatement(
             dialect,
@@ -830,7 +863,7 @@ class TestCreatePartitionExpression:
             "events",
             "RANGE",
             {
-                "from": RawSQL(dialect, "DATE %s", ("2026-01-01",)),
+                "from": FunctionCall(dialect, "DATE", Parameter(dialect, "2026-01-01")),
                 "to": "MAXVALUE",
             },
             partition_clause=clause,
@@ -839,10 +872,9 @@ class TestCreatePartitionExpression:
             expr.to_sql()
 
     def test_create_partition_literals_are_inlined(self, dialect):
-        clause = PartitionClause(
+        clause = PartitionByHashClause(
             dialect,
-            PartitionStrategy.HASH,
-            [FunctionCall(dialect, "LOWER", Literal(dialect, "bucket", inline=True))],
+            [FunctionCall(dialect, "LOWER", Parameter(dialect, "bucket", inline=True))],
         )
         expr = PostgresCreatePartitionStatement(
             dialect,
@@ -850,8 +882,8 @@ class TestCreatePartitionExpression:
             "events",
             "RANGE",
             {
-                "from": Literal(dialect, "2026-01-01", inline=True),
-                "to": Literal(dialect, "2027-01-01", inline=True),
+                "from": Parameter(dialect, "2026-01-01", inline=True),
+                "to": Parameter(dialect, "2027-01-01", inline=True),
             },
             partition_clause=clause,
         )
@@ -872,7 +904,7 @@ class TestCreatePartitionExpression:
             {
                 "values": [
                     FunctionCall(
-                        dialect, "LOWER", Literal(dialect, "ACTIVE", inline=True)
+                        dialect, "LOWER", Parameter(dialect, "ACTIVE", inline=True)
                     )
                 ]
             },
@@ -1142,9 +1174,9 @@ class TestAttachPartitionExpression:
             "events",
             "RANGE",
             {
-                "from": Literal(dialect, "2026-01-01", inline=True),
+                "from": Parameter(dialect, "2026-01-01", inline=True),
                 "to": FunctionCall(
-                    dialect, "DATE_TRUNC", Literal(dialect, "year", inline=True)
+                    dialect, "DATE_TRUNC", Parameter(dialect, "year", inline=True)
                 ),
             },
         )

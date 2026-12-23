@@ -21,7 +21,9 @@ from rhosocial.activerecord.relation.async_descriptors import (
 
 class AsyncUser(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
     """Async User model."""
-    __table_name__ = "users"
+    @classmethod
+    def table_name(cls):
+        return "users"
 
     username: str
     email: str
@@ -38,7 +40,9 @@ class AsyncUser(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
 
 class AsyncPost(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
     """Async Post model."""
-    __table_name__ = "posts"
+    @classmethod
+    def table_name(cls):
+        return "posts"
 
     user_id: int
     title: str
@@ -57,7 +61,9 @@ class AsyncPost(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
 
 class AsyncComment(IntegerPKMixin, TimestampMixin, AsyncActiveRecord):
     """Async Comment model."""
-    __table_name__ = "comments"
+    @classmethod
+    def table_name(cls):
+        return "comments"
 
     post_id: int
     user_id: int

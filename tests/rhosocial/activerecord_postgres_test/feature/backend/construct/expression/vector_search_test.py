@@ -6,7 +6,7 @@ connection) and assert on the generated SQL, so they run without a server.
 """
 import pytest
 
-from rhosocial.activerecord.backend.expression import Column, Literal, predicates
+from rhosocial.activerecord.backend.expression import Column, Parameter, predicates
 from rhosocial.activerecord.backend.impl.postgres.functions import (
     create_vector_index,
     vector_distance,
@@ -39,12 +39,14 @@ class TestVectorSearch:
         assert "SELECT \"content\", \"tenant\"" in sql
         assert 'AS "cosine_distance"' in sql
         assert 'AS "cosine_similarity"' in sql
+        # 1 - distance must parenthesize the distance operator.
+        assert '- ("embedding" <=>' in sql
         assert "LIMIT %s" in sql and params[-1] == 3
 
     def test_where_filter(self, postgres_dialect):
         tenant_pred = predicates.ComparisonPredicate(
             postgres_dialect, "=", Column(postgres_dialect, "tenant"),
-            Literal(postgres_dialect, "acme"),
+            Parameter(postgres_dialect, "acme"),
         )
         expr = vector_search(
             postgres_dialect, "documents", [1.0, 0.5, 0.2],
@@ -73,14 +75,15 @@ class TestVectorSearch:
         assert "<#>" in sql
 
     def test_ip_metric_with_similarity_requested(self, postgres_dialect):
-        """ip metric has no 1-distance similarity alias, so none is added."""
+        """ip now renders the positive inner product instead of silently skipping."""
         expr = vector_search(
             postgres_dialect, "documents", [0.1, 0.2, 0.9],
             metric="ip", columns=["content"], include_similarity=True,
         )
         sql, params = expr.to_sql()
         assert 'AS "inner_product"' in sql
-        assert "similarity" not in sql
+        assert 'AS "inner_product_similarity"' in sql
+        assert ") * %s AS" in sql and -1 in params
 
     def test_include_distance_false(self, postgres_dialect):
         expr = vector_search(
@@ -100,11 +103,41 @@ class TestVectorSearch:
 
     def test_invalid_metric(self, postgres_dialect):
         with pytest.raises(ValueError, match="Unsupported vector metric"):
-            vector_search(postgres_dialect, "documents", [1.0], metric="hamming")
+            vector_search(postgres_dialect, "documents", [1.0], metric="bad").to_sql()
+
+    def test_bit_hamming_metric(self, postgres_dialect):
+        expr = vector_search(
+            postgres_dialect, "documents", "101", metric="hamming",
+            kind="bit", dimensions=3, columns=["content"],
+        )
+        sql, params = expr.to_sql()
+        assert "<~>" in sql
+        assert 'AS "hamming_distance"' in sql
+        assert "%s::BIT(3)" in sql
+
+    def test_similarity_without_form_raises(self, postgres_dialect):
+        with pytest.raises(ValueError, match="has no similarity form"):
+            vector_search(
+                postgres_dialect, "documents", [1.0], metric="l1",
+                include_similarity=True,
+            ).to_sql()
+
+    def test_halfvec_kind(self, postgres_dialect):
+        expr = vector_search(
+            postgres_dialect, "documents", [0.1, 0.2], kind="halfvec",
+        )
+        sql, params = expr.to_sql()
+        assert "%s::HALFVEC(2)" in sql
+
+    def test_invalid_kind(self, postgres_dialect):
+        with pytest.raises(ValueError, match="Unsupported pgvector kind"):
+            vector_search(
+                postgres_dialect, "documents", [1.0], kind="bad",
+            ).to_sql()
 
     def test_non_positive_top_k(self, postgres_dialect):
         with pytest.raises(ValueError, match="top_k must be positive"):
-            vector_search(postgres_dialect, "documents", [1.0], top_k=0)
+            vector_search(postgres_dialect, "documents", [1.0], top_k=0).to_sql()
 
 
 class TestVectorDistance:
@@ -125,7 +158,7 @@ class TestVectorDistance:
 
     def test_invalid_metric(self, postgres_dialect):
         with pytest.raises(ValueError, match="Unsupported vector metric"):
-            vector_distance(postgres_dialect, "embedding", [1.0], metric="bad")
+            vector_distance(postgres_dialect, "embedding", [1.0], metric="bad").to_sql()
 
 
 class TestCreateVectorIndex:
@@ -190,9 +223,73 @@ class TestCreateVectorIndex:
     def test_invalid_metric(self, postgres_dialect):
         with pytest.raises(ValueError, match="Unsupported vector metric"):
             create_vector_index(postgres_dialect, "documents", "embedding",
-                                metric="hamming")
+                                metric="hamming").to_sql()
 
     def test_invalid_index_type(self, postgres_dialect):
         with pytest.raises(ValueError, match="Unsupported vector index type"):
             create_vector_index(postgres_dialect, "documents", "embedding",
-                                index_type="btree")
+                                index_type="btree").to_sql()
+
+    def test_halfvec_l1_opclass(self, postgres_dialect):
+        expr = create_vector_index(
+            postgres_dialect, "documents", "embedding",
+            metric="l1", index_type="hnsw", kind="halfvec",
+        )
+        sql, params = expr.to_sql()
+        assert "halfvec_l1_ops" in sql
+
+    def test_bit_hamming_opclass(self, postgres_dialect):
+        expr = create_vector_index(
+            postgres_dialect, "documents", "embedding",
+            metric="hamming", index_type="hnsw", kind="bit",
+        )
+        sql, params = expr.to_sql()
+        assert "bit_hamming_ops" in sql
+
+    def test_bit_jaccard_ivfflat_is_refused(self, postgres_dialect):
+        with pytest.raises(ValueError, match="does not support"):
+            create_vector_index(
+                postgres_dialect, "documents", "embedding",
+                metric="jaccard", index_type="ivfflat", kind="bit",
+            ).to_sql()
+
+    def test_sparsevec_ivfflat_is_refused(self, postgres_dialect):
+        with pytest.raises(ValueError, match="does not support"):
+            create_vector_index(
+                postgres_dialect, "documents", "embedding",
+                metric="l2", index_type="ivfflat", kind="sparsevec",
+            ).to_sql()
+
+    def test_expression_index_binary_quantize(self, postgres_dialect):
+        from rhosocial.activerecord.backend.expression import Column
+        from rhosocial.activerecord.backend.impl.postgres.functions import (
+            binary_quantize,
+        )
+
+        expr = binary_quantize(
+            postgres_dialect, Column(postgres_dialect, "embedding"),
+            bit_dimensions=3,
+        )
+        index = create_vector_index(
+            postgres_dialect, "documents", expr,
+            metric="hamming", index_type="hnsw", kind="bit",
+        )
+        sql, params = index.to_sql()
+        assert (
+            'USING HNSW ((BINARY_QUANTIZE("embedding")::BIT(3)) '
+            "bit_hamming_ops)"
+        ) in sql
+
+    def test_partial_index_and_concurrent(self, postgres_dialect):
+        from rhosocial.activerecord.backend.expression import Column, Parameter, predicates
+
+        expr = create_vector_index(
+            postgres_dialect, "documents", "embedding",
+            metric="l2", where=predicates.ComparisonPredicate(
+                postgres_dialect, "=", Column(postgres_dialect, "tenant"),
+                Parameter(postgres_dialect, "acme"),
+            ), concurrent=True,
+        )
+        sql, params = expr.to_sql()
+        assert "CREATE INDEX CONCURRENTLY" in sql
+        assert 'WHERE "tenant" = %s' in sql

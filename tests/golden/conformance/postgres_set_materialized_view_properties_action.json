@@ -1,0 +1,1 @@
+{"kind":"postgres_set_materialized_view_properties_action","params":{"properties":{"x":"y"},"allow_unlisted_storage_parameters":true}}

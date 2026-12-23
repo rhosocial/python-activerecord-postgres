@@ -16,11 +16,14 @@ this formatter is the only place in the backend that writes the keyword.
 from typing import Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover
-    from ..expression.status import PostgresShowStatement
+    from ..expression.statements.status import PostgresShowStatement
 
 
 class PostgresShowMixin:
     """Renders ``SHOW <parameter>``."""
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def format_postgres_show_statement(
         self, expr: "PostgresShowStatement"

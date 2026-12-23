@@ -35,9 +35,10 @@ backend.introspect_and_adapt()  # detect server version + installed extensions
 
 本后端特有的注意点：
 
-- `PostgresConnectionConfig` 接受 PostgreSQL/libpq 风格的选项（`sslmode`、`search_path`、
-  `default_schema`、`application_name`、`target_session_attrs`、`connect_timeout`、`service` 等）。
-  当迁移面向非 `public` schema 时，设置 `search_path` / `default_schema` 很有价值。参见
+- `PostgresConnectionConfig` 接受 PostgreSQL/libpq 风格的选项（`sslmode`、`application_name`、
+  `target_session_attrs`、`connect_timeout`、`service` 等），以及 `default_schema`：当模型自身
+  未声明 `schema_name()` 时，用它限定 SQL 中的对象引用。迁移面向非 `public` schema 时可设置
+  `default_schema`；未配置时生成的 SQL 不带 schema 限定。参见
   [连接配置](../installation_and_configuration/configuration.md)。
 - 连接以驱动层 autocommit 运行；事务边界由框架显式管理。你**不需要**自己在迁移组外层开启事务——
   `run_migration_group` 会处理（§2）。

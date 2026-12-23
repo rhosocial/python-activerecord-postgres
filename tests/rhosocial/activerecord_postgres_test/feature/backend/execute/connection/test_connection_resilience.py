@@ -25,6 +25,7 @@ import logging
 
 from rhosocial.activerecord.backend.impl.postgres.backend.async_backend import AsyncPostgresBackend
 from rhosocial.activerecord.backend.impl.postgres.backend import PostgresBackend
+from rhosocial.activerecord.backend.errors import OperationalError, TransactionError
 
 
 logger = logging.getLogger(__name__)
@@ -339,3 +340,154 @@ class TestAsyncPingReconnect:
         ping_result = await async_postgres_backend_single.ping(reconnect=False)
         print(f"Ping result for alive connection: {ping_result}")
         assert ping_result is True
+
+
+# ============================================================================
+# Transaction interruption: a transaction owns the connection
+# ============================================================================
+
+
+class TestTransactionInterruption:
+    """Killing the session under a transaction must not split the work.
+
+    The server rolls the uncommitted work back; the backend must refuse to
+    reconnect under the still-active transaction instead of continuing in a
+    fresh autocommit session.
+    """
+
+    def test_transaction_connection_loss_refuses_reconnect(
+        self,
+        postgres_backend_single: PostgresBackend,
+        postgres_control_backend: PostgresBackend,
+    ):
+        backend = postgres_backend_single
+        backend.execute("DROP TABLE IF EXISTS test_reconnect_integrity")
+        backend.execute(
+            "CREATE TABLE test_reconnect_integrity (id serial primary key, value text)"
+        )
+        try:
+            backend.begin_transaction()
+            backend.execute(
+                "INSERT INTO test_reconnect_integrity (value) VALUES ('in_transaction')"
+            )
+            pid = backend.execute("SELECT pg_backend_pid() AS pid").data[0]["pid"]
+            postgres_control_backend.execute(f"SELECT pg_terminate_backend({pid})")
+            time.sleep(1)
+
+            with pytest.raises(OperationalError):
+                backend.execute("SELECT 1 AS test")
+            assert backend.in_transaction is True, (
+                "The transaction still owns the connection after the refusal"
+            )
+
+            count = postgres_control_backend.execute(
+                "SELECT count(*) AS count FROM test_reconnect_integrity"
+            ).data[0]["count"]
+            assert count == 0, "Uncommitted record should have been rolled back"
+        finally:
+            # Aborting is explicit: drop the dead session and its manager.
+            backend.disconnect()
+            backend.execute("DROP TABLE IF EXISTS test_reconnect_integrity")
+
+    def test_commit_after_connection_loss_is_not_silent(
+        self,
+        postgres_backend_single: PostgresBackend,
+        postgres_control_backend: PostgresBackend,
+    ):
+        backend = postgres_backend_single
+        backend.execute("DROP TABLE IF EXISTS test_reconnect_integrity")
+        backend.execute(
+            "CREATE TABLE test_reconnect_integrity (id serial primary key, value text)"
+        )
+        try:
+            backend.begin_transaction()
+            backend.execute(
+                "INSERT INTO test_reconnect_integrity (value) VALUES ('in_transaction')"
+            )
+            pid = backend.execute("SELECT pg_backend_pid() AS pid").data[0]["pid"]
+            postgres_control_backend.execute(f"SELECT pg_terminate_backend({pid})")
+            time.sleep(1)
+
+            # The COMMIT must fail: replaying it on a fresh session would
+            # "succeed" without committing anything.
+            with pytest.raises(TransactionError):
+                backend.commit_transaction()
+
+            count = postgres_control_backend.execute(
+                "SELECT count(*) AS count FROM test_reconnect_integrity"
+            ).data[0]["count"]
+            assert count == 0
+        finally:
+            backend.disconnect()
+            backend.execute("DROP TABLE IF EXISTS test_reconnect_integrity")
+
+
+class TestAsyncTransactionInterruption:
+    """Async counterpart of the transaction interruption contract."""
+
+    @pytest.mark.asyncio
+    async def test_transaction_connection_loss_refuses_reconnect(
+        self,
+        async_postgres_backend_single: AsyncPostgresBackend,
+        async_postgres_control_backend: AsyncPostgresBackend,
+    ):
+        backend = async_postgres_backend_single
+        await backend.execute("DROP TABLE IF EXISTS test_reconnect_integrity_async")
+        await backend.execute(
+            "CREATE TABLE test_reconnect_integrity_async (id serial primary key, value text)"
+        )
+        try:
+            await backend.begin_transaction()
+            await backend.execute(
+                "INSERT INTO test_reconnect_integrity_async (value) VALUES ('in_transaction')"
+            )
+            pid = (await backend.execute("SELECT pg_backend_pid() AS pid")).data[0]["pid"]
+            await async_postgres_control_backend.execute(f"SELECT pg_terminate_backend({pid})")
+            await asyncio.sleep(1)
+
+            with pytest.raises(OperationalError):
+                await backend.execute("SELECT 1 AS test")
+            assert backend.in_transaction is True
+
+            count = (
+                await async_postgres_control_backend.execute(
+                    "SELECT count(*) AS count FROM test_reconnect_integrity_async"
+                )
+            ).data[0]["count"]
+            assert count == 0
+        finally:
+            await backend.disconnect()
+            await backend.execute("DROP TABLE IF EXISTS test_reconnect_integrity_async")
+
+    @pytest.mark.asyncio
+    async def test_commit_after_connection_loss_is_not_silent(
+        self,
+        async_postgres_backend_single: AsyncPostgresBackend,
+        async_postgres_control_backend: AsyncPostgresBackend,
+    ):
+        backend = async_postgres_backend_single
+        await backend.execute("DROP TABLE IF EXISTS test_reconnect_integrity_async")
+        await backend.execute(
+            "CREATE TABLE test_reconnect_integrity_async (id serial primary key, value text)"
+        )
+        try:
+            await backend.begin_transaction()
+            await backend.execute(
+                "INSERT INTO test_reconnect_integrity_async (value) VALUES ('in_transaction')"
+            )
+            pid = (await backend.execute("SELECT pg_backend_pid() AS pid")).data[0]["pid"]
+            await async_postgres_control_backend.execute(f"SELECT pg_terminate_backend({pid})")
+            await asyncio.sleep(1)
+
+            with pytest.raises(TransactionError):
+                await backend.commit_transaction()
+
+            count = (
+                await async_postgres_control_backend.execute(
+                    "SELECT count(*) AS count FROM test_reconnect_integrity_async"
+                )
+            ).data[0]["count"]
+            assert count == 0
+        finally:
+            await backend.disconnect()
+            await backend.execute("DROP TABLE IF EXISTS test_reconnect_integrity_async")

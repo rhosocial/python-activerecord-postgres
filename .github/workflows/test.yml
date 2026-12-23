@@ -18,8 +18,64 @@ permissions:
   contents: read
 
 jobs:
+  formal-rules-contracts:
+    name: Formal rules contracts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Install activerecord and testsuite
+        run: |
+          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@feature/backend-suggestions"  # NOSONAR
+          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@feature/backend-suggestions"  # NOSONAR
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Create postgres scenario config
+        # The rules are DB-free, but tests/conftest.py imports support.postgres,
+        # which reads this file at import time. Supply the same minimal config
+        # the other jobs use; no connection is made here.
+        run: |
+          cat > postgres_scenarios.yaml << EOF
+          scenarios:
+            postgres_default:
+              host: 127.0.0.1
+              port: 5432
+              database: test_db
+              username: root
+              password: password
+            postgres_exts:
+              host: 127.0.0.1
+              port: 5433
+              database: test_db
+              username: root
+              password: password
+          EOF
+          echo "POSTGRES_SCENARIOS_CONFIG_PATH=$(pwd)/postgres_scenarios.yaml" >> $GITHUB_ENV
+
+      - name: Formal rules contracts
+        # Isolated from the DB-dependent jobs: module-level global registries
+        # there can change what a contract test constructs, which makes an
+        # order-dependent pass meaningless.
+        run: |
+          export PYTHONPATH=src:tests
+          python -m pytest tests/rhosocial/activerecord_postgres_test/feature/rules -q -p no:warnings
+
   benchmark-python-315-postgres-18:
     name: Run benchmarks with Python 3.15 / postgres 18
+    needs: formal-rules-contracts
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,7 +95,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       postgres-exts:
-        image: vistart/postgres-exts:18
+        image: vistart/postgres-exts-ts:18
         env:
           POSTGRES_DB: test_db
           POSTGRES_USER: root
@@ -63,8 +119,8 @@ jobs:
 
       - name: Install activerecord and testsuite
         run: |
-          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@release/v1.0.0.dev30"  # NOSONAR
-          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@release/v1.0.0.dev17"  # NOSONAR
+          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@feature/backend-suggestions"  # NOSONAR
+          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@feature/backend-suggestions"  # NOSONAR
 
       - name: Install dependencies
         run: |
@@ -220,7 +276,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   test-python-315:
-    name: Python ${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }} / postgres ${{ matrix.postgres-version }}
+    name: Run tests with Python ${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }} / postgres ${{ matrix.postgres-version }}
+    needs: formal-rules-contracts
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -253,7 +310,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       postgres-exts:
-        image: vistart/postgres-exts:${{ matrix.postgres-version }}
+        image: ${{ contains(fromJson('["15","16","17","18"]'), matrix.postgres-version) && format('vistart/postgres-exts-ts:{0}', matrix.postgres-version) || format('vistart/postgres-exts:{0}', matrix.postgres-version) }}
         env:
           POSTGRES_DB: test_db
           POSTGRES_USER: root
@@ -278,8 +335,8 @@ jobs:
 
       - name: Install activerecord and testsuite
         run: |
-          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@release/v1.0.0.dev30"  # NOSONAR
-          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@release/v1.0.0.dev17"  # NOSONAR
+          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@feature/backend-suggestions"  # NOSONAR
+          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@feature/backend-suggestions"  # NOSONAR
 
       - name: Install dependencies
         run: |
@@ -326,10 +383,20 @@ jobs:
       - name: Run tests
         run: |
           export PYTHONPATH=src:tests
-          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --ignore=tests/benchmark
+          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --cov=rhosocial.activerecord.backend.impl.postgres --cov-branch --cov-report=xml:coverage-${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }}-${{ matrix.postgres-version }}.xml --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_postgres_test/feature/rules
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage-${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }}-${{ matrix.postgres-version }}.xml
+          flags: unittests,python-${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }},postgres-${{ matrix.postgres-version }}
+          name: codecov-postgres-${{ matrix.python-version }}${{ matrix.freethreaded && 't' || '' }}-${{ matrix.postgres-version }}
+          fail_ci_if_error: false
 
   test:
-    name: Python ${{ matrix.python-version }} / postgres ${{ matrix.postgres-version }}
+    name: Run tests with Python ${{ matrix.python-version }} / postgres ${{ matrix.postgres-version }}
+    needs: formal-rules-contracts
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -361,7 +428,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       postgres-exts:
-        image: vistart/postgres-exts:${{ matrix.postgres-version }}
+        image: ${{ contains(fromJson('["15","16","17","18"]'), matrix.postgres-version) && format('vistart/postgres-exts-ts:{0}', matrix.postgres-version) || format('vistart/postgres-exts:{0}', matrix.postgres-version) }}
         env:
           POSTGRES_DB: test_db
           POSTGRES_USER: root
@@ -385,8 +452,8 @@ jobs:
 
       - name: Install activerecord and testsuite
         run: |
-          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@release/v1.0.0.dev30"  # NOSONAR
-          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@release/v1.0.0.dev17"  # NOSONAR
+          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@feature/backend-suggestions"  # NOSONAR
+          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@feature/backend-suggestions"  # NOSONAR
 
       - name: Install dependencies
         run: |
@@ -435,31 +502,23 @@ jobs:
           done
           echo "postgres-exts is ready!"
 
-      - name: Run tests (skip for postgres 18)
-        if: matrix.postgres-version != '18'
+      - name: Run tests
         run: |
           export PYTHONPATH=src:tests
-          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --ignore=tests/benchmark
-
-      - name: Run tests with coverage (only for postgres 18 on Python 3.14)
-        if: matrix.postgres-version == '18' && matrix.python-version == '3.14'
-        run: |
-          export PYTHONPATH=src:tests
-          pip install codecov
-          python -m pytest tests/ --tb=short -n auto --dist=loadgroup --cov=rhosocial.activerecord.backend.impl.postgres --cov-report=xml --ignore=tests/benchmark
+          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --cov=rhosocial.activerecord.backend.impl.postgres --cov-branch --cov-report=xml:coverage-${{ matrix.python-version }}-${{ matrix.postgres-version }}.xml --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_postgres_test/feature/rules
 
       - name: Upload coverage to Codecov
-        if: matrix.postgres-version == '18' && matrix.python-version == '3.14'
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage.xml
+          files: ./coverage-${{ matrix.python-version }}-${{ matrix.postgres-version }}.xml
           flags: unittests,python-${{ matrix.python-version }},postgres-${{ matrix.postgres-version }}
           name: codecov-postgres-${{ matrix.python-version }}-${{ matrix.postgres-version }}
           fail_ci_if_error: false
 
   test-postgres-19:
-    name: Python 3.14 / postgres 19
+    name: Run tests with Python 3.14 / postgres 19
+    needs: formal-rules-contracts
     runs-on: ubuntu-latest
 
     services:
@@ -488,8 +547,8 @@ jobs:
 
       - name: Install activerecord and testsuite
         run: |
-          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@release/v1.0.0.dev30"  # NOSONAR
-          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@release/v1.0.0.dev17"  # NOSONAR
+          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@feature/backend-suggestions"  # NOSONAR
+          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@feature/backend-suggestions"  # NOSONAR
 
       - name: Install dependencies
         run: |
@@ -525,4 +584,90 @@ jobs:
       - name: Run tests
         run: |
           export PYTHONPATH=src:tests
-          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --ignore=tests/benchmark
+          python -m pytest tests/ --tb=short -n 8 --dist=loadgroup --cov=rhosocial.activerecord.backend.impl.postgres --cov-branch --cov-report=xml:coverage-3.14-19.xml --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_postgres_test/feature/rules
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage-3.14-19.xml
+          flags: unittests,python-3.14,postgres-19
+          name: codecov-postgres-3.14-19
+          fail_ci_if_error: false
+
+  cli-without-rich:
+    name: CLI content without rich
+    needs: formal-rules-contracts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install activerecord and testsuite
+        run: |
+          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@feature/backend-suggestions"  # NOSONAR
+          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@feature/backend-suggestions"  # NOSONAR
+
+      # requirements-dev.txt installs rich, which is exactly what this job must
+      # not have: the CLI content assertions live on the no-rich side.
+      - name: Install runtime and test runner only
+        run: |
+          pip install -r requirements.txt
+          # pyyaml reads the scenario config; pytest runs the suite. Neither
+          # drags rich in, which is the point of this job.
+          pip install pyyaml pytest pytest-asyncio pytest-mock pytest-cov pytest-xdist
+
+      - name: Create postgres scenario config
+        run: |
+          cat > postgres_scenarios.yaml << EOF
+          scenarios:
+            postgres_default:
+              host: 127.0.0.1
+              port: 5432
+              database: test_db
+              username: root
+              password: password
+          EOF
+          echo "POSTGRES_SCENARIOS_CONFIG_PATH=$(pwd)/postgres_scenarios.yaml" >> $GITHUB_ENV
+
+      - name: Assert rich is absent
+        run: |
+          python -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('rich') is None else 1)"
+
+      - name: Run the CLI content suite without rich
+        run: |
+          export PYTHONPATH=src:tests
+          python -m pytest \
+            tests/rhosocial/activerecord_postgres_test/feature/backend/construct/cli \
+            tests/rhosocial/activerecord_postgres_test/feature/backend/execute/introspection/test_introspection_cli_names.py \
+            tests/rhosocial/activerecord_postgres_test/feature/backend/execute/introspection/test_introspection_cli_capabilities.py \
+            tests/rhosocial/activerecord_postgres_test/feature/backend/execute/introspection/test_status_introspector_async_offline.py \
+            tests/rhosocial/activerecord_test/feature/backend/cli \
+            --tb=short -p no:cacheprovider \
+            --cov=rhosocial.activerecord.backend.impl.postgres --cov-branch \
+            --cov-report=xml:coverage-cli-no-rich.xml
+
+      # The other half of the split, in the same connection-free job: install
+      # rich and run the style-only smoke set. It asserts that a table/panel
+      # reached the console, nothing about its contents -- those assertions
+      # ran in the no-rich step above.
+      - name: Rich rendering smoke
+        run: |
+          python -m pip install rich
+          export PYTHONPATH=src:tests
+          python -m pytest tests/rhosocial/activerecord_postgres_test/feature/backend/construct/cli/test_cli_rich_smoke.py -q -p no:warnings
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage-cli-no-rich.xml
+          flags: unittests,cli-no-rich
+          name: codecov-postgres-cli-no-rich
+          fail_ci_if_error: false

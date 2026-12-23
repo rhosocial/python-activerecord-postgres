@@ -13,8 +13,8 @@ PostgreSQL 后端支持与核心库相同的类型安全 DDL 表达式，并具�
 | `DropIndexStatement` | ✅ 完整 | |
 | `CreateViewStatement` | ✅ 完整 | |
 | `DropViewStatement` | ✅ 完整 | |
-| `PostgresCreateMaterializedViewExpression` | ✅ 完整 | IF NOT EXISTS、TABLESPACE、存储参数（见[物化视图](./materialized_view.md)） |
-| `PostgresRefreshMaterializedViewPgStatement` | ✅ 完整 | CONCURRENTLY（PG 9.4+，要求存在 UNIQUE 索引） |
+| `PostgresCreateMaterializedViewStatement` | ✅ 完整 | IF NOT EXISTS、TABLESPACE、存储参数（见[物化视图](./materialized_view.md)） |
+| `PostgresRefreshMaterializedViewStatement` | ✅ 完整 | CONCURRENTLY（PG 9.4+，要求存在 UNIQUE 索引） |
 | `PostgresAlterMaterializedViewStatement` | ✅ 完整 | RENAME TO、SET SCHEMA、SET/RESET 存储参数、OWNER TO |
 | `PostgresDropMaterializedViewExpression` | ✅ 完整 | IF EXISTS、CASCADE |
 | `CreatePartitionExpression` | ✅ 完整 | RANGE, LIST, HASH 分区（PG 10+） |
@@ -22,6 +22,16 @@ PostgreSQL 后端支持与核心库相同的类型安全 DDL 表达式，并具�
 | `DetachPartitionExpression` | ✅ 完整 | 含 `CONCURRENTLY` 和 `FINALIZE`（PG 14+） |
 | `AlterIndexExpression` | ✅ 完整 | RENAME TO, SET TABLESPACE, SET/RESET 存储参数 |
 | `ReindexExpression` | ✅ 完整 | 索引/表/模式/数据库级重建，含 CONCURRENTLY |
+| `CreateTableSuggestion` / `DropTableSuggestion` | ✅ 完整 | 有序的 CREATE/DROP 计划：步骤角色、生成键前置步骤、分区子表、外键最后、失败策略与序列处置 |
+
+## 表生命周期计划
+
+`suggest_create_table` / `suggest_drop_table` 在扁平语句链之外返回有序计划。PostgreSQL 的
+创建顺序为 `generated_key_object -> table -> partition_child... -> index -> comment ->
+constraint`（外键在最后），删除计划是其逆序：
+`dependent_constraint -> table -> sequence`。由于 PostgreSQL 的 DDL 可事务化，
+`failure_policy` 为 `ATOMIC`、`advisories` 为空。角色表与序列处置详见
+[分区文档](../postgres_specific_features/partition.md#create-table--drop-table-计划)。
 
 ## PostgreSQL 特性
 
@@ -30,7 +40,7 @@ PostgreSQL 后端支持与核心库相同的类型安全 DDL 表达式，并具�
 PostgreSQL 10+ 支持声明式分区，详见 [分区文档](../postgres_specific_features/partition.md)。
 
 ```python
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.partition import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.partition import (
     PostgresCreatePartitionStatement, PostgresAttachPartitionStatement,
 )
 
@@ -50,7 +60,7 @@ pg_partman 扩展支持自动分区管理，详见 [分区文档](../postgres_sp
 PG 后端支持高级索引操作：
 
 ```python
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.index import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.index import (
     PostgresAlterIndexStatement, PostgresAlterIndexActionType,
     PostgresReindexStatement,
 )
@@ -89,14 +99,14 @@ create_idx = CreateIndexStatement(
 PostgreSQL 支持带 WHERE 子句的局部索引：
 
 ```python
-from rhosocial.activerecord.backend.expression import Column, Literal
+from rhosocial.activerecord.backend.expression import Column, Parameter
 
 create_idx = CreateIndexStatement(
     dialect,
     index_name="idx_active_users",
     table_name="users",
     columns=["email"],
-    where=Column(dialect, "status") == Literal(dialect, "active")
+    where=Column(dialect, "status") == Parameter(dialect, "active")
 )
 ```
 

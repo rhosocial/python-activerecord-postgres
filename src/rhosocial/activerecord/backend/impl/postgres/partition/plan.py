@@ -23,11 +23,11 @@ Policies describe the partitions *below* their parent. ``RangePolicy``,
 labels; naming and DDL rendering are the maintenance executor's job.
 """
 
-import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Dict, Iterator, Optional, Tuple, Union
 
+from .._scan import collapse_non_alnum
 from .bounds import default_label, iter_range_bounds, normalize_interval
 
 __all__ = [
@@ -71,7 +71,7 @@ def _normalise_method(method: Any) -> str:
 
 def _label_from_values(values: Tuple[Any, ...]) -> str:
     text = "_".join(str(value) for value in values)
-    label = re.sub(r"[^0-9A-Za-z]+", "_", text).strip("_")
+    label = collapse_non_alnum(text, "_").strip("_")
     return label or "value"
 
 
@@ -521,7 +521,10 @@ class PostgresPartitionPlan:
         compose under the same prefix.
         """
         suffix = self.branch_suffix(index, branch)
-        return self._name(suffix, index=index, remainder=getattr(branch, "remainder", None))
+        # ``remainder`` only exists on a hash branch; asking for it by name
+        # keeps this file free of dynamic attribute access.
+        remainder = branch.remainder if isinstance(branch, HashBranch) else None
+        return self._name(suffix, index=index, remainder=remainder)
 
     def _policy_specs(
         self,

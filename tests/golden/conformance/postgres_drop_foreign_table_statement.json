@@ -1,0 +1,1 @@
+{"kind":"postgres_drop_foreign_table_statement","params":{"name":"x","schema":null,"if_exists":false,"cascade":false,"restrict":false}}

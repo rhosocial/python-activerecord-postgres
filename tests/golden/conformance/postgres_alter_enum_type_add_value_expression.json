@@ -1,0 +1,1 @@
+{"kind":"postgres_alter_enum_type_add_value_expression","params":{"type_name":"PostgresCompositeTypeAttribute","new_value":"PostgresCompositeTypeAttribute","schema":null,"before":null,"after":null,"if_not_exists":false}}

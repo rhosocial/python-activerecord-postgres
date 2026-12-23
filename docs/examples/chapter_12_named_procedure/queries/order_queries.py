@@ -10,10 +10,10 @@ PostgreSQL 特有的特性:
 """
 from rhosocial.activerecord.backend.expression import (
     Column,
-    Literal,
+    Parameter,
     QueryStatement,
-    TableExpression,
 )
+from rhosocial.activerecord.backend.expression.objects import Table
 
 
 def get_order(dialect, order_id: int):
@@ -27,8 +27,8 @@ def get_order(dialect, order_id: int):
             Column(dialect, "total_amount"),
             Column(dialect, "created_at"),
         ],
-        from_=TableExpression(dialect, "orders"),
-        where=Column(dialect, "id") == Literal(dialect, order_id),
+        from_=Table(dialect, "orders"),
+        where=Column(dialect, "id") == Parameter(dialect, order_id),
     )
 
 
@@ -40,8 +40,8 @@ def check_inventory(dialect, order_id: int):
             Column(dialect, "available"),
             Column(dialect, "reserved"),
         ],
-        from_=TableExpression(dialect, "inventory"),
-        where=Column(dialect, "order_id") == Literal(dialect, order_id),
+        from_=Table(dialect, "inventory"),
+        where=Column(dialect, "order_id") == Parameter(dialect, order_id),
     )
 
 
@@ -50,8 +50,8 @@ def reserve_inventory(dialect, order_id: int):
     return QueryStatement(
         dialect,
         select=[Column(dialect, "id"), Column(dialect, "reserved")],
-        from_=TableExpression(dialect, "inventory"),
-        where=Column(dialect, "order_id") == Literal(dialect, order_id),
+        from_=Table(dialect, "inventory"),
+        where=Column(dialect, "order_id") == Parameter(dialect, order_id),
         dialect_options={"for_update": True, "nowait": True},
     )
 
@@ -61,8 +61,8 @@ def send_notification(dialect, user_id: int, type: str):
     return QueryStatement(
         dialect,
         select=[Column(dialect, "id")],
-        from_=TableExpression(dialect, "notifications"),
-        where=Column(dialect, "user_id") == Literal(dialect, user_id),
+        from_=Table(dialect, "notifications"),
+        where=Column(dialect, "user_id") == Parameter(dialect, user_id),
     )
 
 
@@ -71,8 +71,8 @@ def process_payment(dialect, order_id: int, amount: float):
     return QueryStatement(
         dialect,
         select=[Column(dialect, "status"), Column(dialect, "transaction_id")],
-        from_=TableExpression(dialect, "payments"),
-        where=Column(dialect, "order_id") == Literal(dialect, order_id),
+        from_=Table(dialect, "payments"),
+        where=Column(dialect, "order_id") == Parameter(dialect, order_id),
     )
 
 
@@ -81,8 +81,8 @@ def release_inventory(dialect, order_id: int):
     return QueryStatement(
         dialect,
         select=[Column(dialect, "id")],
-        from_=TableExpression(dialect, "inventory"),
-        where=Column(dialect, "order_id") == Literal(dialect, order_id),
+        from_=Table(dialect, "inventory"),
+        where=Column(dialect, "order_id") == Parameter(dialect, order_id),
     )
 
 
@@ -91,8 +91,8 @@ def create_order_record(dialect, order_id: int, user_id: int, amount: float):
     return QueryStatement(
         dialect,
         select=[Column(dialect, "id"), Column(dialect, "created_at")],
-        from_=TableExpression(dialect, "order_records"),
-        where=Column(dialect, "order_id") == Literal(dialect, order_id),
+        from_=Table(dialect, "order_records"),
+        where=Column(dialect, "order_id") == Parameter(dialect, order_id),
     )
 
 
@@ -101,6 +101,6 @@ def confirm_inventory(dialect, order_id: int):
     return QueryStatement(
         dialect,
         select=[Column(dialect, "id")],
-        from_=TableExpression(dialect, "inventory"),
-        where=Column(dialect, "order_id") == Literal(dialect, order_id),
+        from_=Table(dialect, "inventory"),
+        where=Column(dialect, "order_id") == Parameter(dialect, order_id),
     )

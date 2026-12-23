@@ -19,7 +19,7 @@ from rhosocial.activerecord.backend.expression import (
     DeleteStatement,
     FunctionCall,
     InsertStatement,
-    Literal,
+    Parameter,
     LogicalPredicate,
     OrderByClause,
     QualifiedIdentifier,
@@ -35,8 +35,7 @@ from rhosocial.activerecord.backend.expression.statements import (
     ColumnDefinition,
     CreateTableStatement,
     DropTableStatement,
-    PartitionClause,
-    PartitionStrategy,
+    PartitionByRangeClause,
     TableConstraint,
     TruncateStatement,
 )
@@ -104,9 +103,8 @@ def _create_partitioned_parent_sql(dialect, table_name: str):
             ),
             ColumnDefinition(dialect, "payload", TextType(dialect=dialect)),
         ],
-        partition=PartitionClause(
+        partition=PartitionByRangeClause(
             dialect=dialect,
-            method=PartitionStrategy.RANGE,
             keys=[Column(dialect, "created_at")],
         ),
     )
@@ -143,10 +141,10 @@ def _delete_partition_events_for_range_expression(dialect, start, end):
             dialect,
             "AND",
             ComparisonPredicate(
-                dialect, ">=", Column(dialect, "created_at"), Literal(dialect, start)
+                dialect, ">=", Column(dialect, "created_at"), Parameter(dialect, start)
             ),
             ComparisonPredicate(
-                dialect, "<", Column(dialect, "created_at"), Literal(dialect, end)
+                dialect, "<", Column(dialect, "created_at"), Parameter(dialect, end)
             ),
         ),
     )
@@ -159,7 +157,7 @@ def _insert_partition_events_expression(dialect, rows):
         columns=["id", "created_at", "payload"],
         source=ValuesSource(
             dialect,
-            [[Literal(dialect, value) for value in row] for row in rows],
+            [[Parameter(dialect, value) for value in row] for row in rows],
         ),
     )
 
@@ -268,9 +266,8 @@ def _create_production_parent_sql(dialect):
         table_constraints=[
             TableConstraint(dialect, branch=TablePrimaryKeyConstraint(dialect, ["id", "created_at"])),
         ],
-        partition=PartitionClause(
+        partition=PartitionByRangeClause(
             dialect=dialect,
-            method=PartitionStrategy.RANGE,
             keys=[Column(dialect, "created_at")],
         ),
     )
@@ -326,7 +323,7 @@ def _insert_production_events_expression(dialect, rows):
         columns=["id", "created_at", "tenant_id", "payload"],
         source=ValuesSource(
             dialect,
-            [[Literal(dialect, value) for value in row] for row in rows],
+            [[Parameter(dialect, value) for value in row] for row in rows],
         ),
     )
 
@@ -335,15 +332,15 @@ def _select_production_payloads_expression(dialect, start, end, *, tenant_id: Op
     predicate = LogicalPredicate(
         dialect,
         "AND",
-        ComparisonPredicate(dialect, ">=", Column(dialect, "created_at"), Literal(dialect, start)),
-        ComparisonPredicate(dialect, "<", Column(dialect, "created_at"), Literal(dialect, end)),
+        ComparisonPredicate(dialect, ">=", Column(dialect, "created_at"), Parameter(dialect, start)),
+        ComparisonPredicate(dialect, "<", Column(dialect, "created_at"), Parameter(dialect, end)),
     )
     if tenant_id is not None:
         predicate = LogicalPredicate(
             dialect,
             "AND",
             ComparisonPredicate(
-                dialect, "=", Column(dialect, "tenant_id"), Literal(dialect, tenant_id)
+                dialect, "=", Column(dialect, "tenant_id"), Parameter(dialect, tenant_id)
             ),
             predicate,
         )
@@ -365,16 +362,16 @@ def _production_range_query_expression(dialect, start, end, *, tenant_id: int):
             dialect,
             "AND",
             ComparisonPredicate(
-                dialect, "=", Column(dialect, "tenant_id"), Literal(dialect, tenant_id)
+                dialect, "=", Column(dialect, "tenant_id"), Parameter(dialect, tenant_id)
             ),
             LogicalPredicate(
                 dialect,
                 "AND",
                 ComparisonPredicate(
-                    dialect, ">=", Column(dialect, "created_at"), Literal(dialect, start)
+                    dialect, ">=", Column(dialect, "created_at"), Parameter(dialect, start)
                 ),
                 ComparisonPredicate(
-                    dialect, "<", Column(dialect, "created_at"), Literal(dialect, end)
+                    dialect, "<", Column(dialect, "created_at"), Parameter(dialect, end)
                 ),
             ),
         ),

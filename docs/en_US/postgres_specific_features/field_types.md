@@ -74,7 +74,10 @@ PostgreSQL natively supports arrays:
 from rhosocial.activerecord.model import ActiveRecord
 
 class Article(ActiveRecord):
-    __table_name__ = "articles"
+    @classmethod
+    def table_name(cls):
+        return "articles"
+
     title: str
     tags: list        # TEXT[]
 
@@ -97,7 +100,10 @@ JSONB provides binary JSON storage with indexing support:
 
 ```python
 class Product(ActiveRecord):
-    __table_name__ = "products"
+    @classmethod
+    def table_name(cls):
+        return "products"
+
     name: str
     attributes: dict    # JSONB
 
@@ -129,7 +135,10 @@ PostgreSQL has native UUID support:
 from uuid import UUID, uuid4
 
 class User(ActiveRecord):
-    __table_name__ = "users"
+    @classmethod
+    def table_name(cls):
+        return "users"
+
     id: UUID
     name: str
 
@@ -145,7 +154,10 @@ PostgreSQL supports range types:
 from datetime import date
 
 class Booking(ActiveRecord):
-    __table_name__ = "bookings"
+    @classmethod
+    def table_name(cls):
+        return "bookings"
+
     room_id: int
     date_range: tuple    # DATERANGE
 

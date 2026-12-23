@@ -22,7 +22,9 @@ from rhosocial.activerecord.relation import HasMany, BelongsTo
 class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
     """User model for isolation experiment."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "users"
+    @classmethod
+    def table_name(cls):
+        return "users"
 
     id: Optional[int] = None
     username: str
@@ -38,7 +40,9 @@ class User(IntegerPKMixin, TimestampMixin, ActiveRecord):
 class Order(IntegerPKMixin, TimestampMixin, ActiveRecord):
     """Order model for isolation experiment."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "orders"
+    @classmethod
+    def table_name(cls):
+        return "orders"
 
     id: Optional[int] = None
     user_id: int
@@ -52,7 +56,9 @@ class Order(IntegerPKMixin, TimestampMixin, ActiveRecord):
 class Post(IntegerPKMixin, TimestampMixin, ActiveRecord):
     """Post model for isolation experiment."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "posts"
+    @classmethod
+    def table_name(cls):
+        return "posts"
 
     id: Optional[int] = None
     user_id: int
@@ -66,7 +72,9 @@ class Post(IntegerPKMixin, TimestampMixin, ActiveRecord):
 class Comment(IntegerPKMixin, TimestampMixin, ActiveRecord):
     """Comment model for isolation experiment."""
     c: ClassVar[FieldProxy] = FieldProxy()
-    __table_name__ = "comments"
+    @classmethod
+    def table_name(cls):
+        return "comments"
 
     id: Optional[int] = None
     user_id: int

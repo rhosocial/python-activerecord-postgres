@@ -48,30 +48,29 @@ class PostgresLockingSupport(LockingSupport, Protocol):
         """Whether FOR UPDATE SKIP LOCKED is supported (PostgreSQL 9.5+)."""
         ...
 
-    def format_for_update_clause(self, clause: Any) -> Tuple[str, tuple]:
-        """Format PostgreSQL-specific FOR UPDATE clause.
+    def format_for_update_clause(self, expr: Any) -> Tuple[str, tuple]:
+        """Format PostgreSQL-specific FOR UPDATE expr.
 
         Args:
-            clause: ForUpdateClause instance
+            expr: ForUpdateClause instance
 
         Returns:
             Tuple of (SQL string, parameters tuple)
         """
         ...
 
-    def supports_lock_strength(self, strength: Any) -> bool:
-        """Whether a specific lock strength is supported.
+    def supports_lock_strength_for_update(self) -> bool:
+        """Whether the FOR UPDATE lock strength is supported."""
+        ...
 
-        PostgreSQL lock strength support by version:
-        - FOR UPDATE: all versions
-        - FOR NO KEY UPDATE: PostgreSQL 9.0+
-        - FOR SHARE: PostgreSQL 9.0+
-        - FOR KEY SHARE: PostgreSQL 9.3+
+    def supports_lock_strength_no_key_update(self) -> bool:
+        """Whether the FOR NO KEY UPDATE lock strength is supported (PG 9.0+)."""
+        ...
 
-        Args:
-            strength: The LockStrength enum value to check.
+    def supports_lock_strength_share(self) -> bool:
+        """Whether the FOR SHARE lock strength is supported (PG 9.0+)."""
+        ...
 
-        Returns:
-            True if the lock strength is supported, False otherwise.
-        """
+    def supports_lock_strength_key_share(self) -> bool:
+        """Whether the FOR KEY SHARE lock strength is supported (PG 9.3+)."""
         ...

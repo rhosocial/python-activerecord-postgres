@@ -17,19 +17,19 @@ Version requirements:
 from typing import Any, Dict, List, Optional
 
 from rhosocial.activerecord.backend.expression.objects import Type
-from rhosocial.activerecord.backend.expression.statements.ddl_type import (
+from rhosocial.activerecord.backend.expression.statements import (
     AlterTypeStatement,
     CreateTypeStatement,
 )
 
-from .expression.ddl import (
+from .expression.statements.ddl import (
     PostgresAddEnumValueAction,
     PostgresDropTypeExpression,
     PostgresEnumTypeDefinition,
     PostgresRenameEnumValueAction,
 )
-from .expression.enum_ import (
-    PostgresEnumType,
+from .expression.statements.enum_ import PostgresEnumType
+from .expression.introspection.enum_ import (
     PostgresEnumTypeExistsQuery,
     PostgresEnumTypeValuesQuery,
 )
@@ -125,7 +125,7 @@ class EnumTypeManager:
         expr = AlterTypeStatement(
             dialect=self._backend.dialect,
             type=Type(self._backend.dialect, enum_type.name, schema_name=enum_type.schema),
-            actions=[action],
+            action=action,
         )
         sql, params = expr.to_sql()
         self._backend.execute(sql, params)
@@ -152,7 +152,7 @@ class EnumTypeManager:
         expr = AlterTypeStatement(
             dialect=self._backend.dialect,
             type=Type(self._backend.dialect, enum_type.name, schema_name=enum_type.schema),
-            actions=[action],
+            action=action,
         )
         sql, params = expr.to_sql()
         self._backend.execute(sql, params)

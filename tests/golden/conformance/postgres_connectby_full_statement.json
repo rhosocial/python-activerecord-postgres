@@ -1,0 +1,1 @@
+{"kind":"postgres_connectby_full_statement","params":{"table_name":"x","key_column":"x","parent_column":"x","start_value":"x","max_depth":0,"branch_delim":"~"}}

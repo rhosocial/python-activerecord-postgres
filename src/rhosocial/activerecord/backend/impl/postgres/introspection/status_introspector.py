@@ -24,10 +24,10 @@ from rhosocial.activerecord.backend.introspection.status import (
     AbstractStatusIntrospector,
     AsyncAbstractStatusIntrospector,
 )
-from ..expression.status import (
+from ..expression.statements.status import PostgresShowStatement
+from ..expression.introspection.status import (
     PostgresSettingsQuery,
     PostgresActivityCountQuery,
-    PostgresShowStatement,
     PostgresDatabaseListQuery,
     PostgresSchemaStatsQuery,
     PostgresCurrentDatabaseQuery,
@@ -155,22 +155,20 @@ class PostgreSQLStatusIntrospectorMixin:
 
     def _get_version_string(self) -> str:
         """Get PostgreSQL version string."""
-        # Try to get version from backend's _server_version_cache attribute first
-        # (set by introspect_and_adapt() during backend initialization)
-        version = getattr(self._backend, '_server_version_cache', None)
+        # The cache is filled by introspect_and_adapt() during initialization.
+        version = self._backend._server_version_cache
         if version:
             return ".".join(str(v) for v in version)
 
-        # Fall back to _version attribute
-        version = getattr(self._backend, '_version', None)
+        # Fall back to the private version override
+        version = self._backend._version
         if version:
             return ".".join(str(v) for v in version)
 
         # Try dialect version
-        if hasattr(self._backend, '_dialect') and hasattr(self._backend._dialect, 'version'):
-            version = self._backend._dialect.version
-            if version:
-                return ".".join(str(v) for v in version)
+        version = self._backend.dialect.version_or_none
+        if version:
+            return ".".join(str(v) for v in version)
 
         # Last resort: query server directly
         try:
@@ -187,21 +185,20 @@ class PostgreSQLStatusIntrospectorMixin:
 
         Returns tuple like (18, 3, 0) or (9, 6, 24).
         """
-        # Try to get version from backend's _server_version_cache attribute first
-        version = getattr(self._backend, '_server_version_cache', None)
+        # The cache is filled by introspect_and_adapt() during initialization.
+        version = self._backend._server_version_cache
         if version:
             return tuple(version)
 
-        # Fall back to _version attribute
-        version = getattr(self._backend, '_version', None)
+        # Fall back to the private version override
+        version = self._backend._version
         if version:
             return tuple(version)
 
         # Try dialect version
-        if hasattr(self._backend, '_dialect') and hasattr(self._backend._dialect, 'version'):
-            version = self._backend._dialect.version
-            if version:
-                return tuple(version)
+        version = self._backend.dialect.version_or_none
+        if version:
+            return tuple(version)
 
         # Last resort: query server directly
         try:
@@ -410,7 +407,7 @@ class PostgreSQLStatusIntrospector(
 
     def get_storage_info(self) -> StorageInfo:
         """Get storage information."""
-        db_name = getattr(self._backend.config, 'database', 'postgres')
+        db_name = self._backend.config.database
 
         # Get database size: the node carries the database name and the
         # dialect renders the statement, so no SQL text is assembled here.
@@ -550,7 +547,7 @@ class PostgreSQLStatusIntrospector(
             pass
 
         # Check if password was used for authentication
-        session.password_used = bool(getattr(self._backend.config, 'password', None))
+        session.password_used = bool(self._backend.config.password)
 
         return session
 
@@ -939,7 +936,7 @@ class AsyncPostgreSQLStatusIntrospector(
 
     async def get_storage_info(self) -> StorageInfo:
         """Get storage information."""
-        db_name = getattr(self._backend.config, 'database', 'postgres')
+        db_name = self._backend.config.database
 
         # Get database size: the node carries the database name and the
         # dialect renders the statement, so no SQL text is assembled here.
@@ -1090,7 +1087,7 @@ class AsyncPostgreSQLStatusIntrospector(
             pass
 
         # Check if password was used for authentication
-        session.password_used = bool(getattr(self._backend.config, 'password', None))
+        session.password_used = bool(self._backend.config.password)
 
         return session
 

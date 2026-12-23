@@ -1,0 +1,1 @@
+{"kind":"postgres_multirange_agg_function_expression","params":{"range_column":"x","table_name":"x","where_clause":null,"schema":null}}

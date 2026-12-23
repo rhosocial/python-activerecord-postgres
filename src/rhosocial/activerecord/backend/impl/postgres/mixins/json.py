@@ -5,6 +5,21 @@
 class PostgresJSONMixin:
     """PostgreSQL JSON feature support."""
 
+    #: The group is addressed by the capability the probe names, not by the module spelling.
+    __capability_group__ = "json_arrow_operators"
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_json_arrow_operators_gate(self, expr: object) -> bool:
+        """One check: json arrow operators is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_json_arrow_operators():
+            raise UnsupportedFeatureError(self.name, "json arrow operators")
+        return True
+
     def supports_json_arrow_operators(self) -> bool:
         """Whether the ``->`` and ``->>`` operators can be spelled. 9.3+.
 

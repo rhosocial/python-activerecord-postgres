@@ -4,7 +4,7 @@
 from typing import Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.datetime import (
+    from rhosocial.activerecord.backend.expression.functions import (
         DatetimeDiffExpression,
         SecondsBetweenExpression,
     )
@@ -12,6 +12,9 @@ if TYPE_CHECKING:
 
 class PostgresDateTimeMixin:
     """PostgreSQL datetime diff and elapsed-seconds formatting."""
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def format_datetime_diff_expression(self, expr: "DatetimeDiffExpression") -> Tuple[str, tuple]:
         start_sql, start_params = expr.start.to_sql()

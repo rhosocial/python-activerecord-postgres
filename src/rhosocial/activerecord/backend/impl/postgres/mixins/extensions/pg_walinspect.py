@@ -17,6 +17,19 @@ function factory module.
 class PostgresPgWalinspectMixin:
     """pg_walinspect WAL inspection functionality implementation."""
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_pg_walinspect_gate(self, expr: object) -> bool:
+        """One check: pg walinspect is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_pg_walinspect():
+            raise UnsupportedFeatureError(self.name, "pg walinspect")
+        return True
+
     def supports_pg_walinspect(self) -> bool:
         """Check if pg_walinspect extension is available."""
         return self.is_extension_installed("pg_walinspect")

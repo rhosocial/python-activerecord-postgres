@@ -13,8 +13,8 @@ The PostgreSQL backend supports the same type-safe DDL expressions as the core l
 | `DropIndexStatement` | ✅ Full | |
 | `CreateViewStatement` | ✅ Full | |
 | `DropViewStatement` | ✅ Full | |
-| `PostgresCreateMaterializedViewExpression` | ✅ Full | IF NOT EXISTS, TABLESPACE, storage parameters (see [materialized views](./materialized_view.md)) |
-| `PostgresRefreshMaterializedViewPgStatement` | ✅ Full | CONCURRENTLY (PG 9.4+, requires a UNIQUE index) |
+| `PostgresCreateMaterializedViewStatement` | ✅ Full | IF NOT EXISTS, TABLESPACE, storage parameters (see [materialized views](./materialized_view.md)) |
+| `PostgresRefreshMaterializedViewStatement` | ✅ Full | CONCURRENTLY (PG 9.4+, requires a UNIQUE index) |
 | `PostgresAlterMaterializedViewStatement` | ✅ Full | RENAME TO, SET SCHEMA, SET/RESET storage parameters, OWNER TO |
 | `PostgresDropMaterializedViewExpression` | ✅ Full | IF EXISTS, CASCADE |
 | `CreatePartitionExpression` | ✅ Full | RANGE, LIST, HASH partitioning (PG 10+) |
@@ -22,6 +22,18 @@ The PostgreSQL backend supports the same type-safe DDL expressions as the core l
 | `DetachPartitionExpression` | ✅ Full | Includes `CONCURRENTLY` and `FINALIZE` (PG 14+) |
 | `AlterIndexExpression` | ✅ Full | RENAME TO, SET TABLESPACE, SET/RESET storage params |
 | `ReindexExpression` | ✅ Full | INDEX/TABLE/SCHEMA/DATABASE level, with CONCURRENTLY |
+| `CreateTableSuggestion` / `DropTableSuggestion` | ✅ Full | Ordered CREATE/DROP plan: step roles, generated-key prelude, partition children, FKs last, failure policy and sequence dispositions |
+
+## Table Lifecycle Plans
+
+`suggest_create_table` / `suggest_drop_table` return an ordered plan beside the
+flat statement chain. On PostgreSQL the create order is
+`generated_key_object -> table -> partition_child... -> index -> comment ->
+constraint` (foreign keys last), and the drop plan reverses it:
+`dependent_constraint -> table -> sequence`. Because PostgreSQL DDL is
+transactional, `failure_policy` is `ATOMIC` and `advisories` is empty. See
+[Partition Documentation](../postgres_specific_features/partition.md#create-table-and-drop-table-plans)
+for the role table and the sequence dispositions.
 
 ## PostgreSQL-Specific Features
 
@@ -43,7 +55,7 @@ See [Partition Documentation](../postgres_specific_features/partition.md) for pg
 ### Index Operation Enhancements
 
 ```python
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.index import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.index import (
     PostgresAlterIndexStatement, PostgresAlterIndexActionType,
     PostgresReindexStatement,
 )
@@ -80,14 +92,14 @@ create_idx = CreateIndexStatement(
 PostgreSQL supports partial indexes with WHERE clause:
 
 ```python
-from rhosocial.activerecord.backend.expression import Column, Literal
+from rhosocial.activerecord.backend.expression import Column, Parameter
 
 create_idx = CreateIndexStatement(
     dialect,
     index_name="idx_active_users",
     table_name="users",
     columns=["email"],
-    where=Column(dialect, "status") == Literal(dialect, "active")
+    where=Column(dialect, "status") == Parameter(dialect, "active")
 )
 ```
 

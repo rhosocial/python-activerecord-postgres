@@ -8,6 +8,9 @@ class PostgresXMLMixin:
     All features are native, using version number for detection.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_xmlparse(self) -> bool:
         return self.version_at_least((8, 3, 0))
 

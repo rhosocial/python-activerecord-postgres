@@ -18,14 +18,14 @@ from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeature
 from rhosocial.activerecord.backend.expression.bases import SQLPredicate
 from rhosocial.activerecord.backend.expression.objects import Table
 
-from ...expression.ddl.policy import (
+from ...expression.statements.ddl.policy import (
     AlterPolicyMode,
     PolicyCommand,
     PolicyType,
 )
 
 if TYPE_CHECKING:
-    from ...expression.ddl.policy import (
+    from ...expression.statements.ddl.policy import (
         PostgresAlterPolicyStatement,
         PostgresCreatePolicyStatement,
         PostgresDropPolicyStatement,
@@ -52,8 +52,11 @@ class PostgresPolicyMixin:
     """PostgreSQL Row-Level Security POLICY implementation."""
 
     # ------------------------------------------------------------------ #
-    # Capability switches
+    # Support switches
     # ------------------------------------------------------------------ #
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_create_policy(self) -> bool:
         """CREATE/ALTER/DROP POLICY basic syntax requires PostgreSQL 9.5+."""
         return self.version_at_least((9, 5, 0))

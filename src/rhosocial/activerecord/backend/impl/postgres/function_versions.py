@@ -317,6 +317,80 @@ PGVECTOR_FUNCTION_VERSIONS: Dict[str, FunctionVersionRequirement] = {
     "vector_literal": FunctionVersionRequirement(extension="vector", ext_feature="type"),
 }
 
+PGROONGA_FUNCTION_VERSIONS: Dict[str, FunctionVersionRequirement] = {
+    "pgroonga_match": FunctionVersionRequirement(extension="pgroonga", ext_feature="match"),
+    "pgroonga_query": FunctionVersionRequirement(extension="pgroonga", ext_feature="query"),
+    "pgroonga_match_in": FunctionVersionRequirement(extension="pgroonga", ext_feature="match_in"),
+    "pgroonga_query_in": FunctionVersionRequirement(extension="pgroonga", ext_feature="query"),
+    "pgroonga_prefix": FunctionVersionRequirement(extension="pgroonga", ext_feature="prefix"),
+    "pgroonga_prefix_in": FunctionVersionRequirement(extension="pgroonga", ext_feature="prefix"),
+    "pgroonga_regexp": FunctionVersionRequirement(extension="pgroonga", ext_feature="regexp"),
+    "pgroonga_regexp_in": FunctionVersionRequirement(extension="pgroonga", ext_feature="regexp"),
+    "pgroonga_equal_query": FunctionVersionRequirement(extension="pgroonga", ext_feature="equal_query"),
+    "pgroonga_score": FunctionVersionRequirement(extension="pgroonga", ext_feature="score"),
+    "pgroonga_snippet_html": FunctionVersionRequirement(extension="pgroonga", ext_feature="snippet"),
+    "pgroonga_highlight_html": FunctionVersionRequirement(extension="pgroonga", ext_feature="snippet"),
+    "pgroonga_match_positions_byte": FunctionVersionRequirement(
+        extension="pgroonga", ext_feature="snippet"
+    ),
+    "pgroonga_match_positions_character": FunctionVersionRequirement(
+        extension="pgroonga", ext_feature="snippet"
+    ),
+    "pgroonga_query_escape": FunctionVersionRequirement(extension="pgroonga"),
+    "pgroonga_query_extract_keywords": FunctionVersionRequirement(extension="pgroonga"),
+    "pgroonga_command": FunctionVersionRequirement(extension="pgroonga"),
+}
+
+PG_HINT_PLAN_FUNCTION_VERSIONS: Dict[str, FunctionVersionRequirement] = {
+    "load_pg_hint_plan": FunctionVersionRequirement(
+        extension="pg_hint_plan", ext_feature="hints"
+    ),
+}
+
+UNACCENT_FUNCTION_VERSIONS: Dict[str, FunctionVersionRequirement] = {
+    "unaccent": FunctionVersionRequirement(extension="unaccent", ext_feature="function"),
+}
+
+TIMESCALEDB_FUNCTION_VERSIONS: Dict[str, FunctionVersionRequirement] = {
+    "create_hypertable": FunctionVersionRequirement(
+        extension="timescaledb", ext_feature="hypertable", min_pg_version=(12, 0, 0)
+    ),
+}
+
+PG_JSONSCHEMA_FUNCTION_VERSIONS: Dict[str, FunctionVersionRequirement] = {
+    "json_matches_schema": FunctionVersionRequirement(
+        extension="pg_jsonschema", ext_feature="validation", min_pg_version=(14, 0, 0)
+    ),
+    "jsonb_matches_schema": FunctionVersionRequirement(
+        extension="pg_jsonschema", ext_feature="validation", min_pg_version=(14, 0, 0)
+    ),
+    "jsonschema_is_valid": FunctionVersionRequirement(
+        extension="pg_jsonschema", ext_feature="validation", min_pg_version=(14, 0, 0)
+    ),
+    "jsonschema_validation_errors": FunctionVersionRequirement(
+        extension="pg_jsonschema", ext_feature="validation", min_pg_version=(14, 0, 0)
+    ),
+}
+
+DIAGNOSTICS_FUNCTION_VERSIONS: Dict[str, FunctionVersionRequirement] = {
+    "bt_index_check": FunctionVersionRequirement(extension="amcheck", ext_feature="integrity"),
+    "bt_index_parent_check": FunctionVersionRequirement(extension="amcheck", ext_feature="integrity"),
+    "verify_heapam": FunctionVersionRequirement(extension="amcheck", ext_feature="integrity"),
+    "get_raw_page": FunctionVersionRequirement(extension="pageinspect", ext_feature="page"),
+    "page_header": FunctionVersionRequirement(extension="pageinspect", ext_feature="page"),
+    "bt_page_stats": FunctionVersionRequirement(extension="pageinspect", ext_feature="page"),
+    "heap_page_items": FunctionVersionRequirement(extension="pageinspect", ext_feature="page"),
+    "pgstattuple": FunctionVersionRequirement(extension="pgstattuple", ext_feature="tuple_stats"),
+    "pgstatindex": FunctionVersionRequirement(extension="pgstattuple", ext_feature="tuple_stats"),
+    "pg_relpages": FunctionVersionRequirement(extension="pgstattuple", ext_feature="tuple_stats"),
+    "pg_get_logical_snapshot_meta": FunctionVersionRequirement(
+        extension="pg_logicalinspect", ext_feature="snapshot", min_pg_version=(18, 0, 0)
+    ),
+    "pg_get_logical_snapshot_info": FunctionVersionRequirement(
+        extension="pg_logicalinspect", ext_feature="snapshot", min_pg_version=(18, 0, 0)
+    ),
+}
+
 POSTGIS_FUNCTION_VERSIONS: Dict[str, FunctionVersionRequirement] = {
     "st_make_point": FunctionVersionRequirement(extension="postgis", ext_feature="spatial_functions"),
     "st_geom_from_text": FunctionVersionRequirement(extension="postgis", ext_feature="spatial_functions"),
@@ -358,6 +432,12 @@ _ALL_CATEGORIES = [
     UUID_FUNCTION_VERSIONS,
     HSTORE_FUNCTION_VERSIONS,
     PGVECTOR_FUNCTION_VERSIONS,
+    PGROONGA_FUNCTION_VERSIONS,
+    PG_HINT_PLAN_FUNCTION_VERSIONS,
+    UNACCENT_FUNCTION_VERSIONS,
+    DIAGNOSTICS_FUNCTION_VERSIONS,
+    PG_JSONSCHEMA_FUNCTION_VERSIONS,
+    TIMESCALEDB_FUNCTION_VERSIONS,
     POSTGIS_FUNCTION_VERSIONS,
 ]
 

@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+from rhosocial.activerecord.backend.impl.postgres.functions import create_type_enum, drop_type
 from rhosocial.activerecord.backend.expression.objects import Type
 from rhosocial.activerecord.backend.expression.statements.ddl_type import (
     AlterTypeStatement,
@@ -18,7 +19,7 @@ from rhosocial.activerecord.backend.expression.statements.ddl_type import (
 )
 from rhosocial.activerecord.backend.expression.types import DataType
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.type import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.type import (
     PostgresAddEnumValueAction,
     PostgresAddTypeAttributeAction,
     PostgresAlterTypeAttributeAction,
@@ -75,7 +76,6 @@ class TestCapabilities:
             "supports_alter_type",
             "supports_drop_type",
             "supports_drop_type_if_exists",
-            "supports_multiple_type_alter_actions",
             "supports_drop_type_cascade",
             "supports_drop_type_restrict",
             "supports_type_if_exists",
@@ -105,7 +105,6 @@ class TestCapabilities:
             "supports_alter_type",
             "supports_drop_type",
             "supports_drop_type_if_exists",
-            "supports_multiple_type_alter_actions",
             "supports_drop_type_cascade",
             "supports_drop_type_restrict",
         ],
@@ -133,48 +132,13 @@ class TestCapabilities:
             PostgresShellTypeDefinition,
         ],
     )
-    def test_supports_type_definition(self, definition):
-        assert _dialect(PG16).supports_type_definition(definition) is True
-        assert _dialect((9, 5, 0)).supports_type_definition(definition) is False
+    def test_type_definition_is_registered(self, definition):
+        assert definition in _dialect(PG16).supported_type_definitions()
+        assert definition not in _dialect((9, 5, 0)).supported_type_definitions()
 
     @pytest.mark.parametrize("bogus", [str, int, object])
     def test_rejects_unknown_definition(self, bogus):
-        assert _dialect(PG16).supports_type_definition(bogus) is False
-
-    @pytest.mark.parametrize(
-        "action",
-        [
-            PostgresRenameTypeAction,
-            PostgresSetTypeSchemaAction,
-            PostgresChangeTypeOwnerAction,
-            PostgresRenameTypeAttributeAction,
-            PostgresAddTypeAttributeAction,
-            PostgresDropTypeAttributeAction,
-            PostgresAlterTypeAttributeAction,
-            PostgresAddEnumValueAction,
-            PostgresRenameEnumValueAction,
-            PostgresSetTypePropertiesAction,
-        ],
-    )
-    def test_supports_all_actions_on_modern_server(self, action):
-        assert _dialect(PG16).supports_type_alter_action(action) is True
-
-    @pytest.mark.parametrize(
-        "action,version,expected",
-        [
-            (PostgresRenameEnumValueAction, PG96, False),
-            (PostgresRenameEnumValueAction, PG10, True),
-            (PostgresSetTypePropertiesAction, PG10, False),
-            (PostgresSetTypePropertiesAction, PG13, True),
-            (PostgresAddEnumValueAction, PG96, True),
-        ],
-    )
-    def test_version_gated_actions(self, action, version, expected):
-        assert _dialect(version).supports_type_alter_action(action) is expected
-
-    @pytest.mark.parametrize("bogus", [str, object])
-    def test_rejects_unknown_action(self, bogus):
-        assert _dialect(PG16).supports_type_alter_action(bogus) is False
+        assert bogus not in _dialect(PG16).supported_type_definitions()
 
 
 # ===========================================================================
@@ -254,12 +218,12 @@ class TestFormattingHelpers:
 
 class TestCreateType:
     def test_enum_helper(self):
-        sql, params = _dialect().format_create_type_enum_statement("mood", ["happy", "sad"])
+        sql, params = create_type_enum(_dialect(), "mood", ["happy", "sad"]).to_sql()
         assert sql == "CREATE TYPE \"mood\" AS ENUM ('happy', 'sad')"
         assert params == ()
 
     def test_enum_helper_with_schema(self):
-        sql, _ = _dialect().format_create_type_enum_statement("mood", ["ok"], schema="public")
+        sql, _ = create_type_enum(_dialect(), "mood", ["ok"], schema="public").to_sql()
         assert sql == 'CREATE TYPE "public"."mood" AS ENUM (\'ok\')'
 
     def test_composite_statement(self):
@@ -303,7 +267,7 @@ class TestCreateType:
 
     def test_create_type_requires_96(self):
         with pytest.raises(UnsupportedFeatureError, match="CREATE TYPE"):
-            _dialect((9, 5, 0)).format_create_type_enum_statement("mood", ["a"])
+            create_type_enum(_dialect((9, 5, 0)), "mood", ["a"]).to_sql()
 
     def test_definition_must_be_supported(self):
         with pytest.raises(UnsupportedFeatureError, match="TYPE definition"):
@@ -513,28 +477,25 @@ class TestAlterActions:
 class TestAlterStatement:
     def test_single_action(self):
         statement = AlterTypeStatement(
-            _dialect(), _type("mood"), [PostgresAddEnumValueAction(_dialect(), "x")]
+            _dialect(), _type("mood"), PostgresAddEnumValueAction(_dialect(), "x")
         )
         assert _dialect().format_alter_type_statement(statement) == (
             "ALTER TYPE \"mood\" ADD VALUE 'x'",
             (),
         )
 
-    def test_multiple_combinable_actions(self):
+    def test_single_attribute_action(self):
         statement = AlterTypeStatement(
             _dialect(),
             _type("addr"),
-            [
-                PostgresAddTypeAttributeAction(_dialect(), "a", _data_type("TEXT")),
-                PostgresDropTypeAttributeAction(_dialect(), "b"),
-            ],
+            PostgresAddTypeAttributeAction(_dialect(), "a", _data_type("TEXT")),
         )
         assert _dialect().format_alter_type_statement(statement) == (
-            'ALTER TYPE "addr" ADD ATTRIBUTE "a" TEXT, DROP ATTRIBUTE "b"',
+            'ALTER TYPE "addr" ADD ATTRIBUTE "a" TEXT',
             (),
         )
 
-    def test_multiple_non_combinable_actions_rejected(self):
+    def test_a_list_of_actions_is_not_an_action(self):
         statement = AlterTypeStatement(
             _dialect(),
             _type("mood"),
@@ -543,14 +504,14 @@ class TestAlterStatement:
                 PostgresRenameTypeAction(_dialect(), "b"),
             ],
         )
-        with pytest.raises(UnsupportedFeatureError, match="multiple ALTER TYPE actions"):
+        with pytest.raises(TypeError, match="TypeAlterAction"):
             _dialect().format_alter_type_statement(statement)
 
     def test_if_exists_unsupported(self):
         statement = AlterTypeStatement(
             _dialect(),
             _type("mood"),
-            [PostgresAddEnumValueAction(_dialect(), "x")],
+            PostgresAddEnumValueAction(_dialect(), "x"),
             if_exists=True,
         )
         with pytest.raises(UnsupportedFeatureError, match="IF EXISTS"):
@@ -558,7 +519,7 @@ class TestAlterStatement:
 
     def test_statement_type_must_be_type_object(self):
         statement = AlterTypeStatement(
-            _dialect(), MagicMock(), [PostgresAddEnumValueAction(_dialect(), "x")]
+            _dialect(), MagicMock(), PostgresAddEnumValueAction(_dialect(), "x")
         )
         with pytest.raises(TypeError, match="must be a Type"):
             _dialect().format_alter_type_statement(statement)
@@ -571,21 +532,21 @@ class TestAlterStatement:
 
 class TestDropType:
     def test_by_name(self):
-        assert _dialect().format_drop_type_statement(name="mood") == ('DROP TYPE "mood"', ())
+        assert drop_type(_dialect(), name="mood").to_sql() == ('DROP TYPE "mood"', ())
 
     def test_with_schema_and_if_exists(self):
-        assert _dialect().format_drop_type_statement(
+        assert drop_type(_dialect(), 
             name="mood", schema="public", if_exists=True
-        ) == ('DROP TYPE IF EXISTS "public"."mood"', ())
+        ).to_sql() == ('DROP TYPE IF EXISTS "public"."mood"', ())
 
     def test_legacy_schema_name(self):
-        assert _dialect().format_drop_type_statement(name="mood", schema_name="public") == (
+        assert drop_type(_dialect(), name="mood", schema_name="public").to_sql() == (
             'DROP TYPE "public"."mood"',
             (),
         )
 
     def test_cascade(self):
-        assert _dialect().format_drop_type_statement(name="mood", cascade=True) == (
+        assert drop_type(_dialect(), name="mood", cascade=True).to_sql() == (
             'DROP TYPE "mood" CASCADE',
             (),
         )
@@ -594,30 +555,25 @@ class TestDropType:
         expression = PostgresDropTypeExpression(
             _dialect(), Type(_dialect(), "mood"), if_exists=True, restrict=True
         )
-        assert _dialect().format_drop_type_statement(expr=expression) == (
+        assert expression.to_sql() == (
             'DROP TYPE IF EXISTS "mood" RESTRICT',
             (),
         )
 
-    def test_expr_and_name_are_mutually_exclusive(self):
-        expression = PostgresDropTypeExpression(_dialect(), _type("mood"))
-        with pytest.raises(ValueError, match="mutually exclusive"):
-            _dialect().format_drop_type_statement(expr=expression, name="mood")
-
     def test_expr_or_name_required(self):
         with pytest.raises(TypeError, match="required"):
-            _dialect().format_drop_type_statement()
+            drop_type(_dialect()).to_sql()
 
     def test_conflicting_schema_arguments(self):
         with pytest.raises(ValueError, match="must match"):
-            _dialect().format_drop_type_statement(name="mood", schema="a", schema_name="b")
+            drop_type(_dialect(), name="mood", schema="a", schema_name="b").to_sql()
 
     def test_drop_type_requires_96(self):
         with pytest.raises(UnsupportedFeatureError, match="DROP TYPE"):
-            _dialect((9, 5, 0)).format_drop_type_statement(name="mood")
+            drop_type(_dialect((9, 5, 0)), "mood").to_sql()
 
     def test_if_exists_guard(self):
         dialect = _dialect()
         with patch.object(dialect, "supports_drop_type_if_exists", return_value=False):
             with pytest.raises(UnsupportedFeatureError, match="IF EXISTS"):
-                dialect.format_drop_type_statement(name="mood", if_exists=True)
+                drop_type(dialect, name="mood", if_exists=True).to_sql()

@@ -1,0 +1,1 @@
+{"kind":"postgres_alter_index_statement","params":{"index_name":"x","action_type":"RENAME TO","if_exists":false,"new_name":null,"tablespace":null,"storage_parameters":null,"column_number":null,"statistics_target":null,"source_tablespace":null,"target_tablespace":null,"nowait":false}}

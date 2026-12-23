@@ -22,10 +22,13 @@ Key pg_catalog tables used:
 Reference: .claude/plan/db-introspection-guide.md
 """
 
-from typing import List, Optional, Tuple, TYPE_CHECKING
+from typing import Any, List, Optional, Tuple, TYPE_CHECKING
 
+from rhosocial.activerecord.backend.base import StorageBackend
+from rhosocial.activerecord.backend.config import ConnectionConfig
 from rhosocial.activerecord.backend.dialect.mixins import IntrospectionMixin
 from rhosocial.activerecord.backend.introspection.types import IntrospectionScope
+from ..config import PostgresConnectionConfig
 
 if TYPE_CHECKING:  # pragma: no cover
     from rhosocial.activerecord.backend.expression.introspection import (
@@ -55,18 +58,25 @@ if TYPE_CHECKING:  # pragma: no cover
         PostgresSequenceInfoQueryStatement,
         PostgresSequenceListQueryStatement,
         PostgresPartitionListQueryStatement,
+        PostgresTableStateQueryStatement,
+        PostgresIndexStateQueryStatement,
+        PostgresConstraintStateQueryStatement,
+        PostgresSequenceStateQueryStatement,
+        PostgresSchemaListQueryStatement,
         PostgresRoutineListQueryStatement,
         PostgresTypeListQueryStatement,
         PostgresOperatorListQueryStatement,
         PostgresOperatorClassListQueryStatement,
         PostgresOperatorFamilyListQueryStatement,
-        PostgresDatabaseSizeFunction,
         PostgresDatabaseSizeQueryStatement,
-        PostgresIndexesSizeFunction,
-        PostgresRelationSizeFunction,
         PostgresTableStorageQueryStatement,
     )
-    from ..expression.status import (
+    from ..expression.functions.introspection import (
+        PostgresDatabaseSizeFunction,
+        PostgresIndexesSizeFunction,
+        PostgresRelationSizeFunction,
+    )
+    from ..expression.introspection.status import (
         PostgresSettingsQuery,
         PostgresActivityCountQuery,
         PostgresDatabaseListQuery,
@@ -88,7 +98,7 @@ if TYPE_CHECKING:  # pragma: no cover
         PostgresArchiveStatsQuery,
         PostgresExtensionListQuery,
     )
-    from ..expression.enum_ import (
+    from ..expression.introspection.enum_ import (
         PostgresEnumTypeExistsQuery,
         PostgresEnumTypeValuesQuery,
     )
@@ -109,6 +119,9 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
     """
 
     # ========== Capability Detection ==========
+
+    #: This module aggregates independent members; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_introspection(self) -> bool:
         """PostgreSQL supports introspection."""
@@ -141,24 +154,6 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
     def supports_trigger_introspection(self) -> bool:
         """PostgreSQL supports trigger introspection via pg_trigger."""
         return True
-
-    def supports_partition_introspection(self) -> bool:
-        """PostgreSQL answers child partitions from ``pg_inherits``.
-
-        Declarative partitioning arrived in PostgreSQL 10, which is also when
-        the catalog began carrying ``pg_get_partkeydef`` and
-        ``relpartbound`` for it. Before that a partitioned table cannot exist,
-        so the family is absent rather than empty.
-        """
-        return self.supports_table_partitioning()
-
-    def supports_partition_info(self) -> bool:
-        """Core's name for the partition family, delegating to PostgreSQL's.
-
-        Core declares the probe; this backend answers it. Kept as a delegation
-        rather than a second ``True`` so both spellings are one fact.
-        """
-        return self.supports_partition_introspection()
 
     def supports_routine_introspection(self) -> bool:
         """PostgreSQL supports routine introspection via ``pg_proc``."""
@@ -202,8 +197,8 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         introspection capability mixin: the cross-engine probes live together
         here, and `PostgresExtensionSupport` -- the protocol the extension
         mixin is paired with -- must not declare a method the core
-        `IntrospectionSupport` already names, or one capability reads as two
-        answers again.
+        `StructureIntrospectionSupport` already names, or one capability reads
+        as two answers again.
 
         It delegates rather than re-declaring `True` so the answer is one
         fact: `supports_extension_introspection` on the extension mixin is
@@ -348,26 +343,22 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
     # ========== Helper Methods ==========
 
+    #: Optional connection configuration (or backend carrying one) attached
+    #: to this dialect by an integrator; a plain dialect has neither.
+    _config: Optional["ConnectionConfig"] = None
+    _backend: Optional["StorageBackend"] = None
+
     @property
     def default_schema(self) -> str:
-        """The default schema name.
+        """The schema used when introspection names none explicitly.
 
-        PostgreSQL's default schema is 'public', but may be overridden by
-        the connection config's `default_schema` or the first entry of
-        `search_path`. Returns 'public' if neither is set.
+        PostgreSQL's default schema is ``'public'``, overridden by the
+        connection config's ``default_schema`` when set.
         """
-        config = getattr(self, "_config", None) or getattr(self, "_backend", None)
-        cfg = config.config if hasattr(config, "config") else config
-        if cfg is not None:
-            default_schema = getattr(cfg, "default_schema", None)
-            if default_schema:
-                return str(default_schema)
-            search_path = getattr(cfg, "search_path", None)
-            if search_path:
-                # search_path 形如 "broker", public → 取第一个有效 schema
-                first = str(search_path).split(",")[0].strip().strip('"').strip("'")
-                if first:
-                    return first
+        candidate: Any = self._config or self._backend
+        cfg = candidate.config if isinstance(candidate, StorageBackend) else candidate
+        if isinstance(cfg, PostgresConnectionConfig) and cfg.default_schema:
+            return str(cfg.default_schema)
         return "public"
 
     # ========== Query Formatting Methods ==========
@@ -475,15 +466,44 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
     def _catalog_literal(self, value):
         """A catalog constant: written into the statement, never bound."""
-        from rhosocial.activerecord.backend.expression import Literal
+        from rhosocial.activerecord.backend.expression import Parameter
 
-        return Literal(self, value, inline=True)
+        return Parameter(self, value, inline=True)
 
     def _catalog_value(self, value):
         """Caller data: bound, so a name can never become part of the text."""
-        from rhosocial.activerecord.backend.expression import Literal
+        from rhosocial.activerecord.backend.expression import Parameter
 
-        return Literal(self, value)
+        return Parameter(self, value)
+
+    def _catalog_oid(self, relation_name: str):
+        """The ``oid`` of a catalog relation, resolved from its name by ``regclass``.
+
+        ``pg_depend`` stores ``classid``/``refclassid`` as ``oid`` columns, so
+        a comparison against a bare name -- ``classid = 'pg_class'`` -- asks
+        the server to read text as an ``oid``, which it refuses with
+        ``invalid input syntax for type oid``. The name has to be turned into
+        the relation's oid first; ``regclass``'s input function is what does
+        that, so the column is compared against ``'pg_catalog.<name>'::regclass``.
+
+        The name is written schema-qualified because ``regclass`` resolves it
+        through the session's ``search_path``: a bare ``pg_class`` would answer
+        a caller's same-named relation if one shadowed the catalog.
+
+        Args:
+            relation_name: Unqualified catalog relation name, e.g. ``pg_class``.
+
+        Returns:
+            A cast node rendering ``'pg_catalog.<relation_name>'::regclass``.
+        """
+        from rhosocial.activerecord.backend.expression.functions import CastExpression
+        from ..expression.types import PostgresRegClassType
+
+        return CastExpression(
+            self,
+            self._catalog_literal("pg_catalog." + relation_name),
+            PostgresRegClassType(self),
+        )
 
     def _catalog_select(
         self,
@@ -524,7 +544,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
     def _relkind_case(self, alias: str):
         """The CASE that names a relation's kind, shared by the table listings."""
-        from rhosocial.activerecord.backend.expression.advanced_functions import CaseExpression
+        from rhosocial.activerecord.backend.expression.functions import CaseExpression
 
         return CaseExpression(
             self,
@@ -869,7 +889,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         QueryStatement is what the predicate holds, so the primary-key test is
         inspectable rather than a parenthesised string. ``a.attnum = ANY(...)``
         is a quantified comparison against another column, which is exactly
-        :class:`~...expression.advanced_functions.AnyPredicate`'s shape.
+        :class:`~...expression.functions.advanced_functions.AnyPredicate`'s shape.
 
         Args:
             expr: Column info expression with parameters.
@@ -886,7 +906,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             Subquery,
             WhereClause,
         )
-        from rhosocial.activerecord.backend.expression.advanced_functions import (
+        from rhosocial.activerecord.backend.expression.functions import (
             AnyPredicate,
             ExistsPredicate,
         )
@@ -1107,7 +1127,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             LogicalPredicate,
             Subquery,
         )
-        from rhosocial.activerecord.backend.expression.advanced_functions import AnyPredicate
+        from rhosocial.activerecord.backend.expression.functions import AnyPredicate
 
         params = expr.get_params()
         table_name = params.get("table_name", "")
@@ -1234,7 +1254,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             LogicalPredicate,
             Subquery,
         )
-        from rhosocial.activerecord.backend.expression.advanced_functions import (
+        from rhosocial.activerecord.backend.expression.functions import (
             AnyPredicate,
             ArrayOperation,
         )
@@ -1510,7 +1530,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             QueryStatement,
             WhereClause,
         )
-        from rhosocial.activerecord.backend.expression.advanced_functions import (
+        from rhosocial.activerecord.backend.expression.functions import (
             ExistsPredicate,
         )
 
@@ -1596,7 +1616,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             QueryStatement,
             WhereClause,
         )
-        from rhosocial.activerecord.backend.expression.advanced_functions import ExistsPredicate
+        from rhosocial.activerecord.backend.expression.functions import ExistsPredicate
 
         unique_index = QueryStatement(
             self,
@@ -1908,7 +1928,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             ComparisonPredicate,
             FunctionCall,
         )
-        from rhosocial.activerecord.backend.expression.advanced_functions import CaseExpression
+        from rhosocial.activerecord.backend.expression.functions import CaseExpression
         from rhosocial.activerecord.backend.expression.types import IntegerType
 
         def masked(mask: int):
@@ -2285,7 +2305,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             JoinClause,
             LogicalPredicate,
         )
-        from rhosocial.activerecord.backend.expression.advanced_functions import CaseExpression
+        from rhosocial.activerecord.backend.expression.functions import CaseExpression
         from rhosocial.activerecord.backend.expression.functions import CountFunction
 
         def counted(relkind: str):
@@ -2718,7 +2738,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             QueryStatement,
             WhereClause,
         )
-        from rhosocial.activerecord.backend.expression.advanced_functions import ExistsPredicate
+        from rhosocial.activerecord.backend.expression.functions import ExistsPredicate
 
         if not expr.name:
             raise ValueError(
@@ -2902,7 +2922,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         from rhosocial.activerecord.backend.expression import (
             ComparisonPredicate,
             JoinClause,
-            Literal,
+            Parameter,
         )
 
         params = expr.get_params()
@@ -2913,13 +2933,13 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
                 self, "eq", self._catalog_column("nspname", "n"), self._catalog_value(schema)
             ),
             ComparisonPredicate(
-                self, "eq", self._catalog_column("idx_scan", "i"), Literal(self, 0)
+                self, "eq", self._catalog_column("idx_scan", "i"), Parameter(self, 0)
             ),
             ComparisonPredicate(
                 self,
                 "eq",
                 self._catalog_column("indisvalid", "ix"),
-                Literal(self, True, inline=True),
+                Parameter(self, True, inline=True),
             ),
         ]
 
@@ -3137,7 +3157,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         made-up type, so the absence is kept as NULL.
         """
         from rhosocial.activerecord.backend.expression import ComparisonPredicate
-        from rhosocial.activerecord.backend.expression.advanced_functions import CaseExpression
+        from rhosocial.activerecord.backend.expression.functions import CaseExpression
 
         return CaseExpression(
             mixin,
@@ -3226,6 +3246,16 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
                 self._catalog_column("inhrelid", "i"),
             ),
         )
+        source = source.join(
+            self._catalog_relation("pg_tablespace", "ts"),
+            join_type="LEFT",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("reltablespace", "ch"),
+                self._catalog_column("oid", "ts"),
+            ),
+        )
 
         projection = [
             self._catalog_column("relname", "pc", alias="parent_table"),
@@ -3253,6 +3283,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
                         self._catalog_column("oid", "ch"),
                         alias="comment",
                     ),
+                    self._catalog_column("spcname", "ts", alias="tablespace"),
                 ]
             )
             if include_statistics:
@@ -3283,6 +3314,529 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         ]
         order_by = [self._catalog_column("relname", "ch")] if include_partitions else None
         return self._catalog_select(projection, source, conditions, order_by)
+
+    def format_table_state_query_statement(
+        self, expr: "PostgresTableStateQueryStatement"
+    ) -> Tuple[str, tuple]:
+        """Format the one-row neutral table-state read.
+
+        ``relkind`` and ``relpersistence`` answer the kind; ``reloptions`` the
+        storage parameters; ``reltablespace`` the tablespace and ``relam`` the
+        access method. ``pg_catalog.obj_description`` carries the comment. The
+        tablespace and access-method joins are LEFT joins because a relation
+        with the default tablespace, or a view with no access method, still has
+        a row and a state.
+
+        Args:
+            expr: Table-state expression with the table name and schema.
+
+        Returns:
+            Tuple of (SQL string, parameters tuple).
+        """
+        from rhosocial.activerecord.backend.expression import (
+            ComparisonPredicate,
+            FunctionCall,
+            JoinClause,
+        )
+
+        params = expr.get_params()
+        table_name = params.get("table_name", "")
+        schema = params.get("schema") or self.default_schema
+
+        source = JoinClause(
+            self,
+            left_table=self._catalog_relation("pg_class", "c"),
+            right_table=self._catalog_relation("pg_namespace", "n"),
+            join_type="JOIN",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("relnamespace", "c"),
+                self._catalog_column("oid", "n"),
+            ),
+        )
+        source = source.join(
+            self._catalog_relation("pg_tablespace", "ts"),
+            join_type="LEFT",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("reltablespace", "c"),
+                self._catalog_column("oid", "ts"),
+            ),
+        )
+        source = source.join(
+            self._catalog_relation("pg_am", "am"),
+            join_type="LEFT",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("relam", "c"),
+                self._catalog_column("oid", "am"),
+            ),
+        )
+
+        projection = [
+            self._catalog_column("relname", "c", alias="table_name"),
+            self._catalog_column("relkind", "c", alias="relkind"),
+            self._catalog_column("relpersistence", "c", alias="relpersistence"),
+            self._catalog_column("reloptions", "c", alias="reloptions"),
+            FunctionCall(
+                self,
+                "pg_catalog.obj_description",
+                self._catalog_column("oid", "c"),
+                self._catalog_literal("pg_class"),
+                alias="comment",
+            ),
+            self._catalog_column("spcname", "ts", alias="tablespace"),
+            self._catalog_column("amname", "am", alias="access_method"),
+        ]
+
+        return self._catalog_select(
+            projection,
+            source,
+            [
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("nspname", "n"),
+                    self._catalog_value(schema),
+                ),
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("relname", "c"),
+                    self._catalog_value(table_name),
+                ),
+            ],
+        )
+
+    def format_index_state_query_statement(
+        self, expr: "PostgresIndexStateQueryStatement"
+    ) -> Tuple[str, tuple]:
+        """Format the neutral index-state read for one table.
+
+        ``indisvalid`` is the neutral ``usable`` flag; ``indisready`` and
+        ``indislive`` travel in ``raw`` because they say *where* a failed
+        build stopped rather than whether the index can serve a query. The
+        predicate is rendered by ``pg_get_expr`` and the backing constraint is
+        a LEFT join, because a plain index has none.
+
+        Args:
+            expr: Index-state expression with the table name and schema.
+
+        Returns:
+            Tuple of (SQL string, parameters tuple).
+        """
+        from rhosocial.activerecord.backend.expression import (
+            ComparisonPredicate,
+            FunctionCall,
+            JoinClause,
+            LogicalPredicate,
+        )
+        from rhosocial.activerecord.backend.expression.predicates import InPredicate
+
+        params = expr.get_params()
+        table_name = params.get("table_name", "")
+        schema = params.get("schema") or self.default_schema
+
+        source = JoinClause(
+            self,
+            left_table=self._catalog_relation("pg_index", "ix"),
+            right_table=self._catalog_relation("pg_class", "t"),
+            join_type="JOIN",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("indrelid", "ix"),
+                self._catalog_column("oid", "t"),
+            ),
+        )
+        for relation, alias, left_side, right_side in (
+            ("pg_class", "i", ("indexrelid", "ix"), ("oid", "i")),
+            ("pg_namespace", "n", ("relnamespace", "t"), ("oid", "n")),
+            ("pg_am", "am", ("relam", "i"), ("oid", "am")),
+        ):
+            source = source.join(
+                self._catalog_relation(relation, alias),
+                join_type="JOIN",
+                condition=ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column(*left_side),
+                    self._catalog_column(*right_side),
+                ),
+            )
+        source = source.join(
+            self._catalog_relation("pg_constraint", "con"),
+            join_type="LEFT",
+            condition=LogicalPredicate(
+                self,
+                "AND",
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("conindid", "con"),
+                    self._catalog_column("oid", "i"),
+                ),
+                InPredicate(
+                    self,
+                    self._catalog_column("contype", "con"),
+                    self._catalog_literal(("p", "u")),
+                ),
+            ),
+        )
+
+        projection = [
+            self._catalog_column("relname", "i", alias="index_name"),
+            self._catalog_column("relname", "t", alias="table_name"),
+            self._catalog_column("nspname", "n", alias="schema_name"),
+            self._catalog_column("indisunique", "ix", alias="is_unique"),
+            self._catalog_column("indisvalid", "ix", alias="is_valid"),
+            self._catalog_column("indisready", "ix", alias="is_ready"),
+            self._catalog_column("indislive", "ix", alias="is_live"),
+            self._catalog_column("amname", "am", alias="method"),
+            FunctionCall(
+                self,
+                "pg_catalog.pg_get_expr",
+                self._catalog_column("indpred", "ix"),
+                self._catalog_column("indrelid", "ix"),
+                alias="predicate",
+            ),
+            self._catalog_column("conname", "con", alias="backs_constraint"),
+        ]
+
+        return self._catalog_select(
+            projection,
+            source,
+            [
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("nspname", "n"),
+                    self._catalog_value(schema),
+                ),
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("relname", "t"),
+                    self._catalog_value(table_name),
+                ),
+            ],
+            [self._catalog_column("relname", "i")],
+        )
+
+    def format_constraint_state_query_statement(
+        self, expr: "PostgresConstraintStateQueryStatement"
+    ) -> Tuple[str, tuple]:
+        """Format the neutral constraint-state read for one table.
+
+        ``convalidated`` is the neutral ``validated`` flag. ``contype`` is
+        spelled as the word the record uses rather than the catalog's one-letter
+        code, and ``pg_get_constraintdef`` keeps the engine's own definition in
+        ``raw``. The backing index is a LEFT join: check constraints have none.
+
+        Args:
+            expr: Constraint-state expression with the table name and schema.
+
+        Returns:
+            Tuple of (SQL string, parameters tuple).
+        """
+        from rhosocial.activerecord.backend.expression import (
+            ComparisonPredicate,
+            FunctionCall,
+            JoinClause,
+        )
+
+        params = expr.get_params()
+        table_name = params.get("table_name", "")
+        schema = params.get("schema") or self.default_schema
+
+        source = JoinClause(
+            self,
+            left_table=self._catalog_relation("pg_constraint", "con"),
+            right_table=self._catalog_relation("pg_class", "t"),
+            join_type="JOIN",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("conrelid", "con"),
+                self._catalog_column("oid", "t"),
+            ),
+        )
+        source = source.join(
+            self._catalog_relation("pg_namespace", "n"),
+            join_type="JOIN",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("relnamespace", "t"),
+                self._catalog_column("oid", "n"),
+            ),
+        )
+        source = source.join(
+            self._catalog_relation("pg_class", "ci"),
+            join_type="LEFT",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("conindid", "con"),
+                self._catalog_column("oid", "ci"),
+            ),
+        )
+
+        projection = [
+            self._catalog_column("conname", "con", alias="name"),
+            self._catalog_column("relname", "t", alias="table_name"),
+            self._catalog_column("nspname", "n", alias="schema_name"),
+            self._catalog_column("contype", "con", alias="constraint_type"),
+            self._catalog_column("convalidated", "con", alias="is_validated"),
+            self._catalog_column("condeferrable", "con", alias="is_deferrable"),
+            self._catalog_column("condeferred", "con", alias="is_deferred"),
+            FunctionCall(
+                self,
+                "pg_catalog.pg_get_constraintdef",
+                self._catalog_column("oid", "con"),
+                alias="definition",
+            ),
+            self._catalog_column("relname", "ci", alias="backing_index"),
+        ]
+
+        return self._catalog_select(
+            projection,
+            source,
+            [
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("nspname", "n"),
+                    self._catalog_value(schema),
+                ),
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("relname", "t"),
+                    self._catalog_value(table_name),
+                ),
+            ],
+            [self._catalog_column("conname", "con")],
+        )
+
+    def format_sequence_state_query_statement(
+        self, expr: "PostgresSequenceStateQueryStatement"
+    ) -> Tuple[str, tuple]:
+        """Format the neutral sequence-state read for one schema.
+
+        ``pg_class`` is the object list on every supported release;
+        ``pg_sequence`` supplies ``seqstart``/``seqincrement`` on PostgreSQL
+        10+, and its join is omitted on 9.x so the slots are absent rather
+        than read from a relation that does not exist. Ownership is read from
+        ``pg_depend``: the dependency's ``refobjid``/``refobjsubid`` name the
+        owning table and column.
+
+        Args:
+            expr: Sequence-state expression with the schema.
+
+        Returns:
+            Tuple of (SQL string, parameters tuple).
+        """
+        from rhosocial.activerecord.backend.expression import (
+            ComparisonPredicate,
+            FunctionCall,
+            JoinClause,
+            LogicalPredicate,
+        )
+        from rhosocial.activerecord.backend.expression.predicates import InPredicate
+
+        params = expr.get_params()
+        schema = params.get("schema") or self.default_schema
+        has_pg_sequence = self.version_at_least((10, 0, 0))
+
+        source = JoinClause(
+            self,
+            left_table=self._catalog_relation("pg_class", "c"),
+            right_table=self._catalog_relation("pg_namespace", "n"),
+            join_type="JOIN",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("relnamespace", "c"),
+                self._catalog_column("oid", "n"),
+            ),
+        )
+        if has_pg_sequence:
+            source = source.join(
+                self._catalog_relation("pg_sequence", "s"),
+                join_type="LEFT",
+                condition=ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("seqrelid", "s"),
+                    self._catalog_column("oid", "c"),
+                ),
+            )
+        source = source.join(
+            self._catalog_relation("pg_depend", "d"),
+            join_type="LEFT",
+            condition=LogicalPredicate(
+                self,
+                "AND",
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("objid", "d"),
+                    self._catalog_column("oid", "c"),
+                ),
+                InPredicate(
+                    self,
+                    self._catalog_column("deptype", "d"),
+                    self._catalog_literal(("a", "i")),
+                ),
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("classid", "d"),
+                    self._catalog_oid("pg_class"),
+                ),
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("refclassid", "d"),
+                    self._catalog_oid("pg_class"),
+                ),
+            ),
+        )
+        source = source.join(
+            self._catalog_relation("pg_class", "tc"),
+            join_type="LEFT",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("oid", "tc"),
+                self._catalog_column("refobjid", "d"),
+            ),
+        )
+        source = source.join(
+            self._catalog_relation("pg_namespace", "tn"),
+            join_type="LEFT",
+            condition=ComparisonPredicate(
+                self,
+                "eq",
+                self._catalog_column("relnamespace", "tc"),
+                self._catalog_column("oid", "tn"),
+            ),
+        )
+        source = source.join(
+            self._catalog_relation("pg_attribute", "a"),
+            join_type="LEFT",
+            condition=LogicalPredicate(
+                self,
+                "AND",
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("attrelid", "a"),
+                    self._catalog_column("refobjid", "d"),
+                ),
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("attnum", "a"),
+                    self._catalog_column("refobjsubid", "d"),
+                ),
+            ),
+        )
+
+        projection = [
+            self._catalog_column("relname", "c", alias="name"),
+            self._catalog_column("nspname", "n", alias="schema_name"),
+            FunctionCall(
+                self,
+                "pg_catalog.concat_ws",
+                self._catalog_literal("."),
+                self._catalog_column("nspname", "tn"),
+                self._catalog_column("relname", "tc"),
+                self._catalog_column("attname", "a"),
+                alias="owned_by",
+            ),
+        ]
+        if has_pg_sequence:
+            projection.extend(
+                [
+                    self._catalog_column("seqstart", "s", alias="start"),
+                    self._catalog_column("seqincrement", "s", alias="increment"),
+                ]
+            )
+
+        return self._catalog_select(
+            projection,
+            source,
+            [
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("nspname", "n"),
+                    self._catalog_value(schema),
+                ),
+                ComparisonPredicate(
+                    self,
+                    "eq",
+                    self._catalog_column("relkind", "c"),
+                    self._catalog_literal("S"),
+                ),
+            ],
+            [self._catalog_column("relname", "c")],
+        )
+
+    def format_schema_list_query_statement(
+        self, expr: "PostgresSchemaListQueryStatement"
+    ) -> Tuple[str, tuple]:
+        """Format the schema listing.
+
+        The system namespaces and the session's temporary namespace are left
+        out: they exist on every server and are not schemas a caller created.
+        ``item_exists`` reads the catalog directly for a caller that needs to
+        ask about one of them.
+
+        Args:
+            expr: Schema list expression.
+
+        Returns:
+            Tuple of (SQL string, parameters tuple).
+        """
+        from rhosocial.activerecord.backend.expression import LogicalPredicate
+        from rhosocial.activerecord.backend.expression.predicates import (
+            InPredicate,
+            LikeOperator,
+            LikePredicate,
+        )
+
+        return self._catalog_select(
+            [self._catalog_column("nspname", "n", alias="name")],
+            self._catalog_relation("pg_namespace", "n"),
+            [
+                LogicalPredicate(
+                    self,
+                    "AND",
+                    LogicalPredicate(
+                        self,
+                        "NOT",
+                        InPredicate(
+                            self,
+                            self._catalog_column("nspname", "n"),
+                            self._catalog_literal(self._SYSTEM_SCHEMAS),
+                        ),
+                    ),
+                    LikePredicate(
+                        self,
+                        LikeOperator.NOT_LIKE,
+                        self._catalog_column("nspname", "n"),
+                        self._catalog_literal(self._TEMP_SCHEMA_PREFIX),
+                    ),
+                )
+            ],
+            [self._catalog_column("nspname", "n")],
+        )
 
     def format_routine_list_query_statement(
         self, expr: "PostgresRoutineListQueryStatement"
@@ -3354,7 +3908,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             # ``prokind`` arrived in PostgreSQL 11; before it the same fact
             # was two booleans. A procedure cannot exist on those releases,
             # so the two old flags answer the whole question they had.
-            from rhosocial.activerecord.backend.expression.advanced_functions import (
+            from rhosocial.activerecord.backend.expression.functions import (
                 CaseExpression,
             )
 
@@ -3439,7 +3993,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             JoinClause,
             LogicalPredicate,
         )
-        from rhosocial.activerecord.backend.expression.advanced_functions import CaseExpression
+        from rhosocial.activerecord.backend.expression.functions import CaseExpression
         from rhosocial.activerecord.backend.expression.predicates import InPredicate
 
         params = expr.get_params()
@@ -4297,7 +4851,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         from rhosocial.activerecord.backend.expression import (
             FunctionCall,
             InPredicate,
-            Literal,
+            Parameter,
             LogicalPredicate,
             QueryStatement,
             RowCountWildcard,
@@ -4352,14 +4906,14 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
                         self,
                         "NULLIF",
                         CountFunction(self, column, distinct=True),
-                        Literal(self, 0, inline=True),
+                        Parameter(self, 0, inline=True),
                     )
                 ],
                 from_=source,
                 where=WhereClause(self, column.is_not_null()),
             ),
         )
-        return (covered * Literal(self, 1.0, inline=True)) / total
+        return (covered * Parameter(self, 1.0, inline=True)) / total
 
     def format_join_coverage_query_statement(
         self, expr: "JoinCoverageQueryStatement"

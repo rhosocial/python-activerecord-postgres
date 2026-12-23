@@ -16,7 +16,7 @@ from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeature
 from rhosocial.activerecord.backend.expression.objects import SchemaObject
 
 if TYPE_CHECKING:
-    from ...expression.ddl.collation import (
+    from ...expression.statements.ddl.collation import (
         PostgresCreateCollationStatement,
         PostgresDropCollationStatement,
     )
@@ -26,8 +26,11 @@ class PostgresCollationDDLMixin:
     """PostgreSQL COLLATION object DDL implementation."""
 
     # ------------------------------------------------------------------ #
-    # Capability switches
+    # Support switches
     # ------------------------------------------------------------------ #
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_collation_ddl(self) -> bool:
         """CREATE/DROP COLLATION require PostgreSQL 9.6+."""
         return self.version_at_least((9, 6, 0))

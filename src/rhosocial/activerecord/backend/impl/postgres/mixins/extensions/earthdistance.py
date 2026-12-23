@@ -13,6 +13,9 @@ For SQL expression generation, use the function factories in
 class PostgresEarthdistanceMixin:
     """earthdistance earth distance implementation."""
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_earthdistance_type(self) -> bool:
         """Check if earthdistance supports earth type."""
         return self.check_extension_feature("earthdistance", "type")

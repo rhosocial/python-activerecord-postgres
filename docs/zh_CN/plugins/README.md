@@ -8,6 +8,12 @@ PostgreSQL 扩展系统允许安装额外的功能模块，如：
 - **PostGIS**: 空间数据库功能
 - **pgvector**: 向量相似性搜索（AI 应用）
 - **pg_trgm**: 三元组相似性搜索
+- **PGroonga**: 多语言全文检索（中/日/韩文）
+- **pg_hint_plan**: 优化器提示
+- **unaccent**: 重音不敏感的文本归一化
+- **amcheck / pageinspect / pgstattuple / pg_logicalinspect**: 诊断类扩展
+- **pg_jsonschema**: JSON Schema 校验（PG14-18）
+- **TimescaleDB**: 时序 hypertable（仅 amd64 镜像族）
 - **hstore**: 键值对存储
 
 ## 内省与适配
@@ -87,6 +93,15 @@ Dialect 维护以下已知扩展的定义：
 | postgis | 2.0 | spatial | PostGIS 空间数据库扩展 |
 | vector | 0.1 | vector | pgvector 向量相似性搜索 |
 | pg_trgm | 1.0 | text | 三元组相似性搜索 |
+| pgroonga | 2.0 | text | PGroonga 多语言全文检索 |
+| pg_hint_plan | 1.3 | performance | 通过 /*+ ... */ 给出优化器提示 |
+| unaccent | 1.0 | text | 重音不敏感的文本归一化 |
+| amcheck | 1.0 | monitoring | 索引完整性检查 |
+| pageinspect | 1.0 | monitoring | 页面级检查 |
+| pgstattuple | 1.0 | monitoring | 元组级统计 |
+| pg_logicalinspect | 1.0 | replication | 逻辑快照检查（PG18+） |
+| pg_jsonschema | 0.3 | validation | JSON Schema 校验（PG14-18） |
+| timescaledb | 2.0 | time_series | Hypertable（仅 amd64 的 postgres-exts-ts） |
 | hstore | 1.0 | data | 键值对存储 |
 | uuid-ossp | 1.0 | utility | UUID 生成函数 |
 | pgcrypto | 1.0 | security | 加密函数 |
@@ -102,8 +117,15 @@ CREATE EXTENSION postgis;
 -- 安装 pgvector
 CREATE EXTENSION vector;
 
+-- 安装 PGroonga（需先在服务器端安装包）
+CREATE EXTENSION pgroonga;
+
 -- 安装 hstore
 CREATE EXTENSION hstore;
+
+-- 安装 pg_hint_plan 与 unaccent
+CREATE EXTENSION pg_hint_plan;
+CREATE EXTENSION unaccent;
 ```
 
 安装后需要重新执行内省：
@@ -118,6 +140,12 @@ backend.introspect_and_adapt()
 - **[PostGIS](./postgis.md)**: 空间数据库功能
 - **[pgvector](./pgvector.md)**: 向量相似性搜索
 - **[pg_trgm](./pg_trgm.md)**: 三元组相似性
+- **[PGroonga](./pgroonga.md)**: 多语言全文检索
+- **[pg_hint_plan](./pg_hint_plan.md)**: 优化器提示
+- **[unaccent](./unaccent.md)**: 重音不敏感文本
+- **[amcheck](../amcheck.md)** / **[pageinspect](../pageinspect.md)** / **[pgstattuple](../pgstattuple.md)** / **[pg_logicalinspect](../pg_logicalinspect.md)**: 诊断类扩展
+- **[pg_jsonschema](./pg_jsonschema.md)**: JSON Schema 校验
+- **[TimescaleDB](./timescaledb.md)**: 时序 hypertable
 - **[hstore](./hstore.md)**: 键值存储
 
 💡 *AI 提示词：* "PostgreSQL 的扩展机制相比 MySQL 的插件系统有什么优势？"

@@ -169,9 +169,6 @@ class _QuestionCounter:
         self.statements.append(sql)
         return self._executor.execute(sql, params)
 
-    def __getattr__(self, name):
-        return getattr(self._executor, name)
-
 
 def _measure_cache(backend):
     """Cold versus warm: how many questions, and how long they took."""

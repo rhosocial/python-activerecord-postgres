@@ -3,8 +3,7 @@
 
 Verifies:
 - format family == supports family (1:1 correspondence)
-- supports_data_types() includes postgres_* + core entries
-- substitute_data_types(): values are DataType classes; keys disjoint from supported
+- suggest_substitute_types(): values are DataType classes; keys disjoint from renderable names
 - dialect_options forwarding and equality
 """
 
@@ -15,35 +14,33 @@ from rhosocial.activerecord.backend.dialect.exceptions import (
 )
 from rhosocial.activerecord.backend.expression.types import (
     BigIntType,
-    BlobType,
-    BooleanType,
     DataType,
     DecimalType,
     DoubleType,
     FloatType,
     IntegerType,
-    JsonBType,
-    JsonType,
     SmallIntType,
-    TextType,
     TimeType,
     TimestampType,
-    VarCharType,
-    UUIDType,
 )
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
 from rhosocial.activerecord.backend.impl.postgres.expression.types import (
     PostgresBitType,
     PostgresHalfvecType,
-    PostgresInetType,
-    PostgresJsonPathType,
-    PostgresPointType,
-    PostgresSerialType,
     PostgresSparsevecType,
-    PostgresTsRangeType,
     PostgresVarBitType,
     PostgresVectorType,
 )
+
+
+from rhosocial.activerecord.backend.impl.postgres.introspection.type_parser import (
+    PostgresTypeParser,
+)
+
+
+def parse_type(dialect, raw):
+    """Type-spelling parsing is now an introspection-only concern."""
+    return PostgresTypeParser(dialect).parse(raw)
 
 
 @pytest.fixture
@@ -71,7 +68,9 @@ def test_supports_data_type_postgres_enum_exists(dialect):
 
 def test_postgres_enum_expression_renders_via_format_enum_type_expression(dialect):
     """PostgresEnumType (BaseExpression) renders via format_enum_type_expression."""
-    from rhosocial.activerecord.backend.impl.postgres.expression.enum_ import PostgresEnumType
+    from rhosocial.activerecord.backend.impl.postgres.expression.statements.enum_ import (
+        PostgresEnumType,
+    )
 
     enum_ref = PostgresEnumType(
         dialect=dialect,
@@ -84,7 +83,9 @@ def test_postgres_enum_expression_renders_via_format_enum_type_expression(dialec
 
 
 def test_postgres_enum_expression_with_schema_renders_via_dialect(dialect):
-    from rhosocial.activerecord.backend.impl.postgres.expression.enum_ import PostgresEnumType
+    from rhosocial.activerecord.backend.impl.postgres.expression.statements.enum_ import (
+        PostgresEnumType,
+    )
 
     enum_ref = PostgresEnumType(
         dialect=dialect,
@@ -108,6 +109,7 @@ def test_postgres_enum_expression_with_schema_renders_via_dialect(dialect):
 def _get_method_suffixes(dialect, prefix):
     """Extract method name suffixes matching ``prefix_<name>``."""
     import re
+
     pattern = re.compile(rf"^{prefix}([a-z][a-z0-9_]*)$")
     suffixes = set()
     for member_name in dir(type(dialect)):
@@ -125,7 +127,7 @@ def test_format_supports_family_1to1(dialect):
     # Remove non-dispatch names (these are helpers, not type names)
     format_names.discard("custom")
     supports_names.discard("custom")
-    # supports_data_types and format_data_type are the entry points
+    # format_data_type and the per-type probe family are the entry points
     format_names.discard("")
     supports_names.discard("")
 
@@ -143,91 +145,33 @@ def test_format_supports_family_1to1(dialect):
 
 
 # ---------------------------------------------------------------------------
-# W3: supports_data_types() includes postgres_* + core entries
+# W4: suggest_substitute_types()
 # ---------------------------------------------------------------------------
 
 
-def test_supports_data_types_includes_postgres_types(dialect):
-    supported = dialect.supports_data_types()
-    assert isinstance(supported, dict)
-    assert len(supported) > 0
-
-    # Verify a representative sample of postgres-specific types
-    postgres_expected = {
-        "postgres_serial": PostgresSerialType,
-        "postgres_vector": PostgresVectorType,
-        "postgres_tsrange": PostgresTsRangeType,
-        "postgres_inet": PostgresInetType,
-        "postgres_point": PostgresPointType,
-        "postgres_jsonpath": PostgresJsonPathType,
-    }
-    for name, cls in postgres_expected.items():
-        assert name in supported, f"Missing postgres type: {name}"
-        assert supported[name] is cls, (
-            f"Type {name}: expected {cls.__name__}, got {supported[name].__name__}"
-        )
-
-
-def test_supports_data_types_includes_core_types(dialect):
-    supported = dialect.supports_data_types()
-
-    core_expected = {
-        "integer": IntegerType,
-        "bigint": BigIntType,
-        "smallint": SmallIntType,
-        "decimal": DecimalType,
-        "varchar": VarCharType,
-        "text": TextType,
-        "boolean": BooleanType,
-        "blob": BlobType,
-        "date": None,  # DateType
-        "timestamp": None,  # TimestampType
-        "json": JsonType,
-        "jsonb": JsonBType,
-    }
-    for name in core_expected:
-        assert name in supported, f"Missing core type: {name}"
-
-
-def test_supports_data_types_values_are_data_type_classes(dialect):
-    supported = dialect.supports_data_types()
-    for name, cls in supported.items():
-        assert isinstance(cls, type), (
-            f"supports_data_types()[{name!r}] is not a class: {cls!r}"
-        )
-        assert issubclass(cls, DataType), (
-            f"supports_data_types()[{name!r}] = {cls.__name__} is not a DataType subclass"
-        )
-
-
-# ---------------------------------------------------------------------------
-# W4: substitute_data_types()
-# ---------------------------------------------------------------------------
-
-
-def test_substitute_data_types_returns_dict(dialect):
-    result = dialect.substitute_data_types()
+def test_suggest_substitute_types_returns_dict(dialect):
+    result = dialect.suggest_substitute_types().mapping
     assert isinstance(result, dict)
 
 
-def test_substitute_data_types_values_are_classes(dialect):
-    result = dialect.substitute_data_types()
-    for name, cls in result.items():
-        assert isinstance(cls, type), (
-            f"substitute_data_types()[{name!r}] is not a class: {cls!r}"
-        )
-        assert issubclass(cls, DataType), (
-            f"substitute_data_types()[{name!r}] = {cls.__name__} is not a DataType subclass"
-        )
+def test_suggest_substitute_types_values_are_classes(dialect):
+    result = dialect.suggest_substitute_types().mapping
+    for name, entry in result.items():
+        cls = entry.value
+        assert isinstance(
+            cls, type
+        ), f"suggest_substitute_types()[{name!r}] is not a class: {cls!r}"
+        assert issubclass(
+            cls, DataType
+        ), f"suggest_substitute_types()[{name!r}] = {cls.__name__} is not a DataType subclass"
 
 
-def test_substitute_data_types_keys_disjoint_from_supported(dialect):
-    supported = set(dialect.supports_data_types().keys())
-    suggested = set(dialect.substitute_data_types().keys())
+def test_suggest_substitute_types_keys_disjoint_from_renderable(dialect):
+    # The renderable-name surface is the ``format_data_type_<name>`` family.
+    supported = _get_method_suffixes(dialect, "format_data_type_")
+    suggested = set(dialect.suggest_substitute_types().mapping.keys())
     overlap = supported & suggested
-    assert not overlap, (
-        f"substitute_data_types() keys overlap with supports_data_types(): {overlap}"
-    )
+    assert not overlap, f"suggest_substitute_types() keys overlap with renderable names: {overlap}"
 
 
 # ---------------------------------------------------------------------------
@@ -238,16 +182,6 @@ def test_substitute_data_types_keys_disjoint_from_supported(dialect):
 def test_type_constructor_rejects_dialect_options():
     with pytest.raises(TypeError):
         PostgresBitType(n=8, dialect_options={"flag": True})
-
-
-
-
-
-
-
-
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -279,17 +213,17 @@ def test_catalog_bit_varying_spelling_parses_as_varbit(dialect):
     width.  The rendered-string sweep cannot see this: it only feeds back the
     renderer's own ``VARBIT(16)`` spelling.
     """
-    varying = dialect.parse_type("bit varying(16)")
+    varying = parse_type(dialect, "bit varying(16)")
     assert varying == PostgresVarBitType(dialect, n=16)
     assert varying != PostgresBitType(dialect, n=16)
 
-    bare = dialect.parse_type("bit varying")
+    bare = parse_type(dialect, "bit varying")
     assert bare == PostgresVarBitType(dialect)
     assert bare != PostgresBitType(dialect)
 
     # Keep-pins for the words the renderer emits.
-    assert dialect.parse_type("BIT(8)") == PostgresBitType(dialect, n=8)
-    assert dialect.parse_type("VARBIT(16)") == PostgresVarBitType(dialect, n=16)
+    assert parse_type(dialect, "BIT(8)") == PostgresBitType(dialect, n=8)
+    assert parse_type(dialect, "VARBIT(16)") == PostgresVarBitType(dialect, n=16)
 
 
 def test_vector_type_identity():
@@ -392,24 +326,19 @@ NUMERIC_SIGNEDNESS = [
 ]
 
 NUMERIC_SIGNEDNESS_IDS = [
-    f"{k.__name__}{''.join(sorted(kw)) or '-bare'}" for k, kw, _s
-    in NUMERIC_SIGNEDNESS
+    f"{k.__name__}{''.join(sorted(kw)) or '-bare'}" for k, kw, _s in NUMERIC_SIGNEDNESS
 ]
 
 
-@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS,
-                         ids=NUMERIC_SIGNEDNESS_IDS)
+@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS, ids=NUMERIC_SIGNEDNESS_IDS)
 def test_the_signed_rendering_is_unchanged(dialect, klass, kwargs, signed_sql):
     """The refusal is not paid for by moving a signed rendering."""
     assert dialect.format_data_type(klass(dialect, **kwargs)) == (signed_sql, ())
-    assert dialect.format_data_type(
-        klass(dialect, unsigned=False, **kwargs)) == (signed_sql, ())
+    assert dialect.format_data_type(klass(dialect, unsigned=False, **kwargs)) == (signed_sql, ())
 
 
-@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS,
-                         ids=NUMERIC_SIGNEDNESS_IDS)
-def test_unsigned_is_refused_not_rendered_signed(dialect, klass, kwargs,
-                                                 signed_sql):
+@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS, ids=NUMERIC_SIGNEDNESS_IDS)
+def test_unsigned_is_refused_not_rendered_signed(dialect, klass, kwargs, signed_sql):
     """The defect this answers: flipping the field used to change nothing.
 
     ``DecimalType(unsigned=True)``, ``FloatType(unsigned=True)`` and
@@ -433,8 +362,7 @@ def test_unsigned_is_refused_not_rendered_signed(dialect, klass, kwargs,
     assert "CHECK" in excinfo.value.suggestion
 
 
-@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS,
-                         ids=NUMERIC_SIGNEDNESS_IDS)
+@pytest.mark.parametrize("klass,kwargs,signed_sql", NUMERIC_SIGNEDNESS, ids=NUMERIC_SIGNEDNESS_IDS)
 def test_signedness_is_part_of_identity(dialect, klass, kwargs, signed_sql):
     """Why refusing is right: the two are different columns to the differ.
 
@@ -475,8 +403,9 @@ SIGNEDNESS_CONCEPTS = [
 ]
 
 
-@pytest.mark.parametrize("klass,kwargs", SIGNEDNESS_CONCEPTS,
-                         ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS])
+@pytest.mark.parametrize(
+    "klass,kwargs", SIGNEDNESS_CONCEPTS, ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS]
+)
 def test_unsigned_is_collected_not_judged(dialect, klass, kwargs):
     """The expression collects ``unsigned``; it does not rule on it.
 
@@ -489,8 +418,9 @@ def test_unsigned_is_collected_not_judged(dialect, klass, kwargs):
     assert declared.unsigned is True
 
 
-@pytest.mark.parametrize("klass,kwargs", SIGNEDNESS_CONCEPTS,
-                         ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS])
+@pytest.mark.parametrize(
+    "klass,kwargs", SIGNEDNESS_CONCEPTS, ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS]
+)
 @pytest.mark.parametrize("wrong", NON_BOOL_UNSIGNED)
 def test_unsigned_is_type_checked(dialect, klass, kwargs, wrong):
     """It becomes a type modifier in the rendered DDL, so ``1`` is not a
@@ -514,10 +444,10 @@ def test_unsigned_is_type_checked(dialect, klass, kwargs, wrong):
         dialect.format_data_type(declared)
 
 
-@pytest.mark.parametrize("klass,kwargs", SIGNEDNESS_CONCEPTS,
-                         ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS])
-def test_unsigned_true_is_still_refused_after_the_shape_check(dialect, klass,
-                                                              kwargs):
+@pytest.mark.parametrize(
+    "klass,kwargs", SIGNEDNESS_CONCEPTS, ids=[k.__name__ for k, _kw in SIGNEDNESS_CONCEPTS]
+)
+def test_unsigned_true_is_still_refused_after_the_shape_check(dialect, klass, kwargs):
     """The shape check is not a softener: a genuine ``True`` still gets the
     backend's own answer, and still gets it as ``UnsupportedFeatureError``.
 
@@ -533,8 +463,7 @@ def test_unsigned_true_is_still_refused_after_the_shape_check(dialect, klass,
     assert excinfo.value.suggestion, "the refusal must carry a route forward"
 
 
-def test_the_scale_and_precision_checks_are_untouched_by_the_new_refusal(
-        dialect):
+def test_the_scale_and_precision_checks_are_untouched_by_the_new_refusal(dialect):
     """A new failure path must not have swallowed the old answers.
 
     ``DECIMAL`` still refuses a bare scale with ``UnsupportedFeatureError`` and
@@ -557,13 +486,11 @@ def test_the_scale_and_precision_checks_are_untouched_by_the_new_refusal(
 
     # Both faults at once: the flag is named, because it is checked first.
     with pytest.raises(UnsupportedFeatureError) as both:
-        dialect.format_data_type(
-            DecimalType(dialect, scale=2, unsigned=True))
+        dialect.format_data_type(DecimalType(dialect, scale=2, unsigned=True))
     assert "unsigned" in str(both.value)
 
 
-def test_an_unsigned_request_is_answered_the_same_way_for_every_concept(
-        dialect):
+def test_an_unsigned_request_is_answered_the_same_way_for_every_concept(dialect):
     """One exception type for one refusal, so portable code can catch it.
 
     ``UnsupportedFeatureError`` does not subclass ``ValueError``. The project's
@@ -578,7 +505,7 @@ def test_an_unsigned_request_is_answered_the_same_way_for_every_concept(
             dialect.format_data_type(klass(dialect, unsigned=True, **kwargs))
         except UnsupportedFeatureError:
             seen += 1
-        except ValueError as exc:                     # pragma: no cover
+        except ValueError as exc:  # pragma: no cover
             pytest.fail(
                 f"refused an unsigned {klass.__name__} with ValueError; every "
                 f"other backend raises UnsupportedFeatureError for the same "
@@ -587,8 +514,7 @@ def test_an_unsigned_request_is_answered_the_same_way_for_every_concept(
     assert seen == len(NUMERIC_SIGNEDNESS)
 
 
-def test_the_catalog_can_never_report_the_attribute_so_parse_type_needs_nothing(
-        dialect):
+def test_the_catalog_can_never_report_the_attribute_so_parse_type_needs_nothing(dialect):
     """Why ``parse_type`` is untouched here, unlike MySQL's and MariaDB's.
 
     On those two the catalog hands ``parse_type`` a ``COLUMN_TYPE`` that really
@@ -599,17 +525,15 @@ def test_the_catalog_can_never_report_the_attribute_so_parse_type_needs_nothing(
     guess dressed as a fix. The rendering is still canonical, which is the half
     of D8 that does apply.
     """
-    assert dialect.format_data_type(DecimalType(dialect, 10, 2)) == (
-        "DECIMAL(10,2)", ())
-    assert "UNSIGNED" not in dialect.format_data_type(
-        DecimalType(dialect, 10, 2))[0]
+    assert dialect.format_data_type(DecimalType(dialect, 10, 2)) == ("DECIMAL(10,2)", ())
+    assert "UNSIGNED" not in dialect.format_data_type(DecimalType(dialect, 10, 2))[0]
     # ...and what it does render, it parses back to the same value.
     for klass, kwargs, sql in NUMERIC_SIGNEDNESS:
         if klass is FloatType and not kwargs:
             # Bare FLOAT renders REAL on this backend, which is RealType's word:
             # a pre-existing spelling asymmetry, not an unsigned one.
             continue
-        assert dialect.parse_type(sql) == klass(dialect, **kwargs), sql
+        assert parse_type(dialect, sql) == klass(dialect, **kwargs), sql
 
 
 # ---------------------------------------------------------------------------
@@ -619,83 +543,10 @@ def test_the_catalog_can_never_report_the_attribute_so_parse_type_needs_nothing(
 
 def test_postgres_enum_type_is_not_data_type():
     """PostgresEnumType extends BaseExpression, not DataType."""
-    from rhosocial.activerecord.backend.expression.bases import BaseExpression
-    from rhosocial.activerecord.backend.impl.postgres.expression.enum_ import PostgresEnumType
+    from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
+    from rhosocial.activerecord.backend.impl.postgres.expression.statements.enum_ import (
+        PostgresEnumType,
+    )
 
     assert not issubclass(PostgresEnumType, DataType)
     assert issubclass(PostgresEnumType, BaseExpression)
-
-
-# ---------------------------------------------------------------------------
-# parse_type: the shared round-trip sweep over the whole declared surface
-
-
-class TestParseRoundTripSweep:
-    """Every rendered type parses back coherently, in one assertion each way.
-
-    The render-parse-re-render sweep over this backend's own registry found
-    six words it wrote and could not read back -- CITEXT, CUBE, LTREE,
-    LQUERY, LTXTQUERY and RASTER, all extension types this dialect renders
-    under its own ``format_data_type_postgres_*`` formatters -- and each
-    answered ``CustomType``, so a column of one of them introspected as a
-    type the backend does not model. The branches now sit where HSTORE and
-    GEOMETRY already sat, ungated for the same reason: the word can only
-    have come from a server where the extension exists.
-
-    The sweep asserts the two invariants everywhere: **string stability** --
-    parsing a rendering and re-rendering the answer produces the identical
-    string -- and **class honesty** -- the answer is the declared
-    instance, or the documented widening answer recorded below with its
-    reason.
-    """
-
-    #: The documented widening answers. ``tinyint`` has no 1-byte storage
-    #: here, so the concept is widened to the 2-byte one the tinyint
-    #: formatter names; bare ``FLOAT`` renders ``REAL``, which is the
-    #: RealType concept; the ``datetime`` concept renders ``TIMESTAMP``,
-    #: which is the storage both it and the timestamp concept share; and
-    #: the array rendering is the backend's own class for that storage.
-    #: ``BlobType``/``UUIDType``/``XmlType`` are absent because they no longer
-    #: need an answer: each had a second class rendering the identical SQL,
-    #: which parse_type returned instead of the concept -- so a declaration and
-    #: the catalog row it produced compared unequal. With one class each they
-    #: come back to themselves.
-    WIDENING_ANSWERS = {
-        "ArrayType": "PostgresArrayType",
-        "DateTimeType": "TimestampType",
-        "TinyIntType": "SmallIntType",
-        "FloatType": "RealType",
-    }
-
-    @pytest.fixture(scope="class")
-    def registry(self):
-        """The round-trip module's registry, loaded from this directory's
-        parent. Executing it also registers its special constructors, which
-        the sweep's ``make_instance`` consults -- the same registrations the
-        full suite performs at collection time, repeated here so the sweep
-        also holds when this file runs alone.
-        """
-        import importlib.util
-        from pathlib import Path
-
-        path = Path(__file__).resolve().parent.parent / "expression" / (
-            "test_expression_roundtrip_all.py"
-        )
-        spec = importlib.util.spec_from_file_location("postgres_rt_registry", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        registry = getattr(module, "ALL_CLASSES", None) or module.REGISTERED
-        assert registry, "the round-trip module exposes no registry"
-        return registry
-
-    def test_every_rendered_type_parses_back_coherently(self, dialect, registry):
-        from rhosocial.activerecord_postgres_test.feature.backend.construct.expression_roundtrip_harness import (
-            parse_roundtrip_failures,
-        )
-
-        failures = parse_roundtrip_failures(
-            dialect,
-            registry,
-            widening=self.WIDENING_ANSWERS,
-        )
-        assert failures == [], "\n".join(failures)

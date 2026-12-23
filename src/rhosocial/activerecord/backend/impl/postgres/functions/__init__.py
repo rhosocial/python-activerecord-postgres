@@ -24,6 +24,15 @@ Function modules and their corresponding PostgreSQL documentation:
 - pgcrypto: Cryptographic functions - https://www.postgresql.org/docs/current/pgcrypto.html
 - ltree: Label tree functions - https://www.postgresql.org/docs/current/ltree.html
 - pg_trgm: Trigram similarity functions - https://www.postgresql.org/docs/current/pgtrgm.html
+- pgroonga: Multilingual full text search (v2 operators, scoring, snippets) - https://pgroonga.github.io/reference/
+- pg_hint_plan: Optimizer hint phrase builders - https://github.com/ossc-db/pg_hint_plan
+- unaccent: Accent-insensitive text normalization - https://www.postgresql.org/docs/current/unaccent.html
+- amcheck: Index integrity checking - https://www.postgresql.org/docs/current/amcheck.html
+- pageinspect: Low-level page inspection - https://www.postgresql.org/docs/current/pageinspect.html
+- pgstattuple: Tuple-level statistics - https://www.postgresql.org/docs/current/pgstattuple.html
+- pg_logicalinspect: Logical snapshot inspection - https://www.postgresql.org/docs/current/pglogicalinspect.html
+- pg_jsonschema: JSON Schema validation - https://github.com/supabase/pg_jsonschema
+- timescaledb: Time-series hypertables - https://docs.timescale.com/
 - fuzzystrmatch: Fuzzy string matching functions - https://www.postgresql.org/docs/current/fuzzystrmatch.html
 - earthdistance: Earth distance functions - https://www.postgresql.org/docs/current/earthdistance.html
 - hypopg: Hypothetical index functions - https://hypopg.readthedocs.io/
@@ -47,6 +56,8 @@ Function modules and their corresponding PostgreSQL documentation:
 
 # Range functions
 from .range import (
+    create_multirange_type,
+    multirange_agg,
     range_contains,
     range_contained_by,
     range_contains_range,
@@ -103,6 +114,10 @@ from .geometric import (
 
 # Enum functions
 from .enum import (
+    enum_type_name,
+    create_enum_type,
+    drop_enum_type,
+    add_enum_value,
     enum_range,
     enum_first,
     enum_last,
@@ -131,6 +146,7 @@ from .bit_string import (
 
 # JSON functions
 from .json import (
+    create_jsonb_index,
     json_path_root,
     json_path_key,
     json_path_index,
@@ -284,12 +300,44 @@ from .hstore import (
 
 # pgvector functions
 from .pgvector import (
+    VECTOR_KINDS,
+    DENSE_METRICS,
+    BIT_METRICS,
+    KIND_METRICS,
+    DISTANCE_OPERATORS,
+    METRIC_FUNCTIONS,
+    OPCLASSES,
     vector_l2_distance,
     vector_cosine_distance,
     vector_inner_product,
+    vector_l1_distance,
+    vector_hamming_distance,
+    vector_jaccard_distance,
     vector_distance,
     vector_cosine_similarity,
+    vector_inner_product_similarity,
+    vector_add,
+    vector_subtract,
+    vector_multiply,
+    vector_concat,
+    vector_dims,
+    vector_norm,
+    l2_norm,
+    l2_normalize,
+    l2_distance,
+    cosine_distance,
+    inner_product,
+    l1_distance,
+    hamming_distance,
+    jaccard_distance,
+    subvector,
+    vector_avg,
+    vector_sum,
     vector_literal,
+    halfvec_literal,
+    sparsevec_literal,
+    bit_vector_literal,
+    binary_quantize,
 )
 
 # pgvector similarity-search helpers
@@ -300,6 +348,7 @@ from .vector_search import (
 
 # PostGIS functions
 from .postgis import (
+    spatial_index,
     st_make_point,
     st_geom_from_text,
     st_geog_from_text,
@@ -337,6 +386,7 @@ from .pgcrypto import (
 
 # ltree functions
 from .ltree import (
+    ltree_index,
     ltree_literal,
     lquery_literal,
     ltxtquery_literal,
@@ -356,7 +406,89 @@ from .pg_trgm import (
     word_similarity,
     show_trgm,
     similarity_operator,
+    trgm_index,
 )
+
+# btree_* index factories
+from .btree_indexes import btree_gin_index, btree_gist_index
+
+# CREATE INDEX factory
+from .ddl_index import create_index_pg
+
+# TYPE DDL factories
+from .ddl_type import create_type_enum, drop_type
+
+# Procedure statement factories
+from .procedure import create_procedure, drop_procedure, call_procedure
+
+# pgroonga functions
+from .pgroonga import (
+    pgroonga_match,
+    pgroonga_query,
+    pgroonga_match_in,
+    pgroonga_query_in,
+    pgroonga_prefix,
+    pgroonga_prefix_in,
+    pgroonga_regexp,
+    pgroonga_regexp_in,
+    pgroonga_equal_query,
+    pgroonga_score,
+    pgroonga_snippet_html,
+    pgroonga_highlight_html,
+    pgroonga_match_positions_byte,
+    pgroonga_match_positions_character,
+    pgroonga_query_escape,
+    pgroonga_query_extract_keywords,
+    pgroonga_command,
+)
+
+# pg_hint_plan functions
+from .pg_hint_plan import (
+    hint_seq_scan,
+    hint_index_scan,
+    hint_bitmap_scan,
+    hint_index_scan_regexp,
+    hint_index_only_scan_regexp,
+    hint_bitmap_scan_regexp,
+    hint_no_seq_scan,
+    hint_no_tid_scan,
+    hint_no_index_only_scan,
+    hint_no_bitmap_scan,
+    hint_disable_index,
+    hint_hash_join,
+    hint_merge_join,
+    hint_nest_loop,
+    hint_no_hash_join,
+    hint_no_merge_join,
+    hint_no_nest_loop,
+    hint_memoize,
+    hint_no_memoize,
+    hint_leading,
+    hint_rows,
+    hint_parallel,
+    hint_set,
+    load_pg_hint_plan,
+)
+
+# unaccent functions
+from .unaccent import unaccent
+
+# diagnostics functions
+from .amcheck import SkipMode, bt_index_check, bt_index_parent_check, verify_heapam
+from .pageinspect import get_raw_page, page_header, bt_page_stats, heap_page_items
+from .pgstattuple import pgstattuple, pgstatindex, pg_relpages
+from .pg_logicalinspect import pg_get_logical_snapshot_meta, pg_get_logical_snapshot_info
+
+# pg_jsonschema functions
+from .pg_jsonschema import (
+    json_matches_schema,
+    jsonb_matches_schema,
+    jsonschema_is_valid,
+    jsonschema_validation_errors,
+)
+
+# TimescaleDB functions
+from .timescaledb import create_hypertable
 
 # fuzzystrmatch functions
 from .fuzzystrmatch import (
@@ -388,6 +520,7 @@ from .intarray import (
     intarray_uniq,
     intarray_sort,
     intarray_operator,
+    intarray_index,
 )
 
 # cube functions
@@ -403,12 +536,22 @@ from .cube import (
 
 # citext functions
 from .citext import (
+    citext_column,
     citext_literal,
 )
+
+# bloom index factory
+from .bloom import bloom_index
 
 # pg_stat_statements functions
 from .pg_stat_statements import (
     pg_stat_statements_reset,
+    query_stats_statement,
+    query_by_id_statement,
+    top_queries_by_time,
+    top_queries_by_calls,
+    top_queries_by_rows,
+    io_stats_statement,
 )
 
 # postgis_raster functions
@@ -435,6 +578,8 @@ from .pgrouting import (
 
 # tablefunc functions
 from .tablefunc import (
+    crosstab_with_definition,
+    connectby_full,
     crosstab,
     connectby,
     normal_rand,
@@ -542,6 +687,8 @@ __all__ = [
     "multirange_difference",
     # Multirange functions
     "range_merge",
+    "create_multirange_type",
+    "multirange_agg",
     "multirange_literal",
     "multirange_constructor",
     # Geometric functions
@@ -567,6 +714,10 @@ __all__ = [
     "enum_le",
     "enum_gt",
     "enum_ge",
+    "enum_type_name",
+    "create_enum_type",
+    "drop_enum_type",
+    "add_enum_value",
     # Bit string functions
     "bit_concat",
     "bit_and",
@@ -582,6 +733,7 @@ __all__ = [
     "bit_set_bit",
     "bit_count",
     # JSON functions
+    "create_jsonb_index",
     "json_path_root",
     "json_path_key",
     "json_path_index",
@@ -718,15 +870,58 @@ __all__ = [
     "tstzrange",
     "daterange",
     # pgvector functions
+    "VECTOR_KINDS",
+    "DENSE_METRICS",
+    "BIT_METRICS",
+    "KIND_METRICS",
+    "DISTANCE_OPERATORS",
+    "METRIC_FUNCTIONS",
+    "OPCLASSES",
     "vector_l2_distance",
     "vector_cosine_distance",
     "vector_inner_product",
+    "vector_l1_distance",
+    "vector_hamming_distance",
+    "vector_jaccard_distance",
     "vector_distance",
     "vector_cosine_similarity",
+    "vector_inner_product_similarity",
+    "vector_add",
+    "vector_subtract",
+    "vector_multiply",
+    "vector_concat",
+    "vector_dims",
+    "vector_norm",
+    "l2_norm",
+    "l2_normalize",
+    "l2_distance",
+    "cosine_distance",
+    "inner_product",
+    "l1_distance",
+    "hamming_distance",
+    "jaccard_distance",
+    "subvector",
+    "vector_avg",
+    "vector_sum",
     "vector_literal",
+    "halfvec_literal",
+    "sparsevec_literal",
+    "bit_vector_literal",
+    "binary_quantize",
     # pgvector similarity-search helpers
     "vector_search",
     "create_vector_index",
+    "trgm_index",
+    "spatial_index",
+    "intarray_index",
+    "btree_gin_index",
+    "btree_gist_index",
+    "create_index_pg",
+    "create_type_enum",
+    "drop_type",
+    "create_procedure",
+    "drop_procedure",
+    "call_procedure",
     # PostGIS functions - Construction
     "st_make_point",
     "st_geom_from_text",
@@ -779,6 +974,72 @@ __all__ = [
     "word_similarity",
     "show_trgm",
     "similarity_operator",
+    # pgroonga functions
+    "pgroonga_match",
+    "pgroonga_query",
+    "pgroonga_match_in",
+    "pgroonga_query_in",
+    "pgroonga_prefix",
+    "pgroonga_prefix_in",
+    "pgroonga_regexp",
+    "pgroonga_regexp_in",
+    "pgroonga_equal_query",
+    "pgroonga_score",
+    "pgroonga_snippet_html",
+    "pgroonga_highlight_html",
+    "pgroonga_match_positions_byte",
+    "pgroonga_match_positions_character",
+    "pgroonga_query_escape",
+    "pgroonga_query_extract_keywords",
+    "pgroonga_command",
+    # pg_hint_plan functions
+    "hint_seq_scan",
+    "hint_index_scan",
+    "hint_bitmap_scan",
+    "hint_index_scan_regexp",
+    "hint_index_only_scan_regexp",
+    "hint_bitmap_scan_regexp",
+    "hint_no_seq_scan",
+    "hint_no_tid_scan",
+    "hint_no_index_only_scan",
+    "hint_no_bitmap_scan",
+    "hint_disable_index",
+    "hint_hash_join",
+    "hint_merge_join",
+    "hint_nest_loop",
+    "hint_no_hash_join",
+    "hint_no_merge_join",
+    "hint_no_nest_loop",
+    "hint_memoize",
+    "hint_no_memoize",
+    "hint_leading",
+    "hint_rows",
+    "hint_parallel",
+    "hint_set",
+    "load_pg_hint_plan",
+    # unaccent functions
+    "unaccent",
+    # diagnostics functions
+    "SkipMode",
+    "bt_index_check",
+    "bt_index_parent_check",
+    "verify_heapam",
+    "get_raw_page",
+    "page_header",
+    "bt_page_stats",
+    "heap_page_items",
+    "pgstattuple",
+    "pgstatindex",
+    "pg_relpages",
+    "pg_get_logical_snapshot_meta",
+    "pg_get_logical_snapshot_info",
+    # pg_jsonschema functions
+    "json_matches_schema",
+    "jsonb_matches_schema",
+    "jsonschema_is_valid",
+    "jsonschema_validation_errors",
+    # TimescaleDB functions
+    "create_hypertable",
     # fuzzystrmatch functions
     "levenshtein",
     "levenshtein_less_equal",
@@ -812,8 +1073,17 @@ __all__ = [
     "cube_distance",
     # citext functions
     "citext_literal",
+    "citext_column",
+    "ltree_index",
+    "bloom_index",
     # pg_stat_statements functions
     "pg_stat_statements_reset",
+    "query_stats_statement",
+    "query_by_id_statement",
+    "top_queries_by_time",
+    "top_queries_by_calls",
+    "top_queries_by_rows",
+    "io_stats_statement",
     # postgis_raster functions
     "st_rast_from_hexwkb",
     "st_value",
@@ -831,6 +1101,8 @@ __all__ = [
     "crosstab",
     "connectby",
     "normal_rand",
+    "crosstab_with_definition",
+    "connectby_full",
     # pg_cron functions
     "cron_schedule",
     "cron_unschedule",

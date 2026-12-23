@@ -1,14 +1,14 @@
 # tests/rhosocial/activerecord_postgres_test/feature/backend/execute/introspection/test_introspection_default_schema.py
 """Offline tests for ``default_schema`` config-aware resolution.
 
-Both introspection stacks gained config-aware default-schema resolution:
+Both introspection stacks read the connection config's ``default_schema``:
 
 1. ``PostgreSQLIntrospectorMixin.default_schema`` (introspector) reads
    ``self._backend.config``.
 2. ``PostgresIntrospectionCapabilityMixin.default_schema`` (dialect SQL
    generation) reads ``self._config`` or ``self._backend``.
 
-Priority: config.default_schema > first entry of config.search_path > 'public'.
+Resolution: config.default_schema when configured, otherwise 'public'.
 """
 from rhosocial.activerecord.backend.impl.postgres.backend import PostgresBackend
 from rhosocial.activerecord.backend.impl.postgres.config import PostgresConnectionConfig
@@ -46,20 +46,6 @@ class TestIntrospectorDefaultSchema:
         introspector = make_introspector(make_config(default_schema="broker"))
         assert introspector.default_schema == "broker"
 
-    def test_returns_first_entry_of_search_path(self):
-        introspector = make_introspector(make_config(search_path="broker, public"))
-        assert introspector.default_schema == "broker"
-
-    def test_strips_quotes_from_search_path_entry(self):
-        introspector = make_introspector(make_config(search_path='"broker", public'))
-        assert introspector.default_schema == "broker"
-
-    def test_default_schema_takes_priority_over_search_path(self):
-        introspector = make_introspector(
-            make_config(default_schema="app", search_path="broker, public")
-        )
-        assert introspector.default_schema == "app"
-
 
 class TestDialectMixinDefaultSchema:
     """PostgresIntrospectionCapabilityMixin.default_schema (dialect)."""
@@ -72,13 +58,8 @@ class TestDialectMixinDefaultSchema:
         dialect._config = make_config(default_schema="broker")
         assert dialect.default_schema == "broker"
 
-    def test_returns_first_entry_of_search_path(self):
-        dialect = PostgresDialect()
-        dialect._config = make_config(search_path="broker, public")
-        assert dialect.default_schema == "broker"
-
     def test_returns_schema_from_backend(self):
         dialect = PostgresDialect()
-        backend = PostgresBackend(connection_config=make_config(search_path="warehouse"))
+        backend = PostgresBackend(connection_config=make_config(default_schema="warehouse"))
         dialect._backend = backend
         assert dialect.default_schema == "warehouse"

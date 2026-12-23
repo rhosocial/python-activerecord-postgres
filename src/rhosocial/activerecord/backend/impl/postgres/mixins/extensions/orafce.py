@@ -19,6 +19,19 @@ DEFAULT_ORAFCE_SCHEMA = "oracle"
 class PostgresOrafceMixin:
     """orafce Oracle compatibility functionality implementation."""
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_orafce_gate(self, expr: object) -> bool:
+        """One check: orafce is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_orafce():
+            raise UnsupportedFeatureError(self.name, "orafce")
+        return True
+
     def supports_orafce(self) -> bool:
         """Check if orafce extension is available."""
         return self.is_extension_installed("orafce")

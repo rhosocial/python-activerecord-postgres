@@ -22,22 +22,22 @@ Both expose ``ensure``, ``list``, ``drop_before``, ``drop_branch``,
 ``drop_before_many``.
 """
 
-import re
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from rhosocial.activerecord.backend.expression.core import Column
+from rhosocial.activerecord.backend.expression.column_types import Column
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import (
     DropTableStatement,
     PartitionClause,
 )
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl.partition import (
+from rhosocial.activerecord.backend.impl.postgres.expression import (
     PostgresCreatePartitionStatement,
     PostgresDetachPartitionStatement,
     PostgresPartitionTreeQueryStatement,
 )
+from .._scan import find_ci, read_digits
 from .bounds import normalize_interval
 from .plan import (
     ListPolicy,
@@ -61,24 +61,228 @@ __all__ = [
 
 _METHOD_WORDS = ("RANGE", "LIST", "HASH")
 
-_RANGE_BOUND_RE = re.compile(
-    r"^FOR VALUES FROM \((?P<start>.*)\) TO \((?P<end>.*)\)$", re.IGNORECASE
-)
-_LIST_BOUND_RE = re.compile(r"^FOR VALUES IN \((?P<values>.*)\)$", re.IGNORECASE)
-_HASH_BOUND_RE = re.compile(
-    r"^FOR VALUES WITH \(\s*MODULUS\s+(?P<modulus>\d+)\s*,\s*"
-    r"REMAINDER\s+(?P<remainder>\d+)\s*\)$",
-    re.IGNORECASE,
-)
-_TEMPORAL_RE = re.compile(
-    r"^(?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2})"
-    r"(?:[ T](?P<hour>\d{2}):(?P<minute>\d{2})"
-    r"(?::(?P<second>\d{2})(?:\.(?P<fraction>\d{1,6}))?)?"
-    r"(?P<offset>Z|[+-]\d{2}(?::?\d{2})?)?)?$",
-    re.IGNORECASE,
-)
+#: Catalogue spellings the scanners below read. Each is the literal text a
+#: ``relpartbound`` rendering carries; matching is case-insensitive throughout.
+_RANGE_PREFIX = "FOR VALUES FROM ("
+_RANGE_JOINT = ") TO ("
+_LIST_PREFIX = "FOR VALUES IN ("
+_HASH_PREFIX = "FOR VALUES WITH ("
+_HASH_MODULUS = "MODULUS"
+_HASH_REMAINDER = "REMAINDER"
+_TEMPORAL_HOUR_MARKERS = (" ", "T", "t")
+_TEMPORAL_ZONE_WORD = "Z"
+_TEMPORAL_SIGNS = ("+", "-")
 _MIDNIGHT = datetime.min.time()
 _UNPARSEABLE_WORDS = ("MINVALUE", "MAXVALUE", "NULL")
+
+
+def _starts_with_ci(text: str, prefix: str) -> bool:
+    """Whether ``text`` begins with ``prefix``, comparing case-insensitively."""
+    return find_ci(text, prefix, 0) == 0
+
+
+def _last_ci(text: str, needle: str) -> int:
+    """Return the index of the last case-insensitive ``needle``, or ``-1``."""
+    found = -1
+    start = 0
+    while True:
+        position = find_ci(text, needle, start)
+        if position < 0:
+            return found
+        found = position
+        start = position + 1
+
+
+def _has_no_line_break(text: str) -> bool:
+    """Whether ``text`` carries no ``\\n``.
+
+    The wildcard ``.`` never matches a line break, and the bound spellings these
+    scanners reproduce relied on it, so a text holding one never matched.
+    """
+    return "\n" not in text
+
+
+def _read_digits_exactly(text: str, index: int, count: int) -> Tuple[Optional[str], int]:
+    """Read exactly ``count`` decimal digits, as a ``\\d{count}`` group does.
+
+    A longer run fails just as the group does: every field read this way is
+    followed by a token that is not a digit, so reading only the first ``count``
+    of them could not finish the match either.
+    """
+    digits, index = read_digits(text, index)
+    if len(digits) != count:
+        return None, index
+    return digits, index
+
+
+def _range_bound_text(text: str) -> Optional[Tuple[str, str]]:
+    """Split ``FOR VALUES FROM (<start>) TO (<end>)`` into its two sides.
+
+    The split lands on the *last* ``) TO (`` because the wildcard on the lower
+    side was greedy: a lower value that itself contains the joint stays intact
+    and the upper side keeps everything after the final joint. Anything before
+    the prefix, after the closing parenthesis, or across a line break fails.
+    """
+    if not _has_no_line_break(text) or not text.endswith(")"):
+        return None
+    if not _starts_with_ci(text, _RANGE_PREFIX):
+        return None
+    joint = _last_ci(text, _RANGE_JOINT)
+    if joint < len(_RANGE_PREFIX):
+        return None
+    return text[len(_RANGE_PREFIX):joint], text[joint + len(_RANGE_JOINT):-1]
+
+
+def _list_bound_text(text: str) -> Optional[str]:
+    """Return the value list inside ``FOR VALUES IN (...)``.
+
+    The wildcard was greedy, so the value list runs from the opening
+    parenthesis to the text's own last character, which must be ``)``. Values
+    may carry quotes, commas and parentheses of their own; splitting them apart
+    is :func:`_split_bound_values`'s job.
+    """
+    if not _has_no_line_break(text) or not text.endswith(")"):
+        return None
+    if not _starts_with_ci(text, _LIST_PREFIX):
+        return None
+    return text[len(_LIST_PREFIX):-1]
+
+
+def _hash_bound_text(text: str) -> Optional[Tuple[str, str]]:
+    """Return ``(modulus, remainder)`` from ``FOR VALUES WITH (...)``.
+
+    The spelling read ``\\s*MODULUS\\s+(\\d+)\\s*,\\s*REMAINDER\\s+(\\d+)\\s*``
+    between the parentheses. ``\\s`` in a ``str`` pattern is exactly
+    :meth:`str.isspace`, and ``\\d`` is exactly :meth:`str.isdecimal`, which is
+    what :func:`read_digits` scans. Whitespace may hold line breaks here, so no
+    line-break check applies.
+    """
+    if not _starts_with_ci(text, _HASH_PREFIX):
+        return None
+    index = len(_HASH_PREFIX)
+    while index < len(text) and text[index].isspace():
+        index += 1
+    if find_ci(text, _HASH_MODULUS, index) != index:
+        return None
+    index += len(_HASH_MODULUS)
+    spaced = index
+    while index < len(text) and text[index].isspace():
+        index += 1
+    if index == spaced:
+        return None
+    modulus, index = read_digits(text, index)
+    if not modulus:
+        return None
+    while index < len(text) and text[index].isspace():
+        index += 1
+    if text[index:index + 1] != ",":
+        return None
+    index += 1
+    while index < len(text) and text[index].isspace():
+        index += 1
+    if find_ci(text, _HASH_REMAINDER, index) != index:
+        return None
+    index += len(_HASH_REMAINDER)
+    spaced = index
+    while index < len(text) and text[index].isspace():
+        index += 1
+    if index == spaced:
+        return None
+    remainder, index = read_digits(text, index)
+    if not remainder:
+        return None
+    while index < len(text) and text[index].isspace():
+        index += 1
+    if index != len(text) - 1 or text[index] != ")":
+        return None
+    return modulus, remainder
+
+
+def _temporal_parts(text: str) -> Optional[Dict[str, Optional[str]]]:
+    """Split a date/timestamp literal into the parts :func:`_parse_temporal` uses.
+
+    The spelling is ``YYYY-MM-DD`` with an optional ``[ T ]HH:MM``, an optional
+    ``:SS``, an optional ``.<1-6 digits>`` and an optional ``Z``/``±HH``/
+    ``±HHMM``/``±HH:MM`` zone, anchored at both ends. Every numeric field is a
+    fixed-width ``\\d`` run, which :func:`_read_digits_exactly` reproduces. A
+    missing part is reported as ``None`` rather than omitted, so callers read
+    the same keys the pattern's group dict carried.
+    """
+    parts: Dict[str, Optional[str]] = {
+        "year": None,
+        "month": None,
+        "day": None,
+        "hour": None,
+        "minute": None,
+        "second": None,
+        "fraction": None,
+        "offset": None,
+    }
+    year, index = _read_digits_exactly(text, 0, 4)
+    if year is None or text[index:index + 1] != "-":
+        return None
+    month, index = _read_digits_exactly(text, index + 1, 2)
+    if month is None or text[index:index + 1] != "-":
+        return None
+    day, index = _read_digits_exactly(text, index + 1, 2)
+    if day is None:
+        return None
+    parts["year"] = year
+    parts["month"] = month
+    parts["day"] = day
+    if index == len(text):
+        return parts
+    if text[index] not in _TEMPORAL_HOUR_MARKERS:
+        return None
+    hour, index = _read_digits_exactly(text, index + 1, 2)
+    if hour is None or text[index:index + 1] != ":":
+        return None
+    minute, index = _read_digits_exactly(text, index + 1, 2)
+    if minute is None:
+        return None
+    parts["hour"] = hour
+    parts["minute"] = minute
+    if text[index:index + 1] == ":":
+        second, index = _read_digits_exactly(text, index + 1, 2)
+        if second is None:
+            return None
+        parts["second"] = second
+        if text[index:index + 1] == ".":
+            fraction, index = read_digits(text, index + 1)
+            if not 1 <= len(fraction) <= 6:
+                return None
+            parts["fraction"] = fraction
+    if index == len(text):
+        return parts
+    offset, index = _temporal_offset(text, index)
+    if offset is None or index != len(text):
+        return None
+    parts["offset"] = offset
+    return parts
+
+
+def _temporal_offset(text: str, index: int) -> Tuple[Optional[str], int]:
+    """Read a timestamp's zone suffix at ``index``.
+
+    Accepted shapes are ``Z``, ``±HH``, ``±HHMM`` and ``±HH:MM``; the ``Z`` is
+    compared without regard to case. This is the one field where two
+    fixed-width runs can sit side by side, so a four-digit run spells
+    ``±HHMM`` while a colon must be followed by exactly two digits.
+    """
+    sign = text[index:index + 1]
+    if sign.upper() == _TEMPORAL_ZONE_WORD:
+        return text[index], index + 1
+    if sign not in _TEMPORAL_SIGNS:
+        return None, index
+    digits, index = read_digits(text, index + 1)
+    if text[index:index + 1] == ":":
+        minutes, index = _read_digits_exactly(text, index + 1, 2)
+        if len(digits) != 2 or minutes is None:
+            return None, index
+        return sign + digits + ":" + minutes, index
+    if len(digits) in (2, 4):
+        return sign + digits, index
+    return None, index
 
 
 def _unquote_bound_value(text: str) -> str:
@@ -134,14 +338,13 @@ def _parse_temporal(text: str) -> Optional[Any]:
     text = _unquote_bound_value(text)
     if text.upper() in _UNPARSEABLE_WORDS:
         return None
-    match = _TEMPORAL_RE.match(text)
-    if match is None:
+    parts = _temporal_parts(text)
+    if parts is None:
         return None
-    parts = match.groupdict()
     try:
-        year = int(parts["year"])
-        month = int(parts["month"])
-        day = int(parts["day"])
+        year = int(parts["year"] or "")
+        month = int(parts["month"] or "")
+        day = int(parts["day"] or "")
     except (TypeError, ValueError):
         return None
     if parts["hour"] is None:
@@ -150,8 +353,9 @@ def _parse_temporal(text: str) -> Optional[Any]:
         except ValueError:
             return None
     microsecond = 0
-    if parts["fraction"]:
-        microsecond = int((parts["fraction"] + "000000")[:6])
+    fraction = parts["fraction"]
+    if fraction:
+        microsecond = int((fraction + "000000")[:6])
     tzinfo = None
     offset = parts["offset"]
     if offset:
@@ -165,7 +369,7 @@ def _parse_temporal(text: str) -> Optional[Any]:
     try:
         return datetime(
             year, month, day,
-            int(parts["hour"]), int(parts["minute"]),
+            int(parts["hour"] or 0), int(parts["minute"] or 0),
             int(parts["second"] or 0), microsecond, tzinfo,
         )
     except ValueError:
@@ -183,31 +387,30 @@ def _parse_partition_bound(text: Optional[str]) -> Optional[Dict[str, Any]]:
     text = text.strip()
     if not text:
         return None
-    match = _RANGE_BOUND_RE.match(text)
-    if match is not None:
+    range_sides = _range_bound_text(text)
+    if range_sides is not None:
         parsed: Dict[str, Any] = {"kind": "RANGE"}
-        start = _parse_temporal(match.group("start"))
-        end = _parse_temporal(match.group("end"))
+        start = _parse_temporal(range_sides[0])
+        end = _parse_temporal(range_sides[1])
         if start is not None:
             parsed["range_start"] = start
         if end is not None:
             parsed["range_end"] = end
         return parsed
-    match = _LIST_BOUND_RE.match(text)
-    if match is not None:
+    list_values = _list_bound_text(text)
+    if list_values is not None:
         return {
             "kind": "LIST",
             "list_values": tuple(
-                _parse_list_value(token)
-                for token in _split_bound_values(match.group("values"))
+                _parse_list_value(token) for token in _split_bound_values(list_values)
             ),
         }
-    match = _HASH_BOUND_RE.match(text)
-    if match is not None:
+    hash_sides = _hash_bound_text(text)
+    if hash_sides is not None:
         return {
             "kind": "HASH",
-            "modulus": int(match.group("modulus")),
-            "remainder": int(match.group("remainder")),
+            "modulus": int(hash_sides[0]),
+            "remainder": int(hash_sides[1]),
         }
     return None
 
@@ -655,7 +858,7 @@ class _PartitionMaintenanceBase:
         transactional ``DROP TABLE`` path.
         """
         concurrent = (
-            concurrent_detach and self.dialect.supports_concurrent_detach()
+            concurrent_detach and self.dialect.supports_detach_partition_concurrently()
         )
         drop_sql, drop_params = self._drop_statement(plan, spec.name, cascade=False)
         if not concurrent:
@@ -1207,7 +1410,7 @@ class PostgresPartitionMaintenance(_PartitionMaintenanceBase):
         )
         if not dry_run:
             concurrent = (
-                concurrent_detach and self.dialect.supports_concurrent_detach()
+                concurrent_detach and self.dialect.supports_detach_partition_concurrently()
             )
             if concurrent:
                 # DETACH ... CONCURRENTLY cannot run inside a transaction block,
@@ -1257,7 +1460,7 @@ class PostgresPartitionMaintenance(_PartitionMaintenanceBase):
             describes the pre-run state; a real run describes the post-state.
         """
         pair_entries, batch_plans = self._resolve_batch(plans, pairs)
-        supports_concurrent = self.dialect.supports_concurrent_detach()
+        supports_concurrent = self.dialect.supports_detach_partition_concurrently()
         concurrent = bool(concurrent_detach) and supports_concurrent
         batch_issues: List[str] = []
         if concurrent and len(batch_plans) > 1:
@@ -1503,7 +1706,7 @@ class AsyncPostgresPartitionMaintenance(_PartitionMaintenanceBase):
         )
         if not dry_run:
             concurrent = (
-                concurrent_detach and self.dialect.supports_concurrent_detach()
+                concurrent_detach and self.dialect.supports_detach_partition_concurrently()
             )
             if concurrent:
                 # DETACH ... CONCURRENTLY cannot run inside a transaction block.
@@ -1537,7 +1740,7 @@ class AsyncPostgresPartitionMaintenance(_PartitionMaintenanceBase):
         :meth:`PostgresPartitionMaintenance.drop_before_many`.
         """
         pair_entries, batch_plans = self._resolve_batch(plans, pairs)
-        supports_concurrent = self.dialect.supports_concurrent_detach()
+        supports_concurrent = self.dialect.supports_detach_partition_concurrently()
         concurrent = bool(concurrent_detach) and supports_concurrent
         batch_issues: List[str] = []
         if concurrent and len(batch_plans) > 1:

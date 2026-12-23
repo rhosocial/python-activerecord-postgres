@@ -16,8 +16,12 @@ from rhosocial.activerecord.backend.impl.postgres.async_support import run_corou
 from rhosocial.activerecord.backend.impl.postgres.backend.async_backend import AsyncPostgresBackend
 from rhosocial.activerecord.backend.impl.postgres.backend import PostgresBackend
 from rhosocial.activerecord.backend.errors import ConnectionError, QueryError
+from rhosocial.activerecord.backend.introspection.status import ServerOverview
+from ..introspection.status_types import PostgreSQLServerOverview
 
 from .connection import add_connection_args, resolve_connection_config_from_args
+from ._args import CliArgs
+from ._protocols import ModelDump
 from .output import OUTPUT_CHOICES, create_provider, RICH_AVAILABLE
 
 STATUS_TYPES = ["all", "config", "performance", "connections", "storage", "databases", "users"]
@@ -102,7 +106,7 @@ def handle(args):
     """Handle the status subcommand."""
     provider = create_provider(args.output, ascii_borders=args.rich_ascii)
 
-    named_conn = getattr(args, "named_connection", None)
+    named_conn = CliArgs.of(args).named_connection
     if not named_conn and not args.database:
         print("Error: --database is required for status", file=sys.stderr)
         sys.exit(1)
@@ -125,7 +129,7 @@ def _serialize_for_output(obj: Any) -> Any:
     """Serialize object for JSON output, handling non-serializable types."""
     if obj is None:
         return None
-    if hasattr(obj, 'model_dump'):
+    if isinstance(obj, ModelDump):
         try:
             result = obj.model_dump(mode='json')
             return _serialize_for_output(result)
@@ -276,7 +280,7 @@ async def _handle_status_async(args, backend: AsyncPostgresBackend, provider):
             await backend.disconnect()
 
 
-def _display_status_rich(status: Any, verbose: int = 0):
+def _display_status_rich(status: ServerOverview, verbose: int = 0):
     """Display status using rich console.
 
     PostgreSQL-specific rich display includes WAL, Replication, Archive,
@@ -288,13 +292,29 @@ def _display_status_rich(status: Any, verbose: int = 0):
 
     console = Console(force_terminal=True)
 
+    # The PostgreSQL-only families: declared fields on PostgreSQL's overview,
+    # absent from core's. A caller may still attach them to a core overview
+    # (the offline tests build one), so read the instance namespace then.
+    wal = replication = archive = security = None
+    if isinstance(status, PostgreSQLServerOverview):
+        wal = status.wal
+        replication = status.replication
+        archive = status.archive
+        security = status.security
+    else:
+        attached = vars(status)
+        wal = attached.get("wal")
+        replication = attached.get("replication")
+        archive = attached.get("archive")
+        security = attached.get("security")
+
     # Header
     console.print("\n[bold cyan]PostgreSQL Server Status[/bold cyan]\n")
     console.print(f"[bold]Version:[/bold] {status.server_version}")
     console.print(f"[bold]Vendor:[/bold] {status.server_vendor}")
 
     # Session info
-    if hasattr(status, 'session') and status.session:
+    if status.session:
         session = status.session
         console.print()
         console.print("[bold green]Session[/bold green]")
@@ -318,7 +338,7 @@ def _display_status_rich(status: Any, verbose: int = 0):
             console.print(f"  [bold]Auth Method:[/bold] {auth_method}")
 
     # Connection info
-    if hasattr(status, 'connections') and status.connections:
+    if status.connections:
         conn = status.connections
         if conn.active_count is not None:
             console.print(f"[bold]Active Connections:[/bold] {conn.active_count}")
@@ -372,7 +392,7 @@ def _display_status_rich(status: Any, verbose: int = 0):
         console.print()
 
     # Storage section
-    if hasattr(status, 'storage') and status.storage:
+    if status.storage:
         console.print("[bold green]Storage[/bold green]")
         storage_table = Table(show_header=True, header_style="bold")
         storage_table.add_column("Metric")
@@ -439,8 +459,7 @@ def _display_status_rich(status: Any, verbose: int = 0):
         console.print()
 
     # WAL section
-    if hasattr(status, 'wal') and status.wal:
-        wal = status.wal
+    if wal:
         console.print("[bold green]WAL (Write-Ahead Logging)[/bold green]")
         wal_table = Table(show_header=True, header_style="bold")
         wal_table.add_column("Parameter")
@@ -463,8 +482,8 @@ def _display_status_rich(status: Any, verbose: int = 0):
         console.print()
 
     # Replication section
-    if hasattr(status, 'replication') and status.replication:
-        repl = status.replication
+    if replication:
+        repl = replication
         console.print("[bold green]Replication[/bold green]")
         repl_table = Table(show_header=True, header_style="bold")
         repl_table.add_column("Parameter")
@@ -485,8 +504,7 @@ def _display_status_rich(status: Any, verbose: int = 0):
         console.print()
 
     # Archive section
-    if hasattr(status, 'archive') and status.archive:
-        archive = status.archive
+    if archive:
         console.print("[bold green]Archive[/bold green]")
         archive_table = Table(show_header=True, header_style="bold")
         archive_table.add_column("Parameter")
@@ -510,8 +528,7 @@ def _display_status_rich(status: Any, verbose: int = 0):
         console.print()
 
     # Security section
-    if hasattr(status, 'security') and status.security:
-        security = status.security
+    if security:
         console.print("[bold green]Security[/bold green]")
         security_table = Table(show_header=True, header_style="bold")
         security_table.add_column("Parameter")
@@ -534,7 +551,7 @@ def _display_status_rich(status: Any, verbose: int = 0):
         console.print()
 
     # Extensions section
-    if hasattr(status, 'extensions') and status.extensions:
+    if status.extensions:
         console.print("[bold green]Extensions[/bold green]")
         ext_table = Table(show_header=True, header_style="bold")
         ext_table.add_column("Name")

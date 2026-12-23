@@ -5,7 +5,7 @@ The protocol's obligation on a backend is three things
 (``backend/dialect/mixins/column_type.py``, the contract list in
 ``testsuite/feature/query/typed_column/column_helpers.COMMON_TYPES``):
 
-1. **Answer every entry.** All twenty-four of the closed list, none of them
+1. **Answer every entry.** All framework-committed types of the closed list, none of them
    silently absent. A hole is a lie told to the model layer.
 2. **Say so where this backend differs.** Here: native arrays for the four
    sequence entries, where seven backends carry a JSON document.
@@ -27,7 +27,7 @@ from typing import Optional
 
 import pytest
 
-from rhosocial.activerecord.backend.dialect.mixins import ColumnTypeMixin
+from rhosocial.activerecord.backend.suggestion.protocols import ColumnTypeSuggestionSupport
 from rhosocial.activerecord.backend.expression.column_types import (
     ArrayColumn,
     BinaryColumn,
@@ -74,7 +74,7 @@ def test_the_dialect_carries_the_protocol_mixin(dialect):
     """PostgreSQL has to *have* the mixin; a table on a class nothing reaches is
     documentation. ``Model.c.<field>`` asks the dialect's table on every column
     access, so this is also what makes a model's fields work here."""
-    assert isinstance(dialect, ColumnTypeMixin)
+    assert isinstance(dialect, ColumnTypeSuggestionSupport)
     assert isinstance(dialect, PostgresColumnTypeMixin)
 
 
@@ -82,39 +82,42 @@ def test_the_dialect_carries_the_protocol_mixin(dialect):
 def test_every_entry_is_answered(dialect, entry):
     """Eighteen present, every value a column class or a deliberate refusal.
 
-    A missing key and a ``None`` have to fail differently from each other, hence
+    A missing key and a refusal have to fail differently from each other, hence
     two assertions rather than one ``.get()``: a forgotten entry is a hole in
-    the contract, while a ``None`` is this backend stating that it has no class
-    for a value family -- and the protocol wants that stated, not guessed.
+    the contract, while a refused entry is this backend stating that it has no
+    class for a value family -- and the protocol wants that stated, not guessed.
     """
-    table = dialect.suggested_column_types()
+    table = dialect.suggest_column_types().table
     assert entry in table, f"PostgreSQL does not answer {entry!r}"
 
     suggested = table[entry]
-    assert suggested is None or (
-        isinstance(suggested, type) and issubclass(suggested, ColumnBase)
-    ), f"{entry!r} answered with {suggested!r}, which is neither a column class nor None"
+    assert suggested.value is None or (
+        isinstance(suggested.value, type) and issubclass(suggested.value, ColumnBase)
+    ), (
+        f"{entry!r} answered with {suggested!r}, which carries neither a "
+        "column class nor an explicit refusal"
+    )
 
 
 def test_the_table_has_no_entry_beyond_the_protocol(dialect):
     """A key of the backend's own is allowed by the protocol, and is reported
-    separately through ``suggested_extra_column_types()`` so "the framework has
+    separately through ``suggest_specific_column_types()`` so "the framework has
     an answer" stays distinguishable from "this backend has one of its own".
     PostgreSQL has neither, and a stray key in the common table would be
     indistinguishable from a framework entry at the call site."""
-    extra = set(dialect.suggested_column_types()) - set(COMMON_TYPES)
+    extra = set(dialect.suggest_column_types().table) - set(COMMON_TYPES)
     assert extra == set()
 
 
 def test_the_backend_declares_its_own_python_types_separately(dialect):
-    """The framework's twenty-four stay in their own table.
+    """The framework-committed types stay in their own table.
 
     PostgreSQL models value classes beyond them (``Point``, ``PostgresXML``,
     ``PostgresMoney``, the object identifiers), and the protocol reports those
-    through ``suggested_extra_column_types()`` so "the framework has an answer"
+    through ``suggest_specific_column_types()`` so "the framework has an answer"
     stays distinguishable from "this backend has one of its own".
     """
-    extra = dialect.suggested_extra_column_types()
+    extra = dialect.suggest_specific_column_types().table
     assert set(extra) - set(COMMON_TYPES) == set(extra)
     assert extra
 
@@ -123,8 +126,9 @@ def test_every_extra_entry_answers_with_a_column_class(dialect):
     """The same two-state rule as the common table: a class, never a hole."""
     from rhosocial.activerecord.backend.expression.column_types import ColumnBase
 
-    extra = dialect.suggested_extra_column_types()
-    for entry, column_class in extra.items():
+    extra = dialect.suggest_specific_column_types().table
+    for entry, answer in extra.items():
+        column_class = answer.value
         assert isinstance(column_class, type), entry
         assert issubclass(column_class, ColumnBase), entry
 
@@ -133,7 +137,8 @@ def test_every_extra_class_builds_and_renders(dialect):
     """An extras cell is only real if the column it names can be built."""
     from rhosocial.activerecord.backend.expression.column_types import ColumnBase
 
-    for column_class in dialect.suggested_extra_column_types().values():
+    for answer in dialect.suggest_specific_column_types().table.values():
+        column_class = answer.value
         column = column_class(dialect, "c")
         assert isinstance(column, ColumnBase)
         assert column.to_sql() == ('"c"', ())
@@ -144,9 +149,12 @@ def test_the_table_agrees_with_the_module_level_constant(dialect):
 
     Written as an equality rather than an import-and-call so that a future edit
     which makes the mixin compute something else fails here, naming the drift.
+    The entries unwrap to the documented classes; the table itself is a fresh
+    dict on every call.
     """
-    assert dialect.suggested_column_types() == POSTGRES_COLUMN_TYPES
-    assert dialect.suggested_column_types() is not POSTGRES_COLUMN_TYPES
+    answer = dialect.suggest_column_types().table
+    assert {key: entry.value for key, entry in answer.items()} == POSTGRES_COLUMN_TYPES
+    assert answer is not POSTGRES_COLUMN_TYPES
 
 
 # ---------------------------------------------------------------------------
@@ -266,7 +274,7 @@ def test_the_interval_entry_names_the_core_interval_class(dialect):
     from rhosocial.activerecord.backend.expression.column_types import IntervalColumn
     from rhosocial.activerecord.backend.impl.dummy.column_type import DUMMY_COLUMN_TYPES
 
-    assert dialect.suggested_column_types()[datetime.timedelta] is IntervalColumn
+    assert dialect.suggest_column_types().table[datetime.timedelta].value is IntervalColumn
     assert resolve(dialect, datetime.timedelta) is IntervalColumn
     # Both dialects now answer it, so there is no gap left to refuse.
     assert DUMMY_COLUMN_TYPES[datetime.timedelta] is IntervalColumn
@@ -305,7 +313,7 @@ def test_the_complex_families_name_the_core_column_classes(dialect):
         MacAddress: MacAddressColumn,
     }
     for entry, klass in expected.items():
-        assert dialect.suggested_column_types()[entry] is klass
+        assert dialect.suggest_column_types().table[entry].value is klass
         assert resolve(dialect, entry) is klass
 
 
@@ -313,14 +321,17 @@ def test_the_complex_families_are_named_by_this_backend(dialect):
     """PostGIS, range and vector spellings belong to PostgreSQL-named classes.
 
     The core classes stay the shared floor; the names that carry this server's
-    own operations live in ``impl.postgres.column_types`` and are reachable
-    with ``UseColumnType``.
+    own operations live in this backend's expression namespace and are reachable
+    with ``UseColumnType``. Every one of them carries the backend's name: a
+    prefix that names an extension (``Postgis``) would read as another owner
+    wherever only the class name survives.
     """
-    from rhosocial.activerecord.backend.impl.postgres import column_types as pg
+    from rhosocial.activerecord.backend.impl.postgres.expression import column_types as pg
 
-    for column_class in dialect.suggested_extra_column_types().values():
-        assert column_class.__module__ == pg.__name__
-        assert column_class.__name__.startswith(("Postgres", "Postgis"))
+    for answer in dialect.suggest_specific_column_types().table.values():
+        column_class = answer.value
+        assert column_class.__module__ == pg.__name__ + ".column_types"
+        assert column_class.__name__.startswith("Postgres")
 
 
 def test_a_postgres_named_class_is_usable_through_use_column_type(dialect):
@@ -331,7 +342,7 @@ def test_a_postgres_named_class_is_usable_through_use_column_type(dialect):
     the same annotation can hold.
     """
     from rhosocial.activerecord.base.fields import UseColumnType
-    from rhosocial.activerecord.backend.impl.postgres.column_types import (
+    from rhosocial.activerecord.backend.impl.postgres.expression.column_types import (
         PostgresGeometryColumn,
     )
     from rhosocial.activerecord.backend.impl.postgres.type_values import Point
@@ -373,8 +384,8 @@ def test_bool_is_its_own_entry_not_an_integer(dialect):
     keeps them apart. Without it a truth-value field would offer integer
     arithmetic -- which MySQL and SQLite would happily execute on 0/1."""
     assert resolve(dialect, bool) is not resolve(dialect, int)
-    assert list(dialect.suggested_column_types()).index(bool) < list(
-        dialect.suggested_column_types()
+    assert list(dialect.suggest_column_types().table).index(bool) < list(
+        dialect.suggest_column_types().table
     ).index(int)
 
 
@@ -408,7 +419,9 @@ def test_the_operation_names_the_contract_uses_are_real_attributes(dialect):
     # hard-coded import that could stop being the answer. A refused entry has no
     # class to name, which is the point of refusing it.
     by_name = {
-        cls.__name__: cls for cls in dialect.suggested_column_types().values() if cls is not None
+        answer.value.__name__: answer.value
+        for answer in dialect.suggest_column_types().table.values()
+        if answer.value is not None
     }
 
     for column_name, ops in expected.items():
@@ -418,3 +431,74 @@ def test_the_operation_names_the_contract_uses_are_real_attributes(dialect):
                 f"{column_name} has no attribute {op!r}, so declaring it "
                 f"available would be checking a string"
             )
+
+
+# ---------------------------------------------------------------------------
+# 4. The verdict: valued / refused / absent
+# ---------------------------------------------------------------------------
+
+
+def test_the_dialect_tables_answer_a_typed_verdict(dialect):
+    """Both tables answer a per-entry verdict, not only a lookup table.
+
+    ``absent`` covers a missing key; a refusal carries its own status and state.
+    """
+    from rhosocial.activerecord.backend.suggestion import (
+        SuggestionAnswerStatus,
+        SuggestionValueState,
+    )
+
+    common = dialect.suggest_column_types()
+    specific = dialect.suggest_specific_column_types()
+
+    assert common.verdict(str) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.VALUED,
+    )
+    assert common.verdict(object) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.ABSENT,
+    )
+
+    extra_entry = next(iter(specific.table))
+    assert specific.verdict(extra_entry) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.VALUED,
+    )
+    assert specific.verdict(int) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.ABSENT,
+    )
+
+
+def test_a_refused_entry_is_distinct_from_an_unlisted_key():
+    """An explicit refusal is not the same silence as a missing key.
+
+    The table itself is the contract, independent of which dialect built it.
+    """
+    from rhosocial.activerecord.backend.suggestion import (
+        ColumnTypeEntry,
+        ColumnTypeSuggestion,
+        SuggestionAnswerStatus,
+        SuggestionValueState,
+        TypeFallback,
+    )
+
+    refused = ColumnTypeEntry.refused((TypeFallback.SUPPLY_DECLARATION,), "no class here")
+    table = ColumnTypeSuggestion(
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.VALUED,
+        {str: ColumnTypeEntry.valued(StringColumn), int: refused},
+    )
+    assert table.verdict(str) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.VALUED,
+    )
+    assert table.verdict(int) == (
+        SuggestionAnswerStatus.REFUSED,
+        SuggestionValueState.ABSENT,
+    )
+    assert table.verdict(bool) == (
+        SuggestionAnswerStatus.SATISFIED,
+        SuggestionValueState.ABSENT,
+    )

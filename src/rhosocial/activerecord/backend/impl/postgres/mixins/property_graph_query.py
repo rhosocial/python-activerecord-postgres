@@ -25,12 +25,12 @@ formatters are intentionally left in place and reachable through
 implementation (or a compatibility shim) can opt in without a rewrite.
 """
 
-from typing import Callable, Mapping, Tuple, TYPE_CHECKING, cast
+from typing import Mapping, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.graph import (
+    from rhosocial.activerecord.backend.expression.statements import (
         AlterPropertyGraphStatement,
         ColumnsClause,
         GraphEdge,
@@ -50,6 +50,9 @@ class PostgresPropertyGraphQueryMixin:
     #: Explicit opt-in keys. SQL/PGQ was withdrawn in PostgreSQL 19 Beta 4, so
     #: nothing enables these by default -- they exist only for compatibility
     #: testing and for a future opt-in implementation.
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     GRAPH_FEATURE_NAMES = frozenset(("graph_match", "graph_table"))
     ALTER_ACTIONS = {
         "add": "ADD",
@@ -68,7 +71,7 @@ class PostgresPropertyGraphQueryMixin:
         True}``. Deliberately independent of ``self.version``: the MATCH clause
         does not exist in any released PostgreSQL, including 19beta4.
         """
-        overrides = getattr(self, "_graph_feature_overrides", {}) or {}
+        overrides = self._graph_feature_overrides
         return overrides.get("graph_match") is True
 
     def supports_quantified_path(self) -> bool:
@@ -94,59 +97,45 @@ class PostgresPropertyGraphQueryMixin:
         Requires both overrides, because ``GRAPH_TABLE`` wraps a MATCH clause
         and is meaningless without it.
         """
-        overrides = getattr(self, "_graph_feature_overrides", {}) or {}
+        overrides = self._graph_feature_overrides
         return (
             overrides.get("graph_match") is True
             and overrides.get("graph_table") is True
         )
 
-    def _runtime_attribute(self, name: str) -> object:
-        return getattr(self, name)
-
     def _require_graph_match(self) -> None:
         if not self.supports_graph_match():
-            dialect_name = cast(str, self._runtime_attribute("name"))
-            raise UnsupportedFeatureError(dialect_name, "graph MATCH clause")
+            raise UnsupportedFeatureError(self.name, "graph MATCH clause")
 
     def _require_graph_table(self, feature_name: str) -> None:
         if not self.supports_graph_table():
-            dialect_name = cast(str, self._runtime_attribute("name"))
-            raise UnsupportedFeatureError(dialect_name, feature_name)
+            raise UnsupportedFeatureError(self.name, feature_name)
 
-    def _delegate_graph_formatter(
-        self, method_name: str, expression: object
-    ) -> Tuple[str, tuple]:
-        formatter = cast(
-            Callable[[object], Tuple[str, tuple]],
-            getattr(super(), method_name),
-        )
-        return formatter(expression)
-
-    def format_graph_edge(self, edge: "GraphEdge") -> Tuple[str, tuple]:
-        """Validate and format a graph edge."""
+    def format_graph_edge(self, expr: "GraphEdge") -> Tuple[str, tuple]:
+        """Validate and format a graph expr."""
         self._require_graph_match()
 
-        from rhosocial.activerecord.backend.expression.graph import GraphEdge, GraphEdgeDirection
+        from rhosocial.activerecord.backend.expression.statements import GraphEdge, GraphEdgeDirection
 
-        if not isinstance(edge, GraphEdge):
+        if not isinstance(expr, GraphEdge):
             raise TypeError("GraphEdge must be a GraphEdge expression")
-        if edge.table is not None and edge.variable is None:
+        if expr.table is not None and expr.variable is None:
             raise ValueError("GraphEdge table requires a variable")
-        if not isinstance(edge.direction, GraphEdgeDirection):
-            raise ValueError(f"Invalid graph edge direction: {edge.direction!r}")
+        if not isinstance(expr.direction, GraphEdgeDirection):
+            raise ValueError(f"Invalid graph edge direction: {expr.direction!r}")
 
-        return self._delegate_graph_formatter("format_graph_edge", edge)
+        return super().format_graph_edge(expr)
 
-    def format_match_clause(self, clause: "MatchClause") -> Tuple[str, tuple]:
-        """Validate and format a MATCH clause."""
+    def format_match_clause(self, expr: "MatchClause") -> Tuple[str, tuple]:
+        """Validate and format a MATCH expr."""
         self._require_graph_match()
 
-        return self._delegate_graph_formatter("format_match_clause", clause)
+        return super().format_match_clause(expr)
 
-    def format_graph_columns_clause(self, columns: "ColumnsClause") -> Tuple[str, tuple]:
+    def format_graph_columns_clause(self, expr: "ColumnsClause") -> Tuple[str, tuple]:
         """Format a GRAPH_TABLE COLUMNS clause after checking capability."""
         self._require_graph_table("GRAPH_TABLE COLUMNS clause")
-        return self._delegate_graph_formatter("format_graph_columns_clause", columns)
+        return super().format_graph_columns_clause(expr)
 
     @staticmethod
     def _normalize_alter_keyword(value: object, allowed: Mapping[str, str], label: str) -> str:
@@ -162,7 +151,7 @@ class PostgresPropertyGraphQueryMixin:
         """Validate and format an ALTER PROPERTY GRAPH statement."""
         self._require_graph_table("ALTER PROPERTY GRAPH")
 
-        from rhosocial.activerecord.backend.expression.graph import AlterPropertyGraphStatement
+        from rhosocial.activerecord.backend.expression.statements import AlterPropertyGraphStatement
 
         if not isinstance(expr, AlterPropertyGraphStatement):
             raise TypeError(
@@ -171,6 +160,4 @@ class PostgresPropertyGraphQueryMixin:
             )
         self._normalize_alter_keyword(expr.action, self.ALTER_ACTIONS, "action")
         self._normalize_alter_keyword(expr.target, self.ALTER_TARGETS, "target")
-        return self._delegate_graph_formatter(
-            "format_alter_property_graph_statement", expr
-        )
+        return super().format_alter_property_graph_statement(expr)

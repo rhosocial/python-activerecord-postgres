@@ -13,7 +13,10 @@
 from datetime import datetime, timezone
 
 class Event(ActiveRecord):
-    __table_name__ = "events"
+    @classmethod
+    def table_name(cls):
+        return "events"
+
     name: str
     created_at: datetime
     scheduled_at: datetime  # TIMESTAMPTZ

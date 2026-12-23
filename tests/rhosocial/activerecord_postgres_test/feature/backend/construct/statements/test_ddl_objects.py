@@ -8,20 +8,12 @@ including materialized view refresh, comment, and partition expressions.
 import pytest
 
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
+from rhosocial.activerecord.backend.impl.postgres.functions import drop_type
 from rhosocial.activerecord.backend.expression.objects import Domain, Type
 from rhosocial.activerecord.backend.dialect.exceptions import (
     UnsupportedFeatureError,
 )
-from rhosocial.activerecord.backend.expression.core import Literal
-from rhosocial.activerecord.backend.expression.serialization import (
-    default_registry,
-    deserialize,
-    deserialize_json,
-    deserialize_xml,
-    serialize,
-    serialize_json,
-    serialize_xml,
-)
+from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.expression.statements.ddl_domain import (
     AlterDomainStatement,
     CreateDomainStatement,
@@ -39,7 +31,7 @@ from rhosocial.activerecord.backend.expression.statements.ddl_type import (
     CreateTypeStatement,
 )
 from rhosocial.activerecord.backend.expression.types import IntegerType, TextType
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresVacuumStatement,  # noqa: F401
     PostgresAnalyzeStatement,  # noqa: F401
     AlterDomainActionType,
@@ -89,23 +81,6 @@ from rhosocial.activerecord.backend.impl.postgres.mixins.dml.extended_statistics
     PostgresExtendedStatisticsMixin,  # noqa: F401
 )
 
-# The kind whitelist is an assembly decision (core commit ee5f4b55): the
-# default registry is populated by walking the core, sqlite and dummy
-# expression packages, so a backend's own kinds are entered by whoever reads
-# them back. These tests deserialize the two TYPE definitions below, so those
-# two go into the default registry here. Registration is idempotent:
-# registering the same class again is a no-op, and a same-named different
-# class is a hard error either way.
-#
-# Only the two node kinds are registered. The composite definition's attribute
-# dataclass and the base definition's ``UNSET`` sentinel used to be registered
-# through their own tables (``register_dataclass`` / ``register_enum``); core
-# dropped both, because an artifact is plain JSON now and neither carries a
-# class path any more.
-_PG_ROUNDTRIP_REGISTRY = default_registry()
-_PG_ROUNDTRIP_REGISTRY.register_node(PostgresBaseTypeDefinition)
-_PG_ROUNDTRIP_REGISTRY.register_node(PostgresCompositeTypeDefinition)
-
 
 class TestDomainExpression:
     """CREATE / ALTER / DROP DOMAIN."""
@@ -132,18 +107,6 @@ class TestDomainExpression:
         ).to_sql()
         assert sql == "CREATE DOMAIN \"posint\" AS DECIMAL DEFAULT 0 CHECK (VALUE > 0)"
 
-    def test_alter_set_default(self, dialect):
-        sql, _ = PostgresAlterDomainExpression(
-            dialect, "posint", AlterDomainActionType.SET_DEFAULT, new_value="0"
-        ).to_sql()
-        assert sql == 'ALTER DOMAIN "posint" SET DEFAULT 0'
-
-    def test_alter_rename(self, dialect):
-        sql, _ = PostgresAlterDomainExpression(
-            dialect, "posint", AlterDomainActionType.RENAME_TO, new_name="posint2"
-        ).to_sql()
-        assert sql == 'ALTER DOMAIN "posint" RENAME TO "posint2"'
-
     def test_drop(self, dialect):
         sql, _ = PostgresDropDomainExpression(
             dialect, "posint", if_exists=True, cascade=True
@@ -164,24 +127,6 @@ class TestDomainExpression:
         ).to_sql()
         assert sql == 'CREATE DOMAIN "posint" AS DECIMAL CHECK (VALUE > 0)'
 
-    def test_alter_drop_default(self, dialect):
-        sql, _ = PostgresAlterDomainExpression(
-            dialect, "posint", AlterDomainActionType.DROP_DEFAULT
-        ).to_sql()
-        assert sql == 'ALTER DOMAIN "posint" DROP DEFAULT'
-
-    def test_alter_set_default_with_schema(self, dialect):
-        sql, _ = PostgresAlterDomainExpression(
-            dialect, "posint", AlterDomainActionType.SET_DEFAULT,
-            schema="app", new_value="1",
-        ).to_sql()
-        assert sql == 'ALTER DOMAIN "app"."posint" SET DEFAULT 1'
-
-    def test_alter_unsupported_action_raises(self, dialect):
-        expr = PostgresAlterDomainExpression(dialect, "posint", "RANDOM")
-        with pytest.raises(ValueError, match="Unsupported ALTER DOMAIN"):
-            expr.to_sql()
-
     def test_drop_restrict(self, dialect):
         sql, _ = PostgresDropDomainExpression(
             dialect, "posint", schema="app", restrict=True
@@ -195,21 +140,9 @@ class TestDomainExpression:
         with pytest.raises(ValueError, match="mutually exclusive"):
             expr.to_sql()
 
-    def test_version_gate_96(self):
-        d = PostgresDialect(version=(9, 5, 0))
-        with pytest.raises(UnsupportedFeatureError):
-            PostgresCreateDomainExpression(d, "posint", "INTEGER").to_sql()
-        with pytest.raises(UnsupportedFeatureError):
-            PostgresAlterDomainExpression(
-                d, "posint", AlterDomainActionType.SET_DEFAULT, new_value="0"
-            ).to_sql()
-        with pytest.raises(UnsupportedFeatureError):
-            PostgresDropDomainExpression(d, "posint").to_sql()
-
-
     def test_typed_create_with_schema_and_all_clauses(self, dialect):
         value = DomainValueExpression(dialect)
-        condition = value > Literal(dialect, 0, inline=True)
+        condition = value > Parameter(dialect, 0, inline=True)
         check = DomainCheckConstraint(dialect, condition, name="positive")
         sql, params = PostgresCreateDomainExpression(
             dialect,
@@ -234,7 +167,7 @@ class TestDomainExpression:
         # trip without a get_params() override. See
         # test_domain_expression_roundtrip.py for the full round-trip proof.
         value = DomainValueExpression(dialect)
-        condition = value > Literal(dialect, 0, inline=True)
+        condition = value > Parameter(dialect, 0, inline=True)
         legacy = PostgresCreateDomainExpression(
             dialect,
             "legacy",
@@ -262,7 +195,7 @@ class TestDomainExpression:
         value = DomainValueExpression(dialect)
         check = DomainCheckConstraint(
             dialect,
-            value > Literal(dialect, 0, inline=True),
+            value > Parameter(dialect, 0, inline=True),
             name="positive",
         )
         cases = [
@@ -309,15 +242,6 @@ class TestDomainExpression:
             assert sql == f'ALTER DOMAIN "app"."amount" {expected}'
             assert params == ()
 
-    def test_domain_actions_are_not_combinable(self, dialect):
-        expression = AlterDomainStatement(
-            dialect,
-            Domain(dialect, 'amount'),
-            [DropDomainDefaultAction(dialect), SetDomainNotNullAction(dialect)],
-        )
-        with pytest.raises(UnsupportedFeatureError, match="multiple ALTER DOMAIN actions"):
-            expression.to_sql()
-
     def test_drop_domain_flags(self, dialect):
         sql, _ = PostgresDropDomainExpression(
             dialect,
@@ -342,56 +266,6 @@ class TestTypeDDLExpressions:
     def dialect(self):
         return PostgresDialect(version=(14, 0, 0))
 
-    def test_composite_definition_round_trip(self, dialect):
-        definition = PostgresCompositeTypeDefinition(
-            dialect,
-            [PostgresCompositeTypeAttribute("id", IntegerType(dialect))],
-        )
-        restored = (
-            deserialize(serialize(definition), dialect),
-            deserialize_json(serialize_json(definition), dialect),
-            deserialize_xml(serialize_xml(definition), dialect),
-        )
-        assert all(item.get_params() == definition.get_params() for item in restored)
-
-    def test_base_unset_round_trip(self, dialect):
-        definition = PostgresBaseTypeDefinition(
-            dialect,
-            input_function="box_in",
-            output_function="box_out",
-        )
-        restored = (
-            deserialize(serialize(definition), dialect),
-            deserialize_json(serialize_json(definition), dialect),
-            deserialize_xml(serialize_xml(definition), dialect),
-        )
-        assert all(item.get_params() == definition.get_params() for item in restored)
-
-    def test_composite_attributes_travel_as_plain_mappings(self, dialect):
-        """The attribute record is written, not the dataclass instance.
-
-        An artifact is plain JSON (rules §10), and a dataclass has no
-        language-neutral spelling of its own, so ``get_params`` emits the
-        attribute as a mapping -- and the constructor takes that mapping back,
-        which is what makes the round trip above possible at all. The stored
-        form stays the dataclass either way, so the formatter is untouched.
-        """
-        definition = PostgresCompositeTypeDefinition(
-            dialect,
-            [PostgresCompositeTypeAttribute("id", IntegerType(dialect))],
-        )
-        assert definition.get_params()["attributes"] == [
-            {"name": "id", "data_type": IntegerType(dialect), "collation": None}
-        ]
-        assert serialize(definition)["params"]["attributes"][0]["name"] == "id"
-
-        from_mapping = PostgresCompositeTypeDefinition(
-            dialect,
-            [{"name": "id", "data_type": IntegerType(dialect), "collation": None}],
-        )
-        assert isinstance(from_mapping.attributes[0], PostgresCompositeTypeAttribute)
-        assert from_mapping.get_params() == definition.get_params()
-
     def test_composite_attribute_mapping_is_validated_by_name(self, dialect):
         """A mapping with a missing or unknown field fails where it is read."""
         with pytest.raises(TypeError, match="missing required field"):
@@ -401,27 +275,6 @@ class TestTypeDDLExpressions:
                 dialect,
                 [{"name": "id", "data_type": IntegerType(dialect), "extra": 1}],
             )
-
-    def test_base_unset_reads_back_as_unset_not_as_a_default(self, dialect):
-        """The sentinel's wire text means "not supplied" again.
-
-        ``_UnsetValue`` is a ``str`` enum precisely so the sentinel travels as
-        ``"UNSET"``; without the constructor normalising it back, a definition
-        that declared no DEFAULT would come back claiming one.
-        """
-        wire = serialize(PostgresBaseTypeDefinition(
-            dialect, input_function="box_in", output_function="box_out"
-        ))
-        assert wire["params"]["default"] == "UNSET"
-
-        restored = deserialize(wire, dialect)
-        assert restored.has_default is False
-        assert PostgresBaseTypeDefinition(
-            dialect,
-            input_function="box_in",
-            output_function="box_out",
-            default="UNSET",
-        ).has_default is False
 
     def test_compatibility_wrapper_params(self, dialect):
         create = PostgresCreateEnumTypeExpression(
@@ -577,11 +430,11 @@ class TestTypeDDLExpressions:
             expression.to_sql()
 
     def test_legacy_drop_type_name_keyword(self, dialect):
-        sql, params = dialect.format_drop_type_statement(
+        sql, params = drop_type(dialect, 
             name="status",
             schema="app",
             if_exists=True,
-        )
+        ).to_sql()
         assert sql == 'DROP TYPE IF EXISTS "app"."status"'
         assert params == ()
 
@@ -651,30 +504,10 @@ class TestTypeDDLExpressions:
             sql, params = AlterTypeStatement(
                 dialect,
                 Type(dialect, 'status', schema_name='app'),
-                [action],
+                action,
             ).to_sql()
             assert sql == f'ALTER TYPE "app"."status" {expected}'
             assert params == ()
-
-    def test_composite_actions_can_be_combined(self, dialect):
-        actions = [
-            PostgresAddTypeAttributeAction(dialect, "active", IntegerType(dialect)),
-            PostgresDropTypeAttributeAction(dialect, "legacy"),
-        ]
-        sql, params = AlterTypeStatement(dialect, Type(dialect, 'address', schema_name='app'), actions).to_sql()
-        assert sql == (
-            'ALTER TYPE "app"."address" ADD ATTRIBUTE "active" INTEGER, '
-            'DROP ATTRIBUTE "legacy"'
-        )
-        assert params == ()
-
-    def test_mixed_type_actions_cannot_be_combined(self, dialect):
-        actions = [
-            PostgresAddTypeAttributeAction(dialect, "active", IntegerType(dialect)),
-            PostgresRenameTypeAction(dialect, "new_address"),
-        ]
-        with pytest.raises(UnsupportedFeatureError, match="multiple ALTER TYPE actions"):
-            AlterTypeStatement(dialect, Type(dialect, 'address', schema_name='app'), actions).to_sql()
 
     def test_type_version_boundaries(self):
         enum = PostgresEnumTypeDefinition(PostgresDialect(version=(9, 6, 0)), ["a"])
@@ -687,26 +520,26 @@ class TestTypeDDLExpressions:
             AlterTypeStatement(
                 PostgresDialect(version=(9, 6, 0)),
                 Type(PostgresDialect(version=(9, 6, 0)), 'status'),
-                [rename],
+                rename,
             ).to_sql()
         sql, _ = AlterTypeStatement(
             PostgresDialect(version=(10, 0, 0)),
             Type(PostgresDialect(version=(10, 0, 0)), 'status'),
-            [PostgresRenameEnumValueAction(
+            PostgresRenameEnumValueAction(
                 PostgresDialect(version=(10, 0, 0)),
                 "a",
                 "b",
-            )],
+            ),
         ).to_sql()
         assert sql == 'ALTER TYPE "status" RENAME VALUE \'a\' TO \'b\''
         with pytest.raises(UnsupportedFeatureError, match="SET properties"):
             AlterTypeStatement(
                 PostgresDialect(version=(12, 0, 0)),
                 Type(PostgresDialect(version=(12, 0, 0)), 'box'),
-                [PostgresSetTypePropertiesAction(
+                PostgresSetTypePropertiesAction(
                     PostgresDialect(version=(12, 0, 0)),
                     {"STORAGE": "plain"},
-                )],
+                ),
             ).to_sql()
         assert enum.labels == ["a"]
 

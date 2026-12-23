@@ -12,12 +12,12 @@ import pytest
 from rhosocial.activerecord.backend.errors import DatabaseError
 from rhosocial.activerecord.backend.expression.objects import MaterializedView
 from rhosocial.activerecord.backend.impl.postgres.storage_parameters import PostgresStorageParameter
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresAlterMaterializedViewStatement,
     PostgresChangeMaterializedViewOwnerAction,
-    PostgresCreateMaterializedViewExpression,
+    PostgresCreateMaterializedViewStatement,
     PostgresDropMaterializedViewExpression,
-    PostgresRefreshMaterializedViewPgStatement,
+    PostgresRefreshMaterializedViewStatement,
     PostgresRenameMaterializedViewAction,
     PostgresSetMaterializedViewPropertiesAction,
     PostgresSetMaterializedViewSchemaAction,
@@ -74,7 +74,7 @@ class TestCreateMaterializedView:
 
     def test_with_no_data_is_unqueryable_until_refresh(self, mv_backend, daily_query):
         """T-44."""
-        expression = PostgresCreateMaterializedViewExpression(
+        expression = PostgresCreateMaterializedViewStatement(
             dialect=mv_backend.dialect,
             view=MaterializedView(mv_backend.dialect, "mv_sales_daily"),
             query=daily_query(),
@@ -88,7 +88,7 @@ class TestCreateMaterializedView:
             _query(mv_backend, "SELECT count(*) FROM mv_sales_daily")
         assert "has not been populated" in str(exc.value)
 
-        refresh = PostgresRefreshMaterializedViewPgStatement(
+        refresh = PostgresRefreshMaterializedViewStatement(
             dialect=mv_backend.dialect, view=MaterializedView(mv_backend.dialect, "mv_sales_daily"), with_data=True
         )
         sql, params = refresh.to_sql()
@@ -104,7 +104,7 @@ class TestRefreshMaterializedView:
         mv_backend.execute(
             "INSERT INTO mv_sales (product_id, amount, sale_date) VALUES (3, 10.00, '2024-02-01')"
         )
-        refresh = PostgresRefreshMaterializedViewPgStatement(
+        refresh = PostgresRefreshMaterializedViewStatement(
             dialect=mv_backend.dialect, view=MaterializedView(mv_backend.dialect, "mv_sales_summary")
         )
         sql, params = refresh.to_sql()
@@ -115,7 +115,7 @@ class TestRefreshMaterializedView:
     def test_concurrent_refresh_requires_unique_index(self, mv_backend, create_summary_mv):
         """T-43: without a UNIQUE index the server must reject CONCURRENTLY."""
         create_summary_mv()
-        refresh = PostgresRefreshMaterializedViewPgStatement(
+        refresh = PostgresRefreshMaterializedViewStatement(
             dialect=mv_backend.dialect, view=MaterializedView(mv_backend.dialect, "mv_sales_summary"), concurrently=True
         )
         sql, params = refresh.to_sql()
@@ -146,7 +146,7 @@ class TestSchemaQualifiedMaterializedView:
         alter = PostgresAlterMaterializedViewStatement(
             dialect=mv_backend.dialect,
             view=MaterializedView(mv_backend.dialect, "sales_summary", schema_name="mv_reporting"),
-            actions=[PostgresSetMaterializedViewSchemaAction(mv_backend.dialect, "public")],
+            action=PostgresSetMaterializedViewSchemaAction(mv_backend.dialect, "public"),
         )
         sql, params = alter.to_sql()
         mv_backend.execute(sql, params, options=DDL)
@@ -162,7 +162,7 @@ class TestAlterMaterializedView:
         alter = PostgresAlterMaterializedViewStatement(
             dialect=mv_backend.dialect,
             view=MaterializedView(mv_backend.dialect, "mv_sales_summary"),
-            actions=[PostgresRenameMaterializedViewAction(mv_backend.dialect, "mv_sales_renamed")],
+            action=PostgresRenameMaterializedViewAction(mv_backend.dialect, "mv_sales_renamed"),
         )
         sql, params = alter.to_sql()
         mv_backend.execute(sql, params, options=DDL)
@@ -175,11 +175,9 @@ class TestAlterMaterializedView:
         alter = PostgresAlterMaterializedViewStatement(
             dialect=mv_backend.dialect,
             view=MaterializedView(mv_backend.dialect, "mv_sales_summary"),
-            actions=[
-                PostgresSetMaterializedViewPropertiesAction(
+            action=PostgresSetMaterializedViewPropertiesAction(
                     mv_backend.dialect, {PostgresStorageParameter.FILLFACTOR: 85}
-                )
-            ],
+                ),
         )
         sql, params = alter.to_sql()
         mv_backend.execute(sql, params, options=DDL)
@@ -190,7 +188,7 @@ class TestAlterMaterializedView:
         alter = PostgresAlterMaterializedViewStatement(
             dialect=mv_backend.dialect,
             view=MaterializedView(mv_backend.dialect, "mv_sales_summary"),
-            actions=[PostgresChangeMaterializedViewOwnerAction(mv_backend.dialect, "CURRENT_USER")],
+            action=PostgresChangeMaterializedViewOwnerAction(mv_backend.dialect, "CURRENT_USER"),
         )
         sql, params = alter.to_sql()
         mv_backend.execute(sql, params, options=DDL)
@@ -200,7 +198,7 @@ class TestMaterializedViewIntrospection:
     def test_list_reports_populated_flag(self, mv_backend, create_summary_mv, daily_query):
         """T-48."""
         create_summary_mv()
-        empty = PostgresCreateMaterializedViewExpression(
+        empty = PostgresCreateMaterializedViewStatement(
             dialect=mv_backend.dialect,
             view=MaterializedView(mv_backend.dialect, "mv_sales_daily"),
             query=daily_query(),
@@ -277,7 +275,7 @@ class TestMaterializedViewAsyncParity:
 
     async def test_create_refresh_drop(self, async_mv_backend, summary_query):
         dialect = async_mv_backend.dialect
-        create = PostgresCreateMaterializedViewExpression(
+        create = PostgresCreateMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, "mv_sales_summary"),
             query=summary_query(),
@@ -294,7 +292,7 @@ class TestMaterializedViewAsyncParity:
         await async_mv_backend.execute(
             "INSERT INTO mv_sales (product_id, amount, sale_date) VALUES (3, 10.00, '2024-02-01')"
         )
-        refresh = PostgresRefreshMaterializedViewPgStatement(
+        refresh = PostgresRefreshMaterializedViewStatement(
             dialect=dialect, view=MaterializedView(dialect, "mv_sales_summary")
         )
         sql, params = refresh.to_sql()
@@ -316,7 +314,7 @@ class TestMaterializedViewAsyncParity:
 
     async def test_list_materialized_views(self, async_mv_backend, summary_query):
         dialect = async_mv_backend.dialect
-        create = PostgresCreateMaterializedViewExpression(
+        create = PostgresCreateMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, "mv_sales_summary"),
             query=summary_query(),
@@ -335,7 +333,7 @@ class TestMaterializedViewAsyncParity:
     async def test_teardown_leaves_no_residue(self, async_mv_backend, daily_query):
         """T-51: fixture teardown must remove every object it created."""
         dialect = async_mv_backend.dialect
-        create = PostgresCreateMaterializedViewExpression(
+        create = PostgresCreateMaterializedViewStatement(
             dialect=dialect,
             view=MaterializedView(dialect, "mv_sales_daily"),
             query=daily_query(),

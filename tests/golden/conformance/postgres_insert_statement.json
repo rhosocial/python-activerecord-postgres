@@ -1,0 +1,1 @@
+{"kind":"postgres_insert_statement","params":{"into":null,"source":{"kind":"column","params":{"name":"x","table":null,"alias":null,"schema_name":null,"name_need_quote":true,"alias_need_quote":true,"schema_need_quote":true,"table_need_quote":true}},"columns":null,"on_conflict":null,"returning":null,"or_replace":false,"or_ignore":false,"hints":[]}}

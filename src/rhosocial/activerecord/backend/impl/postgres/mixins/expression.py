@@ -1,11 +1,37 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/expression.py
 """PostgreSQL expression formatting mixin."""
 
-from typing import Tuple
+from typing import Tuple, TYPE_CHECKING, Union
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.functions import FunctionCall
+    from rhosocial.activerecord.backend.expression.value_types import RowCountWildcard
+    from ..expression.value_types.values import (
+        PostgresHstoreValue,
+        PostgresLtreeValue,
+        PostgresNetworkValue,
+        PostgresRangeValue,
+    )
+
+
+def _escape_psycopg_operator(operator: str) -> str:
+    """Double a literal ``%`` in an operator symbol for psycopg.
+
+    psycopg reads ``%`` as the start of a bind placeholder, so an operator that
+    contains one (for example a pg_trgm symbol) must be doubled before it is
+    concatenated. This escapes the declared operator atom, not assembled SQL.
+    """
+    return operator.replace("%", "%%") if "%" in operator else operator
+
+
+from rhosocial.activerecord.backend.expression.operators import BinaryExpression
 
 
 class PostgresExpressionMixin:
     """PostgreSQL-specific expression formatting."""
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def format_cast_expression(self, expr) -> Tuple[str, tuple]:
         """Format type cast expression using PostgreSQL :: syntax.
@@ -18,7 +44,7 @@ class PostgresExpressionMixin:
         target is the node's ``target_type`` construction parameter.
 
         Args:
-            expr: :class:`~...expression.core.CastExpression` instance.
+            expr: :class:`~...expression.CastExpression` instance.
 
         Returns:
             Tuple of (SQL string, parameters)
@@ -33,11 +59,17 @@ class PostgresExpressionMixin:
             # Generates: "col"::money::numeric::float8
 
         """
+        expr.validate_target_type()
         expr_sql, params = expr.expression.to_sql()
         # The target is an expression, so it renders itself and this
         # concatenates. Interpolating it would have produced
         # `col::IntegerType()` instead of `col::INTEGER`.
         type_sql, _ = expr.target_type.to_sql()
+        # :: binds tighter than any operator, so a compound operand must be
+        # parenthesised: `col ->> %s::timestamptz` would cast the key, not the
+        # extracted value.
+        if isinstance(expr.expression, BinaryExpression):
+            expr_sql = f"({expr_sql})"
         sql = f"{expr_sql}::{type_sql}"
         if expr.alias:
             sql = f"{sql} AS {self.format_identifier(expr.alias)}"
@@ -65,12 +97,12 @@ class PostgresExpressionMixin:
         op = expr.op
         if isinstance(op, ComparisonOperator):
             op = op.symbol
-        # Escape % in operators for psycopg compatibility
-        escaped_op = op.replace('%', '%%') if '%' in op else op
+        # Escape the declared operator atom, not the assembled SQL.
+        escaped_op = _escape_psycopg_operator(op)
         sql = f"{left_sql} {escaped_op} {right_sql}"
         return sql, left_params + right_params
 
-    def format_row_count_wildcard(self, expr) -> Tuple[str, tuple]:
+    def format_row_count_wildcard(self, expr: "RowCountWildcard") -> Tuple[str, tuple]:
         """Format ``PostgresRowCountWildcard``: ``*`` or ``t.*``.
 
         Core's bare ``*`` is right for ``COUNT(*)`` and is left alone; the override
@@ -83,7 +115,7 @@ class PostgresExpressionMixin:
         qualified form renders the bare asterisk.
 
         Args:
-            expr: :class:`~...expression.wildcard.PostgresRowCountWildcard`.
+            expr: :class:`~...expression.value_types.wildcard.PostgresRowCountWildcard`.
 
         Returns:
             A ``(sql, params)`` tuple; ``params`` is empty.
@@ -91,7 +123,7 @@ class PostgresExpressionMixin:
         Raises:
             TypeError: ``relation`` is set but is not a ``NamedRelationRef``.
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.wildcard import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.value_types import (
             PostgresRowCountWildcard,
         )
 
@@ -142,3 +174,39 @@ class PostgresExpressionMixin:
         if expr.alias:
             sql = f"{sql} AS {self.format_identifier(expr.alias)}"
         return sql, tuple(parts_params)
+
+    def format_function_call(
+        self,
+        expr: Union[
+            "FunctionCall",
+            "PostgresNetworkValue",
+            "PostgresRangeValue",
+            "PostgresHstoreValue",
+            "PostgresLtreeValue",
+        ],
+    ) -> Tuple[str, tuple]:
+        """Render a call, including PostgreSQL's typed value wrappers.
+
+        The four value nodes declare this same formatter but render the call
+        they wrap through their own ``to_sql()``, so the annotation names both
+        the call and the wrappers instead of a bare ``BaseExpression``. Every
+        ordinary call still goes through core's implementation below it.
+        """
+        from ..expression.value_types.values import (
+            PostgresHstoreValue,
+            PostgresLtreeValue,
+            PostgresNetworkValue,
+            PostgresRangeValue,
+        )
+
+        if isinstance(
+            expr,
+            (
+                PostgresNetworkValue,
+                PostgresRangeValue,
+                PostgresHstoreValue,
+                PostgresLtreeValue,
+            ),
+        ):
+            return expr.to_sql()
+        return super().format_function_call(expr)

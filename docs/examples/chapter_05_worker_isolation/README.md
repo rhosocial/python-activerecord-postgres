@@ -193,5 +193,5 @@ python exp3_endurance_test.py --pattern both --rounds 20 --workers 8 --ops-per-r
 
 ## 参考
 
-- [Worker Pool 独立模块使用指南](../../../docs/zh_CN/scenarios/worker_pool.md)
+- [Worker Pool 独立模块使用指南](../../../../python-activerecord/docs/zh_CN/worker_pool/README.md)
 - [并行 Worker 场景](../../../docs/zh_CN/scenarios/parallel_workers.md)

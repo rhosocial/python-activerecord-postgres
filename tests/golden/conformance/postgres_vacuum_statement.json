@@ -1,0 +1,1 @@
+{"kind":"postgres_vacuum_statement","params":{"table_name":null,"schema":null,"analyze":false,"verbose":false,"full":false,"freeze":false,"parallel":null,"index_cleanup":null,"process_toast":null,"skip_locked":false,"truncate":false,"columns":null}}

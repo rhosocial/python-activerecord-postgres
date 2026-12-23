@@ -8,9 +8,9 @@ that extend beyond the SQL standard.
 from typing import Any, Protocol, runtime_checkable, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ..expression.ddl import (
+    from ..expression.statements.ddl import (
         PostgresAlterMaterializedViewStatement,
-        PostgresRefreshMaterializedViewPgStatement,
+        PostgresRefreshMaterializedViewStatement,
     )
 
 
@@ -142,12 +142,12 @@ class PostgresMaterializedViewSupport(Protocol):
         ...
 
     def format_refresh_materialized_view_pg_statement(
-        self, expr: "PostgresRefreshMaterializedViewPgStatement"
+        self, expr: "PostgresRefreshMaterializedViewStatement"
     ) -> Tuple[str, tuple]:
         """Format REFRESH MATERIALIZED VIEW statement with PG-specific options.
 
         Args:
-            expr: PostgresRefreshMaterializedViewPgStatement containing all options
+            expr: PostgresRefreshMaterializedViewStatement containing all options
 
         Returns:
             Tuple of (SQL statement, parameters tuple)
@@ -159,11 +159,11 @@ class PostgresMaterializedViewSupport(Protocol):
     ) -> Tuple[str, tuple]:
         """Format ALTER MATERIALIZED VIEW statement.
 
-        Supports RENAME TO, SET SCHEMA, SET (), RESET () and OWNER TO actions.
-        Multiple actions are joined with ``";\\n"``.
+        Supports RENAME TO, SET SCHEMA, SET (), RESET () and OWNER TO actions;
+        one action per statement.
 
         Args:
-            expr: PostgresAlterMaterializedViewStatement with the actions to apply
+            expr: PostgresAlterMaterializedViewStatement with the action to apply
 
         Returns:
             Tuple of (SQL statement, parameters tuple)

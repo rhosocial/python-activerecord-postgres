@@ -17,6 +17,15 @@ from rhosocial.activerecord.logging.defaults import get_logger
 from .connection import add_connection_args, resolve_connection_config_from_args
 from .output import OUTPUT_CHOICES, create_provider, RICH_AVAILABLE
 
+#: The logging levels the ``--log-level`` flag may name.
+_LOG_LEVELS = {
+    "CRITICAL": logging.CRITICAL,
+    "ERROR": logging.ERROR,
+    "WARNING": logging.WARNING,
+    "INFO": logging.INFO,
+    "DEBUG": logging.DEBUG,
+}
+
 
 logger = get_logger("rhosocial.activerecord.backend.postgres")
 
@@ -87,7 +96,7 @@ def create_parser(subparsers):
 def handle(args):
     """Handle the query subcommand."""
     # Set log level (query only)
-    numeric_level = getattr(logging, args.log_level.upper(), None)
+    numeric_level = _LOG_LEVELS.get(args.log_level.upper())
     if not isinstance(numeric_level, int):
         raise ValueError(f"Invalid log level: {args.log_level}")
 
@@ -121,7 +130,7 @@ def handle(args):
         sql_source = args.sql
     elif args.file:
         try:
-            with open(args.file, "r", encoding="utf-8") as f:
+            with open(args.file, "r", encoding="utf-8-sig") as f:
                 sql_source = f.read()
         except FileNotFoundError:
             logger.error(f"Error: File not found at {args.file}")

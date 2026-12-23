@@ -30,6 +30,21 @@ examples/
     └── array_basic.py  # Array type operations
 ```
 
+## Live Regression Walkthroughs
+
+Two examples are operational checks against a disposable server rather than
+static snippets:
+
+- `partition_maintenance_regression.py` asks every partition suggestion and
+  prints the CREATE/DROP TABLE plans (step roles and SQL, failure policy,
+  advisories, sequence dispositions, generated-key prelude, partition child
+  tables, foreign keys last).
+- `partition_cli_regression.ps1` drives the same operations through the backend
+  CLI (`partition status/list/tree/plan/apply`), checking every command's exit
+  code.
+
+Both default to a dry run; `--apply` / `-Apply` executes the DDL-bearing chains.
+
 ## Example File Format
 
 Each example file follows this structure:

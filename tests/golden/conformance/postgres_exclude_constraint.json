@@ -1,0 +1,1 @@
+{"kind":"postgres_exclude_constraint","params":{"name":null,"elements":[],"using":"gist","where":null,"deferrable":false,"not_deferrable":false,"initially_deferred":false,"initially_immediate":false,"validation":null}}

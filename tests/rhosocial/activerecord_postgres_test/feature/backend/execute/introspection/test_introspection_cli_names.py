@@ -26,6 +26,12 @@ from rhosocial.activerecord.backend.impl.postgres.cli import introspect as intro
 from rhosocial.activerecord.backend.introspection.status import ExtensionInfo
 from rhosocial.activerecord.backend.introspection.types import IntrospectionViewInfo
 
+from support.rich_env import no_rich
+
+# These assertions read the JSON the CLI prints; with rich installed the same
+# commands render a table instead, so the module belongs to the no-rich run.
+pytestmark = no_rich
+
 
 def parse_introspect_args(argv):
     parser = argparse.ArgumentParser(prog="postgres")

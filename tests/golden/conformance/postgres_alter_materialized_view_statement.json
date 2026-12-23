@@ -1,0 +1,1 @@
+{"kind":"postgres_alter_materialized_view_statement","params":{"view":{"kind":"materialized_view","params":{"name":"mv","catalog_name":null,"schema_name":null,"catalog_need_quote":true,"schema_need_quote":true,"name_need_quote":true}},"action":{"kind":"postgres_rename_materialized_view_action","params":{"new_name":"mv2"}}}}

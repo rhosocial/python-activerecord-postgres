@@ -21,13 +21,13 @@ from rhosocial.activerecord.backend.dialect.protocols import (
 )
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.dialect.mixins import DomainMixin, UserDefinedTypeMixin
-from rhosocial.activerecord.backend.expression.core import Literal
+from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.expression.statements.ddl_domain import (
     DomainCheckConstraint,
     DomainValueExpression,
 )
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresAddDomainCheckAction,
     PostgresCompositeTypeDefinition,
     PostgresEnumTypeDefinition,
@@ -39,6 +39,9 @@ from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
 )
 from rhosocial.activerecord.backend.impl.postgres.mixins.ddl.domain import PostgresDomainMixin
 from rhosocial.activerecord.backend.impl.postgres.mixins.ddl.partition import PostgresPartitionMixin
+from rhosocial.activerecord.backend.impl.postgres.mixins.ddl.partition_maintenance import (
+    PostgresPartitionMaintenanceMixin,
+)
 from rhosocial.activerecord.backend.impl.postgres.mixins.ddl.type import PostgresTypeMixin
 from rhosocial.activerecord.backend.impl.postgres.protocols.ddl.domain import PostgresDomainSupport
 from rhosocial.activerecord.backend.impl.postgres.protocols.ddl.type import PostgresTypeSupport
@@ -137,25 +140,25 @@ class TestPartitionSupportFeatureDetection:
         dialect = PostgresDialect(version=(11, 0, 0))
         assert dialect.supports_partition_key_update() is True
 
-    def test_supports_concurrent_detach_pg13(self):
+    def test_supports_detach_partition_concurrently_pg13(self):
         """CONCURRENTLY DETACH requires PG 14+."""
         dialect = PostgresDialect(version=(13, 0, 0))
-        assert dialect.supports_concurrent_detach() is False
+        assert dialect.supports_detach_partition_concurrently() is False
 
-    def test_supports_concurrent_detach_pg14(self):
+    def test_supports_detach_partition_concurrently_pg14(self):
         """PostgreSQL 14 supports CONCURRENTLY DETACH."""
         dialect = PostgresDialect(version=(14, 0, 0))
-        assert dialect.supports_concurrent_detach() is True
+        assert dialect.supports_detach_partition_concurrently() is True
 
-    def test_supports_concurrent_attach_pg13(self):
+    def test_supports_attach_partition_concurrently_pg13(self):
         """CONCURRENTLY ATTACH requires PG 14+."""
         dialect = PostgresDialect(version=(13, 0, 0))
-        assert dialect.supports_concurrent_attach() is False
+        assert dialect.supports_attach_partition_concurrently() is False
 
-    def test_supports_concurrent_attach_pg14(self):
+    def test_supports_attach_partition_concurrently_pg14(self):
         """CONCURRENTLY ATTACH remains disabled on PostgreSQL 14+."""
         dialect = PostgresDialect(version=(14, 0, 0))
-        assert dialect.supports_concurrent_attach() is False
+        assert dialect.supports_attach_partition_concurrently() is False
 
     def test_supports_partition_bounds_expression_pg11(self):
         """Partition bounds expression requires PG 12+."""
@@ -209,13 +212,13 @@ class TestPartitionMixinDirect:
         def version_at_least(self, floor):
             return self.version >= floor
 
-    class _PartitionMixin(_Host, PostgresPartitionMixin):
+    class _PartitionMixin(_Host, PostgresPartitionMaintenanceMixin, PostgresPartitionMixin):
         pass
 
-    class _PartitionMixinPg10(_Pg10Host, PostgresPartitionMixin):
+    class _PartitionMixinPg10(_Pg10Host, PostgresPartitionMaintenanceMixin, PostgresPartitionMixin):
         pass
 
-    class _PartitionMixinLow(_LowHost, PostgresPartitionMixin):
+    class _PartitionMixinLow(_LowHost, PostgresPartitionMaintenanceMixin, PostgresPartitionMixin):
         pass
 
     def test_supports_table_partitioning_direct(self):
@@ -263,10 +266,10 @@ class TestPartitionMixinDirect:
         assert mixin.supports_detach_partition() is True
         assert mixin.supports_reorganize_partition() is False
 
-    def test_supports_concurrent_attach_direct(self):
+    def test_supports_attach_partition_concurrently_direct(self):
         """CONCURRENTLY ATTACH is always disabled."""
-        assert self._PartitionMixin().supports_concurrent_attach() is False
-        assert self._PartitionMixinPg10().supports_concurrent_attach() is False
+        assert self._PartitionMixin().supports_attach_partition_concurrently() is False
+        assert self._PartitionMixinPg10().supports_attach_partition_concurrently() is False
 
 
 class TestIndexSupportFeatureDetection:
@@ -684,18 +687,25 @@ class TestTypeDomainProtocols:
         for generic in (CreateDomainSupport, AlterDomainSupport, DropDomainSupport):
             assert issubclass(PostgresDomainSupport, generic)
         # Naming a type is separate from declaring one, and both apply here.
-        assert issubclass(PostgresTypeSupport, TypeObjectSupport)
+        # ``issubclass`` refuses protocols with non-method members (the naming
+        # protocols carry ``separator``), so assert the derivation via the MRO.
+        assert TypeObjectSupport in PostgresTypeSupport.__mro__
         dialect = PostgresDialect(version=(14, 0, 0))
         assert isinstance(dialect, PostgresTypeSupport)
         assert isinstance(dialect, TypeObjectSupport)
         assert isinstance(dialect, PostgresDomainSupport)
 
-    def test_postgres_mixins_and_protocols_precede_core_mro(self):
+    def test_postgres_mixins_precede_core_mro(self):
         mro = PostgresDialect.__mro__
         assert mro.index(PostgresTypeMixin) < mro.index(UserDefinedTypeMixin)
         assert mro.index(PostgresDomainMixin) < mro.index(DomainMixin)
-        assert mro.index(PostgresTypeSupport) < mro.index(CreateTypeSupport)
-        assert mro.index(PostgresDomainSupport) < mro.index(CreateDomainSupport)
+        # The protocols are declarations, not bases. They are satisfied
+        # structurally by the mixins above, so listing them would only add
+        # ellipsis stubs to the MRO -- and a stub is not an implementation.
+        assert PostgresTypeSupport not in mro
+        assert PostgresDomainSupport not in mro
+        assert CreateTypeSupport not in mro
+        assert CreateDomainSupport not in mro
 
     def test_dialect_initializes_core_validation_state(self) -> None:
         dialect = PostgresDialect(version=(14, 0, 0))
@@ -711,7 +721,7 @@ class TestTypeDomainProtocols:
             PostgresShellTypeDefinition,
         )
         assert dialect.supported_type_definitions() == definitions
-        assert all(dialect.supports_type_definition(item) for item in definitions)
+        assert all(item in definitions for item in dialect.supported_type_definitions())
 
     def test_type_capability_version_gates(self):
         old = PostgresDialect(version=(9, 5, 0))
@@ -744,10 +754,19 @@ class TestTypeDomainProtocols:
         pg100 = PostgresDialect(version=(10, 0, 0))
         pg12 = PostgresDialect(version=(12, 0, 0))
         pg13 = PostgresDialect(version=(13, 0, 0))
-        assert pg96.supports_type_alter_action(PostgresRenameEnumValueAction) is False
-        assert pg100.supports_type_alter_action(PostgresRenameEnumValueAction) is True
-        assert pg12.supports_type_alter_action(PostgresSetTypePropertiesAction) is False
-        assert pg13.supports_type_alter_action(PostgresSetTypePropertiesAction) is True
+        rename_96 = PostgresRenameEnumValueAction(pg96, "old", "new")
+        with pytest.raises(UnsupportedFeatureError, match="RENAME VALUE"):
+            pg96.format_type_alter_action(rename_96)
+        rename_100 = PostgresRenameEnumValueAction(pg100, "old", "new")
+        assert pg100.format_type_alter_action(rename_100) == (
+            "RENAME VALUE 'old' TO 'new'",
+            (),
+        )
+        settings_12 = PostgresSetTypePropertiesAction(pg12, {"RECEIVE": "public.recv"})
+        with pytest.raises(UnsupportedFeatureError, match="SET properties"):
+            pg12.format_type_alter_action(settings_12)
+        settings_13 = PostgresSetTypePropertiesAction(pg13, {"RECEIVE": "public.recv"})
+        assert pg13.format_type_alter_action(settings_13)[0].startswith("SET (")
 
     def test_domain_capability_gates_and_actions(self):
         old = PostgresDialect(version=(9, 5, 0))
@@ -756,15 +775,15 @@ class TestTypeDomainProtocols:
         assert baseline.supports_create_domain() is True
         assert baseline.supports_alter_domain() is True
         assert baseline.supports_drop_domain() is True
-        assert baseline.supports_multiple_domain_alter_actions() is False
         assert baseline.supports_drop_domain_if_exists() is True
         assert baseline.supports_drop_domain_cascade() is True
         assert baseline.supports_drop_domain_restrict() is True
         check = DomainCheckConstraint(
             baseline,
-            DomainValueExpression(baseline) > Literal(baseline, 0, inline=True),
+            DomainValueExpression(baseline) > Parameter(baseline, 0, inline=True),
         )
-        assert baseline.supports_alter_domain_action(PostgresAddDomainCheckAction) is True
+        add_check = PostgresAddDomainCheckAction(baseline, check)
+        assert baseline.format_domain_alter_action(add_check)[0].startswith("ADD CHECK")
         assert isinstance(check, DomainCheckConstraint)
 
     def test_unsupported_94_rejects_unlogged(self):

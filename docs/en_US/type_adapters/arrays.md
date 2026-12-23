@@ -14,7 +14,10 @@ INTEGER[], TEXT[], UUID[], JSONB[]
 from rhosocial.activerecord.model import ActiveRecord
 
 class Article(ActiveRecord):
-    __table_name__ = "articles"
+    @classmethod
+    def table_name(cls):
+        return "articles"
+
     title: str
     tags: list[str]      # TEXT[]
     scores: list[int]    # INTEGER[]
@@ -49,7 +52,10 @@ Article.query().where("? = ALL(tags)", ('python',)).all()
 
 ```python
 class Matrix(ActiveRecord):
-    __table_name__ = "matrices"
+    @classmethod
+    def table_name(cls):
+        return "matrices"
+
     data: list[list[int]]  # INTEGER[][]
 ```
 

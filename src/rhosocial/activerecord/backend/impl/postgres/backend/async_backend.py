@@ -14,8 +14,10 @@ Architecture:
 - Independent from ORM frameworks - uses only native drivers
 """
 
+import asyncio
 import datetime
 import logging
+from dataclasses import asdict
 from typing import (
     Any,
     AsyncIterable,
@@ -28,11 +30,14 @@ from typing import (
     Union,
 )
 
-import psycopg
 from psycopg import AsyncConnection
 from psycopg.errors import Error as PsycopgError
 
-from rhosocial.activerecord.backend.base import AsyncStorageBackend
+from rhosocial.activerecord.backend.base import (
+    AsyncStorageBackend,
+    ensure_reconnect_allowed,
+    retry_allowed,
+)
 from rhosocial.activerecord.backend.base.execution_logging import (
     log_batch_start,
     log_batch_summary,
@@ -42,13 +47,16 @@ from rhosocial.activerecord.backend.introspection.backend_mixin import Introspec
 from rhosocial.activerecord.backend.explain import AsyncExplainBackendMixin
 from rhosocial.activerecord.backend.errors import (
     ConnectionError,
+    ConnectionLostError,
     DatabaseError,
     OperationalError,
     TransactionError,
 )
 from rhosocial.activerecord.backend.options import ExecutionOptions, StatementType
 from rhosocial.activerecord.backend.result import QueryResult
+from rhosocial.activerecord.backend.transaction import TransactionState
 from rhosocial.activerecord.logging.redaction import unwrap_sensitive
+from .._scan import parse_postgres_version
 from ..config import PostgresConnectionConfig
 from ..dialect import PostgresDialect
 from .base import PostgresBackendMixin, PostgresConcurrencyMixin
@@ -75,6 +83,10 @@ class AsyncPostgresBackend(
     AsyncStorageBackend,
 ):
     """Asynchronous PostgreSQL-specific backend implementation."""
+
+    #: ``ConnectionConfig.options`` also carries framework policy keys. They
+    #: are not libpq/server settings and must not be forwarded as ``-c`` GUCs.
+    _NON_SERVER_OPTION_KEYS = frozenset({"retry_on_transient"})
 
     def __init__(self, **kwargs: Any) -> None:
         """Initialize async PostgreSQL backend with connection configuration.
@@ -126,7 +138,7 @@ class AsyncPostgresBackend(
                 "replication",
                 "assume_role",
                 "role",
-                "search_path",
+                "default_schema",
                 "row_security",
                 "datestyle",
                 "intervalstyle",
@@ -160,6 +172,11 @@ class AsyncPostgresBackend(
         # Initialize the base class first to ensure all base properties are set
         super().__init__(**kwargs)
 
+        # Serialises connect/disconnect/reconnect across tasks. Created
+        # lazily: on Python 3.9 an asyncio.Lock() binds to the thread's current
+        # event loop, and a backend may be constructed before one exists.
+        self._connection_lock: Optional[asyncio.Lock] = None
+
         # Initialize PostgreSQL-specific components
         # Version is None until introspect_and_adapt() is called
         self._dialect = PostgresDialect(
@@ -190,12 +207,31 @@ class AsyncPostgresBackend(
 
     @property
     def transaction_manager(self) -> AsyncPostgresTransactionManager:
-        """Get the async PostgreSQL transaction manager."""
+        """Get the async PostgreSQL transaction manager.
+
+        ``disconnect()`` discards the manager together with the connection it
+        belonged to, so the next transaction starts from a clean one.
+        """
+        if self._transaction_manager is None:
+            self._transaction_manager = AsyncPostgresTransactionManager(self, self.logger)
         return self._transaction_manager
 
+    def _lock(self) -> asyncio.Lock:
+        """The connection lock, created inside the running loop."""
+        if self._connection_lock is None:
+            self._connection_lock = asyncio.Lock()
+        return self._connection_lock
 
     async def connect(self) -> None:
         """Establish async connection to PostgreSQL database."""
+        async with self._lock():
+            await self._connect_locked()
+
+    async def _connect_locked(self) -> None:
+        """Open the connection; the caller holds ``_connection_lock``."""
+        if self._connection is not None:
+            # Two tasks that both saw "no connection" must not each open one.
+            return
         try:
             # Prepare connection parameters from config
             conn_params = {
@@ -211,7 +247,6 @@ class AsyncPostgresBackend(
                 "application_name",
                 "fallback_application_name",
                 "connect_timeout",
-                "options",
                 "service",
                 "target_session_attrs",
                 "gssencmode",
@@ -219,7 +254,6 @@ class AsyncPostgresBackend(
                 "replication",
                 "assume_role",
                 "role",
-                "search_path",
                 "row_security",
                 "datestyle",
                 "intervalstyle",
@@ -237,20 +271,17 @@ class AsyncPostgresBackend(
                 "keepalives_count",
             ]
 
+            declared_params = asdict(self.config)
             for param in additional_params:
-                if hasattr(self.config, param):
-                    value = getattr(self.config, param)
-                    if value is not None:  # Only add the parameter if it's not None
-                        conn_params[param] = value
+                value = declared_params.get(param)
+                if value is not None:  # Only add the parameter if it's not None
+                    conn_params[param] = value
 
-            # Handle 'options' parameter specially as it should be a string, not a dict
-            if hasattr(self.config, "options") and self.config.options is not None:
-                options_value = self.config.options
-                if isinstance(options_value, dict):
-                    options_str = " ".join([f"-c {k}={v}" for k, v in options_value.items()])
-                    conn_params["options"] = options_str
-                else:
-                    conn_params["options"] = options_value
+            # Server settings in the user's ``options`` travel through libpq's
+            # ``options`` keyword as ``-c name=value`` pairs.
+            options_value = self.config.get_libpq_options(self._NON_SERVER_OPTION_KEYS)
+            if options_value is not None:
+                conn_params["options"] = options_value
 
             # Add SSL/TLS parameters. The config exposes libpq keyword names
             # (sslmode/sslcert/sslkey/sslrootcert/sslcrl/sslcompression) so they
@@ -270,34 +301,128 @@ class AsyncPostgresBackend(
 
     async def disconnect(self) -> None:
         """Close async connection to PostgreSQL database."""
-        if self._connection:
-            try:
-                # Rollback any active transaction
-                if self.in_transaction:
-                    await self.transaction_manager.rollback()
+        async with self._lock():
+            await self._disconnect_locked()
 
-                await self._connection.close()
-                self._connection = None
-                self.log(logging.INFO, "Disconnected from PostgreSQL database")
-            except PsycopgError as e:
-                self.log(logging.DEBUG, f"Error during disconnection: {str(e)}")
-                raise OperationalError(f"Error during PostgreSQL disconnection: {str(e)}") from e
+    async def _disconnect_locked(self) -> None:
+        """Close the connection; the caller holds ``_connection_lock``.
+
+        An active transaction is rolled back first. The connection object and
+        the transaction manager are cleared in ``finally`` even when that
+        rollback fails (the usual case when the session already died): keeping
+        a dead connection installed would let the next statement run outside
+        the caller's transaction.
+        """
+        connection = self._connection
+        manager = self._transaction_manager
+        if connection is None:
+            self._connection = None
+            self._cursor = None
+            self._transaction_manager = None
+            self.log(logging.DEBUG, "Disconnect called on already closed connection")
+            return
+
+        self.log(logging.INFO, "Disconnecting from PostgreSQL database")
+        try:
+            # Rollback any active transaction
+            if manager is not None and manager.is_active:
+                self.log(logging.WARNING, "Active transaction detected during disconnect, rolling back")
+                try:
+                    await manager.rollback()
+                except Exception as exc:  # noqa: BLE001 - the close must still run
+                    self.log(
+                        logging.WARNING,
+                        f"Rollback during disconnect failed; the transaction outcome is "
+                        f"unknown and the manager is discarded: {exc}",
+                    )
+            await connection.close()
+            self.log(logging.INFO, "Disconnected from PostgreSQL database")
+        except PsycopgError as e:
+            self.log(logging.DEBUG, f"Error during disconnection: {str(e)}")
+            raise OperationalError(f"Error during PostgreSQL disconnection: {str(e)}") from e
+        finally:
+            self._connection = None
+            self._cursor = None
+            self._transaction_manager = None
+
+    def _transaction_owns_connection(self) -> bool:
+        """Whether a transaction still owns the connection.
+
+        ``in_transaction`` only reads the manager's level, which a commit or
+        rollback temporarily decrements to zero before issuing its statement.
+        During that window the session still belongs to the transaction, so
+        the manager's own state is consulted as well.
+        """
+        manager = self._transaction_manager
+        if manager is None:
+            return False
+        if manager.is_active:
+            return True
+        if manager.is_failed:
+            return True
+        return manager.state is TransactionState.ACTIVE
+
+    def _ensure_reconnect_allowed(self, action: str) -> None:
+        """Refuse to replace a connection that a transaction owns.
+
+        Extends the shared guard with the commit/rollback window described in
+        :meth:`_transaction_owns_connection`.
+
+        Raises:
+            ConnectionLostError: while a transaction owns the connection.
+        """
+        ensure_reconnect_allowed(self, action)
+        if self._transaction_owns_connection():
+            raise ConnectionLostError(
+                f"cannot {action}: a transaction is ending on this connection; "
+                "let its commit or rollback finish before reconnecting"
+            )
+
+    async def _probe_connection(self) -> None:
+        """Issue a trivial statement to prove the session still answers.
+
+        psycopg only learns that a session died when an operation fails, so
+        ``closed``/``broken`` stay False after the server terminated an idle
+        connection. Without this probe the first statement would fail and the
+        retry policy (off by default) would refuse to replay it.
+        """
+        cursor = self._connection.cursor()
+        try:
+            await cursor.execute("SELECT 1")
+        finally:
+            await cursor.close()
 
     async def _get_cursor(self) -> Any:
         """Get a database cursor, ensuring connection is active.
 
         This method implements automatic connection health checking (Plan A):
         - Checks if connection object exists
-        - Checks if connection is still valid using closed/broken attributes
-        - Automatically reconnects if connection was lost
+        - Probes an idle connection to detect a session the server killed
+        - Automatically reconnects if connection was lost -- but never while a
+          transaction owns the connection (see ``_ensure_reconnect_allowed``)
         """
         if not self._connection:
             self.log(logging.DEBUG, "No connection, connecting...")
             await self.connect()
-        elif self._connection.closed or self._connection.broken:
-            self.log(logging.DEBUG, "Connection lost, reconnecting...")
-            self._connection = None  # Clear the closed/broken connection
-            await self.connect()
+        elif not self.in_transaction:
+            # A probe inside a transaction would be a statement the caller did
+            # not ask for: it breaks statements that must come first (SET
+            # TRANSACTION) and reports an aborted transaction as "lost".
+            try:
+                await self._probe_connection()
+            except (PsycopgError, OSError) as error:
+                if isinstance(error, PsycopgError) and not self._is_connection_error(error):
+                    # The session answered: it is alive and refused the probe
+                    # (for example an aborted transaction). The caller's own
+                    # statement must report that, not a reconnect.
+                    self.log(logging.DEBUG, f"Connection probe was refused: {error}")
+                else:
+                    self.log(logging.DEBUG, "Connection lost, reconnecting...")
+                    self._ensure_reconnect_allowed("reconnect after a lost connection")
+                    if not await self._reconnect():
+                        raise ConnectionError(
+                            "Failed to reconnect to PostgreSQL after the connection was lost"
+                        ) from error
 
         return self._connection.cursor()
 
@@ -365,7 +490,7 @@ class AsyncPostgresBackend(
                         await copy.write(
                             self._validate_copy_input_chunk(data, binary, expression.encoding)
                         )
-                    elif hasattr(data, "__aiter__"):
+                    elif isinstance(data, AsyncIterable):
                         async for chunk in data:
                             await copy.write(
                                 self._validate_copy_input_chunk(chunk, binary, expression.encoding)
@@ -382,7 +507,7 @@ class AsyncPostgresBackend(
                                 self._validate_copy_input_chunk(chunk, binary, expression.encoding)
                             )
                 rowcount = int(cursor.rowcount)
-            if getattr(self, "_transaction_manager", None) is not None:
+            if self._transaction_manager is not None:
                 await self._handle_auto_commit_if_needed()
             return rowcount
         except BaseException as error:
@@ -472,17 +597,11 @@ class AsyncPostgresBackend(
             version_str = version_row[0]
 
             # Extract version from string like "PostgreSQL 13.2..."
-            import re
-
-            match = re.search(r"PostgreSQL (\d+)(?:\.(\d+))?(?:[^\d]*(\d+))?", version_str)
-            if match:
-                major = int(match.group(1))
-                minor = int(match.group(2)) if match.group(2) else 0
-                patch = int(match.group(3)) if match.group(3) else 0
-                return (major, minor, patch)
-            else:
-                self.log(logging.WARNING, f"Could not parse PostgreSQL version: {version_str}")
-                return None
+            version = parse_postgres_version(version_str)
+            if version is not None:
+                return version
+            self.log(logging.WARNING, f"Could not parse PostgreSQL version: {version_str}")
+            return None
         except Exception as e:
             self.log(logging.WARNING, f"Could not determine PostgreSQL version: {str(e)}")
             return None
@@ -520,16 +639,14 @@ class AsyncPostgresBackend(
             self.log(logging.WARNING, "Could not determine server version, retaining default (9.6.0)")
             actual_version = (9, 6, 0)
 
-        cached_version = getattr(self, "_server_version_cache", None)
+        cached_version = self._server_version_cache
         version_changed = cached_version != actual_version
 
         if version_changed:
             self._server_version_cache = actual_version
             self._dialect = PostgresDialect(
                 actual_version,
-                graph_feature_overrides=getattr(
-                    self._dialect, "_graph_feature_overrides", None
-                ),
+                graph_feature_overrides=self._dialect._graph_feature_overrides,
             )
 
         # Detect installed extensions
@@ -567,57 +684,89 @@ class AsyncPostgresBackend(
         Returns:
             True if the connection is alive (or was successfully reconnected),
             False if the connection is dead and reconnect is False or reconnection failed.
+
+        Raises:
+            ConnectionLostError: If a reconnect is needed while a transaction
+                owns the connection.
         """
+        if not self._connection:
+            self.log(logging.DEBUG, "No active connection during ping")
+            if not reconnect:
+                return False
+            ensure_reconnect_allowed(self, "ping")
+            try:
+                self.log(logging.INFO, "Reconnecting during ping")
+                await self.connect()
+                return True
+            except ConnectionError as e:
+                self.log(logging.WARNING, f"Reconnection failed during ping: {str(e)}")
+                return False
+
+        cursor = None
         try:
-            if not self._connection:
-                if reconnect:
-                    await self.connect()
-                    return True
-                else:
-                    return False
-
-            # Check connection status without triggering auto-reconnect
-            if self._connection.closed or self._connection.broken:
-                if reconnect:
-                    self._connection = None
-                    await self.connect()
-                    return True
-                else:
-                    return False
-
-            # Execute a simple query to verify connection is actually working
-            cursor = await self._get_cursor()
+            self.log(logging.DEBUG, "Testing the connection with a liveness probe")
+            cursor = self._connection.cursor()
             await cursor.execute("SELECT 1")
             await cursor.fetchone()
-            await cursor.close()
-
             return True
-        except psycopg.Error as e:
+        except (PsycopgError, OSError) as e:
+            if isinstance(e, PsycopgError) and not self._is_connection_error(e):
+                # The session answered: it is alive, the probe was refused
+                # (for example an aborted transaction).
+                self.log(logging.DEBUG, f"PostgreSQL connection ping was refused: {str(e)}")
+                return True
             self.log(logging.WARNING, f"PostgreSQL async connection ping failed: {str(e)}")
-            if reconnect:
-                try:
-                    self._connection = None
-                    await self.connect()
-                    return True
-                except Exception as connect_error:
-                    self.log(logging.WARNING, f"Failed to reconnect after ping failure: {str(connect_error)}")
-                    return False
+            if not reconnect:
+                return False
+            # Raises ConnectionLostError instead of returning False when a
+            # transaction owns the connection.
+            if await self._reconnect():
+                return True
+            self.log(logging.WARNING, "Failed to reconnect after ping failure")
             return False
+        finally:
+            if cursor is not None:
+                try:
+                    await cursor.close()
+                except Exception as close_error:
+                    self.log(logging.DEBUG, f"Failed to close ping cursor: {close_error}")
 
     async def _reconnect(self) -> bool:
         """
         Attempt to reconnect to the PostgreSQL server.
 
+        The stale connection is closed, but the transaction manager is kept:
+        discarding it here would erase a failed transaction's state and let
+        the next statement auto-commit outside the caller's transaction.
+
         Returns:
             True if reconnection was successful, False otherwise
+
+        Raises:
+            ConnectionLostError: If a transaction owns the connection.
         """
-        try:
-            self._connection = None
-            await self.connect()
-            return True
-        except Exception as e:
-            self.log(logging.WARNING, f"Failed to reconnect: {str(e)}")
-            return False
+        stale = self._connection
+        async with self._lock():
+            # Another task may have replaced the connection while this one
+            # waited for the lock; reconnecting again would kill a healthy one.
+            if self._connection is not None and self._connection is not stale:
+                return True
+            self._ensure_reconnect_allowed("reconnect")
+            try:
+                self.log(logging.INFO, "Attempting to reconnect...")
+                if self._connection is not None:
+                    try:
+                        await self._connection.close()
+                    except Exception as close_error:  # noqa: BLE001 - a dead socket may refuse
+                        self.log(logging.DEBUG, f"Error closing the stale connection: {close_error}")
+                    self._connection = None
+                    self._cursor = None
+                await self._connect_locked()
+                self.log(logging.INFO, "Reconnection successful")
+                return True
+            except Exception as e:
+                self.log(logging.WARNING, f"Failed to reconnect: {str(e)}")
+                return False
 
     async def execute(
         self,
@@ -688,6 +837,12 @@ class AsyncPostgresBackend(
                     exc.transient is None and self._is_connection_error_message(error_msg)
                 )
                 if retryable and attempt < max_retries:
+                    # Replaying may duplicate a statement that already ran on
+                    # the server, so it needs an explicit opt-in -- and never
+                    # inside a transaction, where reconnecting would abandon
+                    # the session's uncommitted work.
+                    if not retry_allowed(self) or self.in_transaction:
+                        raise
                     self.log(logging.WARNING,
                              f"Connection error on attempt {attempt + 1}, retrying... Error: {error_msg}")
                     if await self._reconnect():
@@ -717,29 +872,35 @@ class AsyncPostgresBackend(
         self.log(logging.DEBUG, f"Unexpected error: {error_msg}")
         raise error
 
-    @staticmethod
-    def _is_rollback_error(error: BaseException) -> bool:
-        """Return True when the error may have aborted a server transaction.
+    def _is_rollback_error(self, error: BaseException) -> bool:
+        """Return True when the backend must reset the transaction itself.
 
-        Only driver errors (the statement reached PostgreSQL) and transaction
-        errors need recovery. A framework error raised before any SQL, such as
-        a ``TypeConversionError`` or ``ValueError`` during parameter
-        preparation, leaves the transaction untouched.
+        Only a lost connection needs that: its transaction no longer exists on
+        the server, so the manager's open level has to be cleared before a
+        reconnect. A statement error -- a lock timeout, a deadlock, a
+        constraint violation, a read-only refusal -- leaves the server
+        transaction for its owner. PostgreSQL keeps it aborted until
+        ``ROLLBACK``; rolling it back here would silently discard the
+        caller's earlier writes and let the next statement run as if the
+        transaction had never failed. Framework errors raised before any SQL
+        leave the transaction untouched as well.
         """
         if isinstance(error, TransactionError):
             return True
         if isinstance(error, DatabaseError):
             return False
-        return isinstance(error, PsycopgError)
+        return self._is_connection_error(error)
 
     async def _try_rollback_transaction(self, error: Optional[BaseException] = None) -> None:
         """Attempt to rollback transaction to recover from aborted state asynchronously.
 
-        PostgreSQL requires explicit ROLLBACK after query errors in a transaction.
-        Only driver and transaction errors are recovered; framework errors raised
-        before SQL must not disturb the transaction. Outside a framework
-        transaction the connection runs in autocommit mode, so there is nothing
-        to roll back and a direct connection rollback is never attempted.
+        A lost connection's transaction cannot be resumed, so its manager
+        level is cleared before a reconnect. Statement errors are not recovered
+        here: the server transaction stays aborted until its owner issues
+        ROLLBACK. Framework errors raised before SQL must not disturb the
+        transaction. Outside a framework transaction the connection runs in
+        autocommit mode, so there is nothing to roll back and a direct
+        connection rollback is never attempted.
 
         A failed rollback is logged at ERROR and the original error keeps
         propagating.
@@ -774,7 +935,7 @@ class AsyncPostgresBackend(
         # Inside a transaction the manager already issued ROLLBACK. Reset the
         # driver-level transaction as well, because the connection's own state
         # is independent of the manager's bookkeeping.
-        if self._connection and not getattr(self._connection, "closed", False):
+        if self._connection and not self._connection.closed:
             try:
                 await self._connection.rollback()
                 self.log(logging.DEBUG, "Direct connection rollback completed")
@@ -817,16 +978,6 @@ class AsyncPostgresBackend(
             raise TransactionError("Auto-commit failed") from exc
         self.log(logging.DEBUG, "Auto-committed operation (not in active transaction)")
 
-    async def _handle_auto_commit_if_needed(self) -> None:
-        """
-        Handle auto-commit for PostgreSQL asynchronously.
-
-        PostgreSQL respects the autocommit setting, but we also need to handle explicit commits.
-        Delegates to :meth:`_handle_auto_commit` so a commit failure surfaces as
-        ``TransactionError`` on every path that reaches the execute result.
-        """
-        await self._handle_auto_commit()
-
     # region Advisory Lock Methods
 
     async def execute_advisory_lock(
@@ -848,7 +999,9 @@ class AsyncPostgresBackend(
         Raises:
             DatabaseError: If the lock operation fails
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.advisory import PostgresAdvisoryLockExpression
+        from rhosocial.activerecord.backend.impl.postgres.expression.functions import (
+            PostgresAdvisoryLockExpression,
+        )
 
         expr = PostgresAdvisoryLockExpression(self.dialect, key=key, shared=shared, session=session)
         sql, params = expr.to_sql()
@@ -865,7 +1018,9 @@ class AsyncPostgresBackend(
         Returns:
             True if the lock was released, False if it was not held
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.advisory import PostgresAdvisoryUnlockExpression
+        from rhosocial.activerecord.backend.impl.postgres.expression.functions import (
+            PostgresAdvisoryUnlockExpression,
+        )
 
         expr = PostgresAdvisoryUnlockExpression(self.dialect, key=key, shared=shared)
         sql, params = expr.to_sql()
@@ -881,7 +1036,9 @@ class AsyncPostgresBackend(
         """
         Release all advisory locks held by the current session asynchronously.
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.advisory import PostgresAdvisoryUnlockAllExpression
+        from rhosocial.activerecord.backend.impl.postgres.expression.functions import (
+            PostgresAdvisoryUnlockAllExpression,
+        )
 
         expr = PostgresAdvisoryUnlockAllExpression(self.dialect)
         sql, params = expr.to_sql()
@@ -904,7 +1061,9 @@ class AsyncPostgresBackend(
         Returns:
             True if the lock was acquired, False if it was not available
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.advisory import PostgresTryAdvisoryLockExpression
+        from rhosocial.activerecord.backend.impl.postgres.expression.functions import (
+            PostgresTryAdvisoryLockExpression,
+        )
 
         expr = PostgresTryAdvisoryLockExpression(self.dialect, key=key, shared=shared, session=session)
         sql, params = expr.to_sql()

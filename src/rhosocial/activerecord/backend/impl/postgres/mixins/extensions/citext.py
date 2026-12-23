@@ -1,37 +1,42 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/extensions/citext.py
-"""
-PostgreSQL citext case-insensitive text functionality mixin.
+"""citext capability probe and column renderer."""
 
-This module provides functionality to check citext extension features
-and generate DDL column definitions for citext columns.
+from typing import Tuple
 
-For citext literal expression generation, use the function factories in
-``functions/citext.py`` instead of the removed format_citext_literal method.
-"""
+from rhosocial.activerecord.backend.expression import ColumnDefinition
 
-from typing import Optional
+from ...expression.statements.ddl import PostgresCitextColumnExpression
+from ...expression.types import PostgresCitextType
 
 
 class PostgresCitextMixin:
     """citext case-insensitive text functionality implementation."""
 
+    #: The group is addressed by the capability the probe names, not by the module spelling.
+    __capability_group__ = "citext_type"
+    #: No group-level master gate: the probe reports whether the extension is
+    #: installed on the connected server, while the formatter can spell the
+    #: column on any PostgreSQL. Installation state must not refuse rendering.
+    __capability_gate__ = False
+
+    def validate_citext_type_gate(self, expr: object) -> bool:
+        """One check: citext type is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_citext_type():
+            raise UnsupportedFeatureError(self.name, "citext type")
+        return True
+
     def supports_citext_type(self) -> bool:
-        """Check if citext type is supported."""
         return self.check_extension_feature("citext", "type")
 
-    def format_citext_column(self, column_name: str, length: Optional[int] = None) -> str:
-        """Format a citext column definition.
-
-        This generates a DDL column definition for use in CREATE TABLE or
-        ALTER TABLE statements, not a function expression.
-
-        Args:
-            column_name: Column name
-            length: Optional maximum length
-
-        Returns:
-            SQL column definition
-        """
-        if length:
-            return f"{column_name} CITEXT({length})"
-        return f"{column_name} CITEXT"
+    def format_postgres_citext_column_expression(
+        self, expr: PostgresCitextColumnExpression
+    ) -> Tuple[str, tuple]:
+        if expr.length is not None:
+            raise ValueError("CITEXT has no length modifier in PostgreSQL")
+        return ColumnDefinition(
+            self, expr.name, PostgresCitextType(self)
+        ).to_sql()

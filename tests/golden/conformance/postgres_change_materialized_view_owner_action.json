@@ -1,0 +1,1 @@
+{"kind":"postgres_change_materialized_view_owner_action","params":{"new_owner":"x"}}

@@ -10,7 +10,7 @@ from typing import Protocol, runtime_checkable, Tuple, TYPE_CHECKING
 from rhosocial.activerecord.backend.dialect.protocols import PartitionSupport
 
 if TYPE_CHECKING:
-    from ...expression.ddl import (
+    from ...expression.statements.ddl import (
         PostgresPartitionValue,
         PostgresCreatePartitionStatement,
         PostgresDetachPartitionStatement,
@@ -51,14 +51,6 @@ class PostgresPartitionSupport(PartitionSupport, Protocol):
     - Partitionwise aggregate: PostgreSQL 11+
     """
 
-    def supports_hash_partitioning(self) -> bool:
-        """Whether HASH partitioning is supported.
-
-        Native feature, PostgreSQL 11+.
-        Enables HASH partitioning method for tables.
-        """
-        ...
-
     def supports_default_partition(self) -> bool:
         """Whether DEFAULT partition is supported.
 
@@ -84,7 +76,7 @@ class PostgresPartitionSupport(PartitionSupport, Protocol):
         """
         ...
 
-    def supports_concurrent_detach(self) -> bool:
+    def supports_detach_partition_concurrently(self) -> bool:
         """Whether CONCURRENTLY DETACH PARTITION is supported.
 
         Native feature, PostgreSQL 14+.
@@ -92,7 +84,7 @@ class PostgresPartitionSupport(PartitionSupport, Protocol):
         """
         ...
 
-    def supports_concurrent_attach(self) -> bool:
+    def supports_attach_partition_concurrently(self) -> bool:
         """Whether CONCURRENTLY ATTACH PARTITION is exposed.
 
         This implementation always reports False.
@@ -136,7 +128,29 @@ class PostgresPartitionSupport(PartitionSupport, Protocol):
         ...
 
     def supports_reorganize_partition(self) -> bool:
-        """Whether REORGANIZE PARTITION is supported."""
+        """Whether MySQL-style REORGANIZE PARTITION is supported."""
+        ...
+
+    def supports_merge_partition(self) -> bool:
+        """Whether ``ALTER TABLE ... MERGE PARTITIONS`` is supported.
+
+        Always False: community PostgreSQL has no such statement on any
+        version. ``ALTER TABLE`` lists only ATTACH PARTITION and DETACH
+        PARTITION for partition maintenance. ``MERGE PARTITIONS`` is Oracle
+        Database syntax, also carried by Oracle-compatible forks such as EDB
+        Postgres Advanced Server.
+        """
+        ...
+
+    def supports_split_partition(self) -> bool:
+        """Whether ``ALTER TABLE ... SPLIT PARTITION`` is supported.
+
+        Always False: community PostgreSQL has no such statement on any
+        version. ``ALTER TABLE`` lists only ATTACH PARTITION and DETACH
+        PARTITION for partition maintenance. ``SPLIT PARTITION`` is Oracle
+        Database syntax, also carried by Oracle-compatible forks such as EDB
+        Postgres Advanced Server.
+        """
         ...
 
     def supports_attach_partition(self) -> bool:

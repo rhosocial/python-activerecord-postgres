@@ -13,6 +13,19 @@ class PostgresUpsertMixin:
     All features are native, using version number for detection.
     """
 
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
+
+    def validate_upsert_gate(self, expr: object) -> bool:
+        """One check: upsert is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_upsert():
+            raise UnsupportedFeatureError(self.name, "upsert")
+        return True
+
     def supports_upsert(self) -> bool:
         return self.version_at_least((9, 5, 0))
 
@@ -42,7 +55,10 @@ class PostgresUpsertMixin:
             Tuple of (SQL string, params tuple)
 
         """
-        from rhosocial.activerecord.backend.expression import bases
+        self.validate_upsert_gate(expr)
+
+        from rhosocial.activerecord.backend.expression.bases import BaseExpression
+        from rhosocial.activerecord.backend.expression.column_types import ColumnBase
 
         all_params = []
         parts = ["ON CONFLICT"]
@@ -50,7 +66,7 @@ class PostgresUpsertMixin:
         if expr.conflict_target:
             target_parts = []
             for target in expr.conflict_target:
-                if hasattr(target, 'to_sql'):
+                if isinstance(target, BaseExpression):
                     target_sql, target_params = target.to_sql()
                     target_parts.append(target_sql)
                     all_params.extend(target_params)
@@ -64,10 +80,10 @@ class PostgresUpsertMixin:
         elif expr.update_assignments:
             update_parts = []
             for col, expr_val in expr.update_assignments.items():
-                if getattr(expr_val, 'table', None) == 'EXCLUDED':
+                if isinstance(expr_val, ColumnBase) and expr_val.table == 'EXCLUDED':
                     val_sql = f'EXCLUDED.{self.format_identifier(expr_val.name)}'
                     update_parts.append(f"{self.format_identifier(col)} = {val_sql}")
-                elif isinstance(expr_val, bases.BaseExpression):
+                elif isinstance(expr_val, BaseExpression):
                     val_sql, val_params = expr_val.to_sql()
                     update_parts.append(f"{self.format_identifier(col)} = {val_sql}")
                     all_params.extend(val_params)

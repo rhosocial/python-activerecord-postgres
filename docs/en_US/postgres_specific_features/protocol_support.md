@@ -283,7 +283,7 @@ In addition to standard protocols, PostgreSQL provides database-specific protoco
 | **PostgresDataTypeSupport** | Data type enhancements | PG 11+ | [Data Types Docs](https://www.postgresql.org/docs/current/datatype.html) |
 | **PostgresFeaturesSupport** | Generated columns, CTE SEARCH/CYCLE, FETCH WITH TIES | Generated columns PG 12+ | [SQL Syntax Docs](https://www.postgresql.org/docs/current/sql-syntax.html) |
 | **PostgresLogicalReplicationSupport** | Logical replication features | PG 10+ | [Replication Docs](https://www.postgresql.org/docs/current/logical-replication.html) |
-| **PostgresMaterializedViewSupport** | Materialized views (CREATE/REFRESH/ALTER/DROP, IF NOT EXISTS, CONCURRENTLY, TABLESPACE, storage parameters) | PG 9.3+ (CONCURRENTLY / IF NOT EXISTS: 9.4+) | [MV DDL Docs](https://www.postgresql.org/docs/current/sql-creatematerializedview.html) · [guide](../../ddl/materialized_view.md) |
+| **PostgresMaterializedViewSupport** | Materialized views (CREATE/REFRESH/ALTER/DROP, IF NOT EXISTS, CONCURRENTLY, TABLESPACE, storage parameters) | PG 9.3+ (CONCURRENTLY / IF NOT EXISTS: 9.4+) | [MV DDL Docs](https://www.postgresql.org/docs/current/sql-creatematerializedview.html) · [guide](../ddl/materialized_view.md) |
 | **PostgresTableSupport** | Table-specific features | All | [Table Docs](https://www.postgresql.org/docs/current/ddl.html) |
 
 ## Detailed Native Feature Support
@@ -296,7 +296,7 @@ PostgreSQL partitioning features beyond SQL standard:
 
 | Feature | Support | Version | Description |
 |---------|---------|---------|-------------|
-| `supports_hash_partitioning()` | ✅ | ≥ 11.0 | HASH partitioning method |
+| `supports_hash_table_partitioning()` | ✅ | ≥ 11.0 | HASH partitioning method |
 | `supports_default_partition()` | ✅ | ≥ 11.0 | DEFAULT partition for non-matching rows |
 | `supports_partition_key_update()` | ✅ | ≥ 11.0 | Automatic row movement on key update |
 | `supports_concurrent_detach()` | ✅ | ≥ 14.0 | Non-blocking partition detachment |
@@ -411,8 +411,28 @@ The framework supports version-aware feature detection for extensions. Each exte
 | `supports_pgvector_similarity_search()` | 0.1.0 | <-> distance operator |
 | `supports_pgvector_ivfflat_index()` | 0.1.0 | IVFFlat index |
 | `supports_pgvector_hnsw_index()` | 0.5.0 | HNSW index (requires 0.5.0+) |
+| `supports_pgvector_halfvec_type()` | 0.5.0 | halfvec type |
+| `supports_pgvector_sparsevec_type()` | 0.7.0 | sparsevec type |
+| `supports_pgvector_halfvec_operators()` | 0.7.0 | halfvec distance and arithmetic operators |
+| `supports_pgvector_sparsevec_operators()` | 0.7.0 | sparsevec distance operators |
+| `supports_pgvector_vector_elementwise()` | 0.5.0 | vector element-wise multiplication |
+| `supports_pgvector_concat()` | 0.7.0 | vector concatenation |
+| `supports_pgvector_binary_vectors()` | 0.7.0 | bit vectors and Hamming / Jaccard distance |
+| `supports_pgvector_l1_distance()` | 0.7.0 | L1 (`<+>`) distance |
+| `supports_pgvector_functions()` | 0.5.0 | vector function family (`vector_norm`, `l2_normalize`, `subvector`) |
+| `supports_pgvector_aggregates()` | 0.5.0 | `AVG` / `SUM` over vector |
+| `supports_pgvector_halfvec_aggregates()` | 0.7.0 | `AVG` / `SUM` over halfvec |
+| `supports_pgvector_binary_quantize()` | 0.7.0 | `binary_quantize` |
+| `supports_pgvector_subvector()` | 0.7.0 | `subvector` |
+| `supports_pgvector_sparsevec_dims()` | 1.0.0 | `vector_dims(sparsevec)` |
+| `supports_pgvector_expression_index()` | 0.7.0 | expression indexes |
+| `supports_pgvector_iterative_scan()` | 1.0.0 | HNSW iterative scan |
+| `supports_pgvector_vacuum_progress()` | 1.0.0 | HNSW vacuum progress |
 
 **Installation**: `CREATE EXTENSION vector;`
+
+The expression factories, column classes and index helpers are described in
+**[pgvector](../plugins/pgvector.md)**.
 
 #### PostgresPostGISSupport
 
@@ -564,7 +584,7 @@ backend.introspect_and_adapt()  # ONE database query to get all info
 dialect = backend.dialect
 
 # All these use cached data
-dialect.supports_hash_partitioning()  # Uses cached version
+dialect.supports_hash_table_partitioning()  # Uses cached version
 dialect.supports_pgvector_hnsw_index()  # Uses cached extension version
 dialect.supports_postgis_spatial_functions()  # Uses cached extension status
 
@@ -765,4 +785,4 @@ assert new_dialect.supports_truncate_restart_identity()  # True (≥ 8.4)
 
 - [PostgreSQL Official Documentation](https://www.postgresql.org/docs/current/)
 - [PostgreSQL Feature Matrix](https://www.postgresql.org/about/featurematrix/)
-- [rhosocial.activerecord Backend Development Guide](../../../python-activerecord/docs/backend_development.md)
+- [rhosocial.activerecord Backend Development Guide](../../../../python-activerecord/docs/en_US/backend/README.md)

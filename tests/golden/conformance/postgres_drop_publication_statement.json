@@ -1,0 +1,1 @@
+{"kind":"postgres_drop_publication_statement","params":{"name":"x","cascade":false,"if_exists":false,"restrict":false}}

@@ -2,15 +2,16 @@
 """PostgreSQL transaction feature support implementation."""
 
 from typing import Any, Dict, Tuple, TYPE_CHECKING
+from enum import Enum
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.transaction import (
+    from rhosocial.activerecord.backend.expression.statements import (
         BeginTransactionStatement,
         SetTransactionStatement,
     )
-    from rhosocial.activerecord.backend.impl.postgres.expression.transaction import (
+    from rhosocial.activerecord.backend.impl.postgres.expression.statements import (
         PostgresSetConstraintsStatement,
     )
 
@@ -20,6 +21,9 @@ class PostgresTransactionMixin:
 
     All features are native, using version number for detection.
     """
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def supports_transaction_mode(self) -> bool:
         return True
@@ -94,7 +98,7 @@ class PostgresTransactionMixin:
 
         mode = params.get("mode")
         if mode:
-            mode_name = mode.name if hasattr(mode, "name") else str(mode)
+            mode_name = mode.name if isinstance(mode, Enum) else str(mode)
             if mode_name == "READ_ONLY":
                 parts.append("READ ONLY")
             elif mode_name == "READ_WRITE":
@@ -140,7 +144,7 @@ class PostgresTransactionMixin:
 
         mode = params.get("mode")
         if mode:
-            mode_name = mode.name if hasattr(mode, "name") else str(mode)
+            mode_name = mode.name if isinstance(mode, Enum) else str(mode)
             if mode_name == "READ_ONLY":
                 options.append("READ ONLY")
             elif mode_name == "READ_WRITE":

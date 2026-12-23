@@ -8,6 +8,9 @@ class PostgresLogicalReplicationMixin:
     All features are native, using version number for detection.
     """
 
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_commit_timestamp(self) -> bool:
         """Commit timestamp is native feature, PG 10+."""
         return self.version_at_least((10, 0, 0))

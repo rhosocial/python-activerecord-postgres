@@ -10,12 +10,13 @@ instead of the removed format_* methods.
 
 Methods retained in this mixin:
 - supports_*: Capability detection
-- format_create_range_type: DDL statement
+- render_create_range_type: DDL statement
 """
 
 from typing import Tuple, TYPE_CHECKING
 
-from rhosocial.activerecord.backend.expression.statements.ddl_type import CreateTypeStatement
+from rhosocial.activerecord.backend.expression.statements import CreateTypeStatement
+
 
 class PostgresDataTypeMixin:
     """Mixin providing PostgreSQL data type support methods.
@@ -23,6 +24,9 @@ class PostgresDataTypeMixin:
     This mixin implements the PostgresDataTypeSupport protocol.
     Designed for multiple inheritance with SQLDialectBase.
     """
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     if TYPE_CHECKING:
         version: Tuple[int, int, int]
@@ -66,7 +70,6 @@ class PostgresDataTypeMixin:
         """
         return False
 
-
     def supports_numeric_infinity(self) -> bool:
         """Whether NUMERIC type supports Infinity values.
 
@@ -97,7 +100,7 @@ class PostgresDataTypeMixin:
         """
         return self.version_at_least((14, 0, 0))
 
-    def format_create_range_type(
+    def render_create_range_type(
         self,
         expr: CreateTypeStatement,
     ) -> Tuple[str, tuple]:

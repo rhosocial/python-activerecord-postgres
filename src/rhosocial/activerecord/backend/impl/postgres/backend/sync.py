@@ -16,6 +16,7 @@ Architecture:
 
 import datetime
 import logging
+from dataclasses import asdict
 from typing import Any, Dict, Iterable, List, Optional, Tuple, TYPE_CHECKING, Union
 
 import psycopg
@@ -38,6 +39,7 @@ from rhosocial.activerecord.backend.errors import (
 from rhosocial.activerecord.backend.options import ExecutionOptions, StatementType
 from rhosocial.activerecord.backend.result import QueryResult
 from rhosocial.activerecord.logging.redaction import unwrap_sensitive
+from .._scan import parse_postgres_version
 from ..config import PostgresConnectionConfig
 from ..dialect import PostgresDialect
 from .base import PostgresBackendMixin, PostgresConcurrencyMixin
@@ -112,7 +114,7 @@ class PostgresBackend(
                 "replication",
                 "assume_role",
                 "role",
-                "search_path",
+                "default_schema",
                 "row_security",
                 "datestyle",
                 "intervalstyle",
@@ -196,7 +198,6 @@ class PostgresBackend(
                 "application_name",
                 "fallback_application_name",
                 "connect_timeout",
-                "options",
                 "service",
                 "target_session_attrs",
                 "gssencmode",
@@ -204,7 +205,6 @@ class PostgresBackend(
                 "replication",
                 "assume_role",
                 "role",
-                "search_path",
                 "row_security",
                 "datestyle",
                 "intervalstyle",
@@ -222,22 +222,17 @@ class PostgresBackend(
                 "keepalives_count",
             ]
 
+            declared_params = asdict(self.config)
             for param in additional_params:
-                if hasattr(self.config, param):
-                    value = getattr(self.config, param)
-                    if value is not None:  # Only add the parameter if it's not None
-                        conn_params[param] = value
+                value = declared_params.get(param)
+                if value is not None:  # Only add the parameter if it's not None
+                    conn_params[param] = value
 
-            # Handle 'options' parameter specially as it should be a string, not a dict
-            if hasattr(self.config, "options") and self.config.options is not None:
-                # Convert options dict to string format if needed, or use as-is if it's already a string
-                options_value = self.config.options
-                if isinstance(options_value, dict):
-                    # Convert dict to connection string format
-                    options_str = " ".join([f"-c {k}={v}" for k, v in options_value.items()])
-                    conn_params["options"] = options_str
-                else:
-                    conn_params["options"] = options_value
+            # Server settings in the user's ``options`` travel through libpq's
+            # ``options`` keyword as ``-c name=value`` pairs.
+            options_value = self.config.get_libpq_options()
+            if options_value is not None:
+                conn_params["options"] = options_value
 
             # Add SSL/TLS parameters. The config exposes libpq keyword names
             # (sslmode/sslcert/sslkey/sslrootcert/sslcrl/sslcompression) so they
@@ -361,7 +356,7 @@ class PostgresBackend(
                             self._validate_copy_input_chunk(chunk, binary, expression.encoding)
                         )
                 rowcount = int(cursor.rowcount)
-            if getattr(self, "_transaction_manager", None) is not None:
+            if self._transaction_manager is not None:
                 self._handle_auto_commit_if_needed()
             return rowcount
         except BaseException as error:
@@ -451,17 +446,11 @@ class PostgresBackend(
             version_str = result[0]
 
             # Extract version from string like "PostgreSQL 13.2..."
-            import re
-
-            match = re.search(r"PostgreSQL (\d+)(?:\.(\d+))?(?:[^\d]*(\d+))?", version_str)
-            if match:
-                major = int(match.group(1))
-                minor = int(match.group(2)) if match.group(2) else 0
-                patch = int(match.group(3)) if match.group(3) else 0
-                return (major, minor, patch)
-            else:
-                self.log(logging.WARNING, f"Could not parse PostgreSQL version: {version_str}")
-                return None
+            version = parse_postgres_version(version_str)
+            if version is not None:
+                return version
+            self.log(logging.WARNING, f"Could not parse PostgreSQL version: {version_str}")
+            return None
         except Exception as e:
             self.log(logging.WARNING, f"Could not determine PostgreSQL version: {str(e)}")
             return None
@@ -499,16 +488,14 @@ class PostgresBackend(
             self.log(logging.WARNING, "Could not determine server version, retaining default (9.6.0)")
             actual_version = (9, 6, 0)
 
-        cached_version = getattr(self, "_server_version_cache", None)
+        cached_version = self._server_version_cache
         version_changed = cached_version != actual_version
 
         if version_changed:
             self._server_version_cache = actual_version
             self._dialect = PostgresDialect(
                 actual_version,
-                graph_feature_overrides=getattr(
-                    self._dialect, "_graph_feature_overrides", None
-                ),
+                graph_feature_overrides=self._dialect._graph_feature_overrides,
             )
 
         # Detect installed extensions
@@ -696,29 +683,35 @@ class PostgresBackend(
         self.log(logging.DEBUG, f"Unexpected error: {error_msg}")
         raise error
 
-    @staticmethod
-    def _is_rollback_error(error: BaseException) -> bool:
-        """Return True when the error may have aborted a server transaction.
+    def _is_rollback_error(self, error: BaseException) -> bool:
+        """Return True when the backend must reset the transaction itself.
 
-        Only driver errors (the statement reached PostgreSQL) and transaction
-        errors need recovery. A framework error raised before any SQL, such as
-        a ``TypeConversionError`` or ``ValueError`` during parameter
-        preparation, leaves the transaction untouched.
+        Only a lost connection needs that: its transaction no longer exists on
+        the server, so the manager's open level has to be cleared before a
+        reconnect. A statement error -- a lock timeout, a deadlock, a
+        constraint violation, a read-only refusal -- leaves the server
+        transaction for its owner. PostgreSQL keeps it aborted until
+        ``ROLLBACK``; rolling it back here would silently discard the
+        caller's earlier writes and let the next statement run as if the
+        transaction had never failed. Framework errors raised before any SQL
+        leave the transaction untouched as well.
         """
         if isinstance(error, TransactionError):
             return True
         if isinstance(error, DatabaseError):
             return False
-        return isinstance(error, PsycopgError)
+        return self._is_connection_error(error)
 
     def _try_rollback_transaction(self, error: Optional[BaseException] = None) -> None:
         """Attempt to rollback transaction to recover from aborted state.
 
-        PostgreSQL requires explicit ROLLBACK after query errors in a transaction.
-        Only driver and transaction errors are recovered; framework errors raised
-        before SQL must not disturb the transaction. Outside a framework
-        transaction the connection runs in autocommit mode, so there is nothing
-        to roll back and a direct connection rollback is never attempted.
+        A lost connection's transaction cannot be resumed, so its manager
+        level is cleared before a reconnect. Statement errors are not recovered
+        here: the server transaction stays aborted until its owner issues
+        ROLLBACK. Framework errors raised before SQL must not disturb the
+        transaction. Outside a framework transaction the connection runs in
+        autocommit mode, so there is nothing to roll back and a direct
+        connection rollback is never attempted.
 
         A failed rollback is logged at ERROR and the original error keeps
         propagating.
@@ -753,7 +746,7 @@ class PostgresBackend(
         # Inside a transaction the manager already issued ROLLBACK. Reset the
         # driver-level transaction as well, because the connection's own state
         # is independent of the manager's bookkeeping.
-        if self._connection and not getattr(self._connection, "closed", False):
+        if self._connection and not self._connection.closed:
             try:
                 self._connection.rollback()
                 self.log(logging.DEBUG, "Direct connection rollback completed")
@@ -827,7 +820,9 @@ class PostgresBackend(
         Raises:
             DatabaseError: If the lock operation fails
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.advisory import PostgresAdvisoryLockExpression
+        from rhosocial.activerecord.backend.impl.postgres.expression.functions import (
+            PostgresAdvisoryLockExpression,
+        )
 
         expr = PostgresAdvisoryLockExpression(self.dialect, key=key, shared=shared, session=session)
         sql, params = expr.to_sql()
@@ -844,7 +839,9 @@ class PostgresBackend(
         Returns:
             True if the lock was released, False if it was not held
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.advisory import PostgresAdvisoryUnlockExpression
+        from rhosocial.activerecord.backend.impl.postgres.expression.functions import (
+            PostgresAdvisoryUnlockExpression,
+        )
 
         expr = PostgresAdvisoryUnlockExpression(self.dialect, key=key, shared=shared)
         sql, params = expr.to_sql()
@@ -860,7 +857,9 @@ class PostgresBackend(
         """
         Release all advisory locks held by the current session.
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.advisory import PostgresAdvisoryUnlockAllExpression
+        from rhosocial.activerecord.backend.impl.postgres.expression.functions import (
+            PostgresAdvisoryUnlockAllExpression,
+        )
 
         expr = PostgresAdvisoryUnlockAllExpression(self.dialect)
         sql, params = expr.to_sql()
@@ -883,7 +882,9 @@ class PostgresBackend(
         Returns:
             True if the lock was acquired, False if it was not available
         """
-        from rhosocial.activerecord.backend.impl.postgres.expression.advisory import PostgresTryAdvisoryLockExpression
+        from rhosocial.activerecord.backend.impl.postgres.expression.functions import (
+            PostgresTryAdvisoryLockExpression,
+        )
 
         expr = PostgresTryAdvisoryLockExpression(self.dialect, key=key, shared=shared, session=session)
         sql, params = expr.to_sql()

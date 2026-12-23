@@ -10,8 +10,7 @@ from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
 from ..protocols.base import PostgresExtensionInfo
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.bases import SQLQueryAndParams
-    from ..expression.ddl.extension import PostgresCreateExtensionStatement, PostgresDropExtensionStatement
+    from ..expression.statements.ddl.extension import PostgresCreateExtensionStatement, PostgresDropExtensionStatement
 
 
 class PostgresExtensionMixin:
@@ -19,6 +18,9 @@ class PostgresExtensionMixin:
 
     Known extensions definition with minimum version requirements and descriptions.
     """
+
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
 
     def supports_extension_introspection(self) -> bool:
         """PostgreSQL answers for its extensions from ``pg_extension``.
@@ -115,6 +117,23 @@ class PostgresExtensionMixin:
                 "similarity_search": {"min_version": "0.1"},
                 "ivfflat_index": {"min_version": "0.1"},
                 "hnsw_index": {"min_version": "0.5.0"},
+                "halfvec_type": {"min_version": "0.5.0"},
+                "sparsevec_type": {"min_version": "0.7.0"},
+                "halfvec_operators": {"min_version": "0.7.0"},
+                "sparsevec_operators": {"min_version": "0.7.0"},
+                "vector_elementwise": {"min_version": "0.5.0"},
+                "vector_concat": {"min_version": "0.7.0"},
+                "binary_vectors": {"min_version": "0.7.0"},
+                "l1_distance": {"min_version": "0.7.0"},
+                "functions": {"min_version": "0.5.0"},
+                "aggregates": {"min_version": "0.5.0"},
+                "halfvec_aggregates": {"min_version": "0.7.0"},
+                "binary_quantize": {"min_version": "0.7.0"},
+                "subvector": {"min_version": "0.7.0"},
+                "sparsevec_dims": {"min_version": "1.0.0"},
+                "expression_index": {"min_version": "0.7.0"},
+                "iterative_scan": {"min_version": "1.0.0"},
+                "vacuum_progress": {"min_version": "1.0.0"},
             },
         },
         # Full-Text Search
@@ -126,6 +145,71 @@ class PostgresExtensionMixin:
             "features": {
                 "similarity": {"min_version": "1.0"},
                 "index": {"min_version": "1.0"},
+            },
+        },
+        "pgroonga": {
+            "min_version": "2.0",
+            "description": "PGroonga multilingual full text search (Groonga)",
+            "category": "text",
+            "documentation": "https://pgroonga.github.io/reference/",
+            "repository": "https://github.com/pgroonga/pgroonga",
+            "features": {
+                "match": {"min_version": "2.0"},
+                "query": {"min_version": "2.0"},
+                "match_in": {"min_version": "2.0"},
+                "prefix": {"min_version": "2.0"},
+                "regexp": {"min_version": "2.0"},
+                "score": {"min_version": "2.0"},
+                "snippet": {"min_version": "2.0"},
+                "jsonb": {"min_version": "2.0"},
+                "similar_search": {"min_version": "2.0"},
+                "rls": {"min_version": "2.3.3"},
+                "equal_query": {"min_version": "3.0.0"},
+                "semantic_search": {"min_version": "4.0.5"},
+            },
+        },
+        "pg_hint_plan": {
+            "min_version": "1.3",
+            "description": "pg_hint_plan optimizer hints",
+            "category": "performance",
+            "documentation": "https://github.com/ossc-db/pg_hint_plan",
+            "repository": "https://github.com/ossc-db/pg_hint_plan",
+            "features": {
+                "hints": {"min_version": "1.3"},
+                # Measured from upstream release notes (1.4.0 added Memoize,
+                # 1.8.0 added DisableIndex) and pg-ts18: PG 18.7 + 1.8.1 renders
+                # both; the gates track phrases that take effect, not doc rows.
+                "memoize": {"min_version": "1.4"},
+                "disable_index": {"min_version": "1.8"},
+            },
+        },
+        "unaccent": {
+            "min_version": "1.0",
+            "description": "Accent-insensitive text normalization",
+            "category": "text",
+            "documentation": "https://www.postgresql.org/docs/current/unaccent.html",
+            "features": {
+                "function": {"min_version": "1.0"},
+            },
+        },
+        "pg_jsonschema": {
+            "min_version": "0.3",
+            "description": "JSON Schema validation for json/jsonb",
+            "category": "validation",
+            "documentation": "https://github.com/supabase/pg_jsonschema",
+            "repository": "https://github.com/supabase/pg_jsonschema",
+            "features": {
+                "validation": {"min_version": "0.3"},
+            },
+        },
+        "timescaledb": {
+            "min_version": "2.0",
+            "description": "Time-series hypertables and policies",
+            "category": "time_series",
+            "documentation": "https://docs.timescale.com/",
+            "repository": "https://github.com/timescale/timescaledb",
+            "features": {
+                "hypertable": {"min_version": "2.0"},
             },
         },
         "fuzzystrmatch": {
@@ -278,7 +362,9 @@ class PostgresExtensionMixin:
             "description": "Index integrity checking",
             "category": "monitoring",
             "documentation": "https://www.postgresql.org/docs/current/amcheck.html",
-            "features": {},
+            "features": {
+                "integrity": {"min_version": "1.0"},
+            },
             "requires_dialect": False,
         },
         "pageinspect": {
@@ -286,8 +372,19 @@ class PostgresExtensionMixin:
             "description": "Page-level inspection",
             "category": "monitoring",
             "documentation": "https://www.postgresql.org/docs/current/pageinspect.html",
-            "features": {},
+            "features": {
+                "page": {"min_version": "1.0"},
+            },
             "requires_dialect": False,
+        },
+        "pgstattuple": {
+            "min_version": "1.0",
+            "description": "Tuple-level statistics",
+            "category": "monitoring",
+            "documentation": "https://www.postgresql.org/docs/current/pgstattuple.html",
+            "features": {
+                "tuple_stats": {"min_version": "1.0"},
+            },
         },
         # Replication
         "pglogical": {
@@ -303,7 +400,10 @@ class PostgresExtensionMixin:
             "min_version": "1.0",
             "description": "Logical replication inspection",
             "category": "replication",
-            "features": {},
+            "documentation": "https://www.postgresql.org/docs/current/pglogicalinspect.html",
+            "features": {
+                "snapshot": {"min_version": "1.0"},
+            },
             "requires_dialect": False,
         },
         # Security & Auditing
@@ -509,28 +609,28 @@ class PostgresExtensionMixin:
 
     def is_extension_installed(self, name: str) -> bool:
         """Check if extension is installed."""
-        if not hasattr(self, "_extensions"):
+        if self._extensions is None:
             return False
         info = self._extensions.get(name)
         return info.installed if info else False
 
     def is_extension_available(self, name: str) -> bool:
         """Check if extension is available (can be installed)."""
-        if not hasattr(self, "_extensions"):
+        if self._extensions is None:
             return False
         info = self._extensions.get(name)
         return info.available if info else False
 
     def get_extension_version(self, name: str) -> Optional[str]:
         """Get extension version."""
-        if not hasattr(self, "_extensions"):
+        if self._extensions is None:
             return None
         info = self._extensions.get(name)
         return info.version if info else None
 
     def get_extension_info(self, name: str) -> Optional[PostgresExtensionInfo]:
         """Get extension info."""
-        if not hasattr(self, "_extensions"):
+        if self._extensions is None:
             return None
         return self._extensions.get(name)
 
@@ -633,7 +733,7 @@ class PostgresExtensionMixin:
 
     def format_create_extension_statement(
         self, expr: "PostgresCreateExtensionStatement"
-    ) -> "SQLQueryAndParams":
+    ) -> Tuple[str, tuple]:
         """Format CREATE EXTENSION expression.
 
         Args:
@@ -667,7 +767,7 @@ class PostgresExtensionMixin:
 
     def format_drop_extension_statement(
         self, expr: "PostgresDropExtensionStatement"
-    ) -> "SQLQueryAndParams":
+    ) -> Tuple[str, tuple]:
         """Format DROP EXTENSION expression.
 
         Args:
@@ -694,3 +794,4 @@ class PostgresExtensionMixin:
             parts.append("RESTRICT")
 
         return " ".join(parts), ()
+

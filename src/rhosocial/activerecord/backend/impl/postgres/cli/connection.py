@@ -3,6 +3,7 @@
 
 import os
 
+from ._args import CliArgs
 
 
 def add_connection_args(parser):
@@ -110,8 +111,9 @@ def resolve_connection_config_from_args(args):
     from rhosocial.activerecord.backend.named_connection.cli import parse_params
     from rhosocial.activerecord.backend.named_connection import NamedConnectionResolver
 
-    named_conn = getattr(args, "named_connection", None)
-    conn_params = getattr(args, "connection_params", [])
+    flags = CliArgs.of(args)
+    named_conn = flags.named_connection
+    conn_params = flags.connection_params
 
     if conn_params:
         conn_params = parse_params(conn_params)
@@ -126,7 +128,7 @@ def resolve_connection_config_from_args(args):
 
     # Fallback to explicit connection parameters
     # SSL parameter mapping (simplified for CLI unification)
-    ssl_param = getattr(args, "ssl", None)
+    ssl_param = flags.ssl
     sslmode_map = {
         "auto": "prefer",
         "require": "require",

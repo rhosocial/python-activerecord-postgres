@@ -27,8 +27,10 @@ Design principle: Sync and Async are separate and cannot coexist.
 from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 import json
-import re
 
+from dataclasses import replace
+
+from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.introspection.base import (
     IntrospectorMixin,
     AbstractIntrospector,
@@ -36,12 +38,16 @@ from rhosocial.activerecord.backend.introspection.base import (
 )
 from rhosocial.activerecord.backend.introspection.cache import IntrospectionCache
 from rhosocial.activerecord.backend.introspection.defaults import VALUE_SAMPLE_LIMIT
+from rhosocial.activerecord.backend.introspection.errors import ObjectNotFoundError
 from rhosocial.activerecord.backend.introspection.executor import (
     IntrospectorExecutor,
     AsyncIntrospectorExecutor,
 )
 from rhosocial.activerecord.backend.introspection.status import ExtensionInfo
 from rhosocial.activerecord.backend.introspection.types import (
+    ConstraintState,
+    DerivedObjectState,
+    IndexState,
     IntrospectionColumnInfo,
     ColumnNullable,
     IntrospectionDatabaseInfo,
@@ -50,14 +56,22 @@ from rhosocial.activerecord.backend.introspection.types import (
     IndexInfo,
     IndexType,
     IntrospectionScope,
+    ItemKind,
+    PartitionBound,
+    PartitionScheme,
+    PartitionState,
     ReferentialAction,
+    SequenceState,
+    StorageOptionsState,
+    TableState,
     IntrospectionTableInfo,
     TableType,
     IntrospectionTriggerInfo,
     IntrospectionViewInfo,
     ProfileSource,
 )
-from rhosocial.activerecord.backend.expression.types import DataType
+from .._scan import balanced_content, find_ci, is_pg_identifier, read_digits, split_top_level
+from ..config import PostgresConnectionConfig
 from .status_introspector import (
     PostgreSQLStatusIntrospector,
     AsyncPostgreSQLStatusIntrospector,
@@ -66,7 +80,6 @@ from .types import (
     SequenceInfo,
     PostgresPartitionStrategy,
     PostgresPartitionBound,
-    PostgresPartitionInfo,
     PostgresRoutineKind,
     PostgresRoutineInfo,
     PostgresTypeKind,
@@ -83,13 +96,133 @@ if TYPE_CHECKING:  # pragma: no cover
         PostgresSequenceInfoQueryStatement,
         PostgresSequenceListQueryStatement,
         PostgresPartitionListQueryStatement,
+        PostgresTableStateQueryStatement,
+        PostgresIndexStateQueryStatement,
+        PostgresConstraintStateQueryStatement,
+        PostgresSequenceStateQueryStatement,
+        PostgresSchemaListQueryStatement,
         PostgresRoutineListQueryStatement,
         PostgresTypeListQueryStatement,
         PostgresOperatorListQueryStatement,
         PostgresOperatorClassListQueryStatement,
         PostgresOperatorFamilyListQueryStatement,
     )
-    from ..expression.status import PostgresExtensionListQuery
+    from ..expression.introspection.status import PostgresExtensionListQuery
+
+
+_PARTITION_KEY_WORDS = ("RANGE", "LIST", "HASH")
+
+
+def _balanced_group_after(text: str, marker: str) -> Optional[Tuple[str, int]]:
+    """Read the balanced parenthesis group that follows ``marker``.
+
+    The marker may occur more than once; the first occurrence followed by
+    optional whitespace and an opening parenthesis that actually closes is
+    the one reported, which is what a left-to-right search for the whole
+    spelling finds.  The second element is the index of the closing
+    parenthesis, so the caller can continue from it.
+    """
+    start = 0
+    while True:
+        start = find_ci(text, marker, start)
+        if start < 0:
+            return None
+        open_index = start + len(marker)
+        while open_index < len(text) and text[open_index].isspace():
+            open_index += 1
+        if open_index < len(text) and text[open_index] == "(":
+            group = balanced_content(text, open_index)
+            if group is not None:
+                return group
+        start += 1
+
+
+def _range_bound_after(text: str) -> Optional[Tuple[str, str]]:
+    """Read ``FOR VALUES FROM (...) TO (...)`` into its two endpoint texts."""
+    marker = "FOR VALUES FROM"
+    start = 0
+    while True:
+        start = find_ci(text, marker, start)
+        if start < 0:
+            return None
+        open_index = start + len(marker)
+        while open_index < len(text) and text[open_index].isspace():
+            open_index += 1
+        if open_index < len(text) and text[open_index] == "(":
+            lower_group = balanced_content(text, open_index)
+            if lower_group is not None:
+                lower, closing = lower_group
+                position = closing + 1
+                while position < len(text) and text[position].isspace():
+                    position += 1
+                if text[position : position + 2].upper() == "TO":
+                    position += 2
+                    while position < len(text) and text[position].isspace():
+                        position += 1
+                    if position < len(text) and text[position] == "(":
+                        upper_group = balanced_content(text, position)
+                        if upper_group is not None:
+                            if lower and upper_group[0]:
+                                return lower, upper_group[0]
+        start += 1
+
+
+def _partition_key_group(text: str) -> Optional[Tuple[str, str]]:
+    """Find the first ``RANGE (...)`` / ``LIST (...)`` / ``HASH (...)`` group.
+
+    The strategy word is matched wherever it occurs, not only at a word
+    boundary: the spelling this replaces had no boundary, and the text comes
+    from ``pg_get_partkeydef``, whose first word is the strategy.  The word
+    is returned upper-cased with the group's content.
+    """
+    for index in range(len(text)):
+        for word in _PARTITION_KEY_WORDS:
+            if text[index : index + len(word)].upper() != word:
+                continue
+            position = index + len(word)
+            while position < len(text) and text[position].isspace():
+                position += 1
+            if position >= len(text) or text[position] != "(":
+                continue
+            group = balanced_content(text, position)
+            if group is None:
+                continue
+            return word, group[0]
+    return None
+
+
+def _integer_after_keyword(text: str, keyword: str) -> Optional[int]:
+    """Read ``keyword <digits>`` as the whole of one comma-separated part."""
+    stripped = text.strip()
+    if stripped[: len(keyword)].upper() != keyword:
+        return None
+    index = len(keyword)
+    if index >= len(stripped) or not stripped[index].isspace():
+        return None
+    while index < len(stripped) and stripped[index].isspace():
+        index += 1
+    digits, end = read_digits(stripped, index)
+    if not digits or end != len(stripped):
+        return None
+    return int(digits)
+
+
+def _hash_modulus_remainder(group: str) -> Optional[Tuple[int, int]]:
+    """Read ``MODULUS n, REMAINDER r`` out of a ``FOR VALUES WITH`` group."""
+    modulus = None
+    remainder = None
+    modulus_index = -1
+    remainder_index = -1
+    for index, part in enumerate(split_top_level(group)):
+        value = _integer_after_keyword(part, "MODULUS")
+        if value is not None:
+            modulus, modulus_index = value, index
+        value = _integer_after_keyword(part, "REMAINDER")
+        if value is not None:
+            remainder, remainder_index = value, index
+    if modulus is None or remainder is None or modulus_index > remainder_index:
+        return None
+    return modulus, remainder
 
 
 class PostgreSQLIntrospectorMixin(IntrospectorMixin):
@@ -105,31 +238,51 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
     which calls PostgresIntrospectionCapabilityMixin.format_*_query() methods.
     """
 
+    #: Kinds whose catalog query is implemented by this backend.
+    ANSWERED_ITEM_KINDS = frozenset(
+        (
+            ItemKind.SCHEMA,
+            ItemKind.TYPE,
+            ItemKind.DOMAIN,
+            ItemKind.SEQUENCE,
+            ItemKind.EXTENSION,
+        )
+    )
+    #: Kinds PostgreSQL has no objects of: answering ``False`` is a definite
+    #: "there is none", not "cannot tell".
+    ABSENT_ITEM_KINDS = frozenset(
+        (
+            ItemKind.PARTITION_FUNCTION,
+            ItemKind.PARTITION_SCHEME,
+            ItemKind.FULLTEXT_CATALOG,
+        )
+    )
+    #: Kinds PostgreSQL does have, but this backend has no catalogue query
+    #: for. Refusing keeps an implementation gap from reading as absence.
+    UNQUERIED_ITEM_KINDS = frozenset(
+        (
+            ItemKind.FUNCTION,
+            ItemKind.TABLE,
+            ItemKind.INDEX,
+            ItemKind.TABLESPACE,
+        )
+    )
+
     @property
     def default_schema(self) -> str:
-        """The actual schema from backend config or search_path.
+        """The schema used when introspection names none explicitly.
 
-        Priority:
-        1. config.default_schema
-        2. First entry of config.search_path (e.g. 'broker, public' → 'broker')
-        3. Fallback to 'public'
+        Uses ``config.default_schema`` when configured, otherwise falls back
+        to PostgreSQL's ``'public'``.
         """
-        config = getattr(self._backend, "config", None) if hasattr(self, "_backend") else None
-        if config is not None:
-            if config.default_schema:
-                return str(config.default_schema)
-            if config.search_path:
-                sp = str(config.search_path)
-                first = sp.split(",")[0].strip().strip('"').strip("'")
-                if first:
-                    return first
+        config = self._backend.config
+        if isinstance(config, PostgresConnectionConfig) and config.default_schema:
+            return str(config.default_schema)
         return "public"
 
     def _get_database_name(self) -> str:
         """Return the PostgreSQL database name from backend config."""
-        if hasattr(self._backend, "config") and hasattr(self._backend.config, "database"):
-            return self._backend.config.database or "postgres"
-        return "postgres"
+        return self._backend.config.database or "postgres"
 
     # ------------------------------------------------------------------ #
     # Parse methods — pure Python, no I/O
@@ -259,7 +412,11 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
             data_type = row.get("data_type", "")
             # Extract base type (remove array brackets, size specifiers)
             base_type = data_type.split("[")[0].split("(")[0].strip()
-            parsed = DataType.parse_data_type_str(self._backend.dialect, data_type)
+            # Backend-local, introspection-only parser: core's DataType factory
+            # now degrades every spelling to CustomType, so the concrete type is
+            # recovered here instead.
+            from .type_parser import PostgresTypeParser
+            parsed = PostgresTypeParser(self._backend.dialect).parse(data_type)
             default_value = row.get("default_value")
             identity_kind = row.get("identity_kind") or ""
             generated_kind = row.get("generated_kind") or ""
@@ -798,48 +955,6 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
     # Schema-object families: partitions, routines, types, operators
     # ------------------------------------------------------------------ #
 
-    #: ``FOR VALUES FROM (...) TO (...)`` on a RANGE partition.
-    _RANGE_BOUND = re.compile(r"FOR VALUES FROM\s*\((.+)\)\s*TO\s*\((.+)\)", re.I | re.S)
-    #: ``FOR VALUES IN (...)`` on a LIST partition.
-    _LIST_BOUND = re.compile(r"FOR VALUES IN\s*\((.+)\)", re.I | re.S)
-    #: ``FOR VALUES WITH (MODULUS n, REMAINDER r)`` on a HASH partition.
-    _HASH_BOUND = re.compile(
-        r"FOR VALUES WITH\s*\(\s*MODULUS\s+(\d+)\s*,\s*REMAINDER\s+(\d+)\s*\)",
-        re.I,
-    )
-    #: ``RANGE (created_at)`` / ``LIST (status)`` / ``HASH (user_id)``.
-    _PARTITION_KEY = re.compile(r"(RANGE|LIST|HASH)\s*\((.*)\)", re.I | re.S)
-
-    @staticmethod
-    def _split_top_level(text: str) -> List[str]:
-        """Split a comma-separated SQL fragment outside parentheses/quotes."""
-        parts: List[str] = []
-        current: List[str] = []
-        depth = 0
-        quote: Optional[str] = None
-        for char in text:
-            if quote:
-                current.append(char)
-                if char == quote:
-                    quote = None
-            elif char in ("'", '"'):
-                quote = char
-                current.append(char)
-            elif char == "(":
-                depth += 1
-                current.append(char)
-            elif char == ")":
-                depth = max(depth - 1, 0)
-                current.append(char)
-            elif char == "," and depth == 0:
-                parts.append("".join(current).strip())
-                current = []
-            else:
-                current.append(char)
-        if current:
-            parts.append("".join(current).strip())
-        return [part for part in parts if part]
-
     @staticmethod
     def _unquote_bound_value(value: str) -> str:
         """Strip the SQL quotes a bound literal carries, if it is quoted."""
@@ -863,17 +978,19 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
         """
         if not key:
             return PostgresPartitionStrategy.UNKNOWN, [], None
-        match = cls._PARTITION_KEY.search(str(key))
-        if match is None:
-            return PostgresPartitionStrategy.UNKNOWN, [], str(key)
+        text = str(key)
+        found = _partition_key_group(text)
+        if found is None:
+            return PostgresPartitionStrategy.UNKNOWN, [], text
+        word, group = found
         strategy = {
             "RANGE": PostgresPartitionStrategy.RANGE,
             "LIST": PostgresPartitionStrategy.LIST,
             "HASH": PostgresPartitionStrategy.HASH,
-        }.get(match.group(1).upper(), PostgresPartitionStrategy.UNKNOWN)
-        inner = match.group(2).strip()
-        parts = cls._split_top_level(inner)
-        simple = all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", part) for part in parts)
+        }.get(word, PostgresPartitionStrategy.UNKNOWN)
+        inner = group.strip()
+        parts = split_top_level(inner)
+        simple = all(is_pg_identifier(part) for part in parts)
         if simple:
             return strategy, parts, None
         return strategy, [], inner or None
@@ -892,71 +1009,396 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
         text = str(bound).strip()
         if text.upper() == "DEFAULT":
             return PostgresPartitionBound(text=text)
-        match = cls._RANGE_BOUND.search(text)
-        if match:
+        endpoints = _range_bound_after(text)
+        if endpoints is not None:
+            lower, upper = endpoints
             return PostgresPartitionBound(
-                lower=cls._unquote_bound_value(match.group(1)),
-                upper=cls._unquote_bound_value(match.group(2)),
+                lower=cls._unquote_bound_value(lower),
+                upper=cls._unquote_bound_value(upper),
                 text=text,
             )
-        match = cls._LIST_BOUND.search(text)
-        if match:
+        group = _balanced_group_after(text, "FOR VALUES IN")
+        if group is not None and group[0]:
             return PostgresPartitionBound(
                 values=[
                     cls._unquote_bound_value(value)
-                    for value in cls._split_top_level(match.group(1))
+                    for value in split_top_level(group[0])
                 ],
                 text=text,
             )
-        match = cls._HASH_BOUND.search(text)
-        if match:
-            return PostgresPartitionBound(
-                modulus=int(match.group(1)),
-                remainder=int(match.group(2)),
-                text=text,
-            )
+        group = _balanced_group_after(text, "FOR VALUES WITH")
+        if group is not None:
+            hash_parts = _hash_modulus_remainder(group[0])
+            if hash_parts is not None:
+                modulus, remainder = hash_parts
+                return PostgresPartitionBound(
+                    modulus=modulus,
+                    remainder=remainder,
+                    text=text,
+                )
         return PostgresPartitionBound(text=text)
 
-    def parse_partitions(
+    @staticmethod
+    def _reloptions(options: Any) -> Dict[str, Any]:
+        """Read ``pg_class.reloptions`` as a key/value mapping.
+
+        psycopg usually hands a ``text[]`` back as a list, but the same fact
+        can arrive as the array's text form; both are read here. A flag stored
+        without a value becomes ``True``, so "present but not set" is not
+        written as an empty string.
+        """
+        if options is None:
+            return {}
+        items = options
+        if isinstance(items, str):
+            text = items.strip()
+            if text.startswith("{") and text.endswith("}"):
+                text = text[1:-1]
+            items = [part for part in text.split(",") if part] if text else []
+        if not isinstance(items, (list, tuple)):
+            return {}
+        found: Dict[str, Any] = {}
+        for item in items:
+            if not isinstance(item, str):
+                continue
+            key, separator, value = item.partition("=")
+            key = key.strip()
+            if not key:
+                continue
+            found[key] = value.strip() if separator else True
+        return found
+
+    def parse_table_state(
         self,
         rows: List[Dict[str, Any]],
         table_name: str,
         schema: str,
-    ) -> List[PostgresPartitionInfo]:
-        """Turn the parent/child rows into one record per child partition."""
-        partitions: List[PostgresPartitionInfo] = []
-        strategy = PostgresPartitionStrategy.UNKNOWN
-        key_columns: List[str] = []
-        key_expression: Optional[str] = None
-        for row in rows or []:
+    ) -> Optional[TableState]:
+        """Turn the one relation row into its neutral state.
+
+        ``kind`` answers persistence (regular/unlogged/temporary) and the
+        relation's own family; a partitioned parent keeps ``regular`` and says
+        so in ``traits``, because "partitioned" is a compound trait rather than
+        a fourth persistence. ``raw`` keeps the catalog's spelling of the kind
+        and persistence so a caller can tell a temporary view from a temporary
+        table.
+
+        ``partitioning`` starts as the empty :class:`PartitionState`:
+        ``scheme=None`` is the single answer for "not partitioned", so this
+        row alone already answers the question. ``get_table_state`` fills the
+        real scheme and bounds for a partitioned parent, whose parts are not
+        on this row.
+        """
+        if not rows:
+            return None
+        row = rows[0]
+        relkind = str(row.get("relkind") or "r")
+        persistence = str(row.get("relpersistence") or "p")
+        kind = {
+            "r": "regular",
+            "p": "regular",
+            "v": "view",
+            "m": "materialized_view",
+            "f": "foreign",
+            "S": "sequence",
+        }.get(relkind, "other")
+        if persistence == "u":
+            kind = "unlogged"
+        elif persistence == "t":
+            kind = "temporary"
+        traits: Tuple[str, ...] = ("partitioned",) if relkind == "p" else ()
+        options = self._reloptions(row.get("reloptions"))
+        storage = StorageOptionsState(
+            engine=row.get("access_method"),
+            compression=options.get("compress") or options.get("compression"),
+            tablespace=row.get("tablespace"),
+            raw={"reloptions": options},
+        )
+        return TableState(
+            name=str(row.get("table_name") or table_name),
+            schema=row.get("schema_name") or schema,
+            kind=kind,
+            traits=traits,
+            storage=storage,
+            comment=row.get("comment"),
+            partitioning=PartitionState(scheme=None),
+            raw={"relkind": relkind, "relpersistence": persistence},
+        )
+
+    def parse_partition_state(
+        self,
+        rows: List[Dict[str, Any]],
+        table_name: str,
+        schema: str,
+    ) -> PartitionState:
+        """Turn the parent row and its children into one neutral state.
+
+        A partitioned parent with no children still answers: ``pg_inherits``
+        is LEFT-joined, so the parent's key is present on the row whose child
+        columns are NULL. ``scheme`` therefore comes from the parent's key, not
+        from the number of children.
+
+        No rows means the query found no declarative-partitioned parent, and
+        the answer is the empty :class:`PartitionState`: ``scheme=None`` with
+        empty bounds. ``None`` is never an answer here, because the caller
+        resolves whether the table exists separately and the two facts -- "no
+        such partitioned parent" and "not partitioned" -- share that one
+        neutral spelling.
+
+        The neutral :class:`PartitionBound` now carries every structured fact
+        the server states: either the range endpoints, the list values or the
+        hash modulus/remainder, plus the default/max-value flags. The engine's
+        original text stays in ``raw['partitions']`` because it is the only
+        place a multi-column endpoint, an expression partition or a
+        ``MAXVALUE`` bound can be read verbatim.
+        """
+        if not rows:
+            return PartitionState(scheme=None)
+        first = rows[0]
+        key_text = str(first.get("partition_key") or "")
+        strategy, key_columns, key_expression = self._parse_partition_key(key_text)
+        scheme = {
+            PostgresPartitionStrategy.RANGE: PartitionScheme.RANGE,
+            PostgresPartitionStrategy.LIST: PartitionScheme.LIST,
+            PostgresPartitionStrategy.HASH: PartitionScheme.HASH,
+        }.get(strategy, PartitionScheme.EXPRESSION)
+
+        bounds: List[PartitionBound] = []
+        detail: List[Dict[str, Any]] = []
+        has_default = False
+        for row in rows:
             name = row.get("name")
             if not name:
                 continue
-            if not partitions:
-                strategy, key_columns, key_expression = self._parse_partition_key(
-                    row.get("partition_key")
-                )
+            bound = self._parse_partition_bound(row.get("bound"))
+            is_default = bool(
+                bound is not None
+                and bound.text is not None
+                and bound.text.strip().upper() == "DEFAULT"
+            )
+            is_maxvalue = bool(
+                bound is not None
+                and bound.text is not None
+                and "MAXVALUE" in bound.text.upper()
+            )
             row_count = row.get("row_count")
             if row_count is not None and row_count < 0:
                 row_count = None
             elif row_count is not None:
                 row_count = int(row_count)
-            partitions.append(
-                PostgresPartitionInfo(
-                    table=row.get("parent_table") or table_name,
+            bounds.append(
+                PartitionBound(
                     name=str(name),
-                    schema=row.get("schema_name") or schema,
-                    strategy=strategy,
-                    key_columns=key_columns,
-                    key_expression=key_expression,
-                    parent=row.get("parent_table") or table_name,
-                    bound=self._parse_partition_bound(row.get("bound")),
+                    lower=bound.lower if bound is not None else None,
+                    upper=bound.upper if bound is not None else None,
+                    values=tuple(bound.values) if bound is not None else (),
+                    modulus=bound.modulus if bound is not None else None,
+                    remainder=bound.remainder if bound is not None else None,
+                    is_default=is_default,
+                    is_maxvalue=is_maxvalue,
                     row_count=row_count,
                     size_bytes=row.get("size_bytes"),
-                    comment=row.get("comment"),
+                    tablespace=row.get("tablespace"),
                 )
             )
-        return partitions
+            detail.append(
+                {
+                    "name": str(name),
+                    "text": bound.text if bound is not None else None,
+                }
+            )
+            has_default = has_default or is_default
+
+        return PartitionState(
+            scheme=scheme,
+            key_expression=key_expression or "",
+            key_columns=tuple(key_columns),
+            has_default=has_default,
+            bounds=tuple(bounds),
+            raw={
+                "parent_table": first.get("parent_table") or table_name,
+                "partition_key": key_text,
+                "partitions": detail,
+            },
+        )
+
+    def parse_index_states(
+        self,
+        rows: List[Dict[str, Any]],
+        table_name: str,
+        schema: str,
+    ) -> List[IndexState]:
+        """Turn each ``pg_index`` row into its neutral state.
+
+        ``indisvalid`` is the usability answer. ``indisready`` and
+        ``indislive`` stay in ``raw``: they tell a caller how far a failed
+        concurrent build got, which is not the same question as whether the
+        index can serve a query now.
+        """
+        found: List[IndexState] = []
+        by_name: Dict[str, int] = {}
+        for row in rows or []:
+            name = row.get("index_name") or row.get("name")
+            if not name:
+                continue
+            valid = row.get("is_valid")
+            if valid is None:
+                valid = row.get("indisvalid", True)
+            unique = row.get("is_unique")
+            if unique is None:
+                unique = row.get("indisunique", False)
+            state = IndexState(
+                name=str(name),
+                table=str(row.get("table_name") or table_name),
+                schema=row.get("schema_name") or schema,
+                unique=bool(unique),
+                method=row.get("method"),
+                predicate=row.get("predicate")
+                if row.get("predicate") is not None
+                else row.get("filter_condition"),
+                visible=bool(row.get("is_visible", True)),
+                usable=bool(valid),
+                backs_constraint=row.get("backs_constraint"),
+                raw={
+                    key: row[key]
+                    for key in ("is_ready", "is_live", "indisready", "indislive")
+                    if key in row and row[key] is not None
+                },
+            )
+            position = by_name.get(state.name)
+            if position is None:
+                by_name[state.name] = len(found)
+                found.append(state)
+            elif (
+                found[position].backs_constraint is None
+                and state.backs_constraint is not None
+            ):
+                # One index can back more than one constraint; the join would
+                # otherwise report it once per constraint. Keep one row and
+                # fill the backing name rather than duplicating the index.
+                found[position] = replace(
+                    found[position], backs_constraint=state.backs_constraint
+                )
+        return found
+
+    def parse_constraint_states(
+        self,
+        rows: List[Dict[str, Any]],
+        table_name: str,
+        schema: str,
+    ) -> List[ConstraintState]:
+        """Turn each ``pg_constraint`` row into its neutral state.
+
+        ``convalidated`` is the validated answer. PostgreSQL has no
+        "not enforced" constraint and no disabled constraint state on the
+        table's own constraints, so those neutral slots stay at their defaults
+        rather than being guessed from an unrelated flag.
+        """
+        kind_map = {
+            "p": "primary_key",
+            "u": "unique",
+            "f": "foreign_key",
+            "c": "check",
+            "x": "exclusion",
+            "t": "trigger",
+        }
+        found: List[ConstraintState] = []
+        for row in rows or []:
+            name = row.get("name") or row.get("constraint_name")
+            if not name:
+                continue
+            catalog_kind = row.get("constraint_type")
+            if catalog_kind is None:
+                catalog_kind = row.get("contype")
+            kind = kind_map.get(catalog_kind, catalog_kind or "")
+            validated = row.get("is_validated")
+            if validated is None:
+                validated = row.get("convalidated", True)
+            deferred = row.get("is_deferred")
+            if deferred is None:
+                deferred = row.get("condeferred", False)
+            raw: Dict[str, Any] = {}
+            definition = row.get("definition")
+            if definition is not None:
+                raw["definition"] = definition
+            found.append(
+                ConstraintState(
+                    name=str(name),
+                    table=str(row.get("table_name") or table_name),
+                    kind=str(kind),
+                    schema=row.get("schema_name") or schema,
+                    validated=bool(validated),
+                    enforced=bool(row.get("is_enforced", True)),
+                    deferred=bool(deferred),
+                    disabled=bool(row.get("is_disabled", False)),
+                    backing_index=row.get("backing_index"),
+                    raw=raw,
+                )
+            )
+        return found
+
+    @staticmethod
+    def derived_backing_indexes(states: List[ConstraintState]) -> List[DerivedObjectState]:
+        """The primary-key and unique constraints' indexes, as derived objects.
+
+        PostgreSQL creates an index for each of those constraints and names it
+        after the constraint's table; a caller planning a change must know the
+        index is there even though it never declared it. Constraints whose
+        backing index is absent (a check constraint) are not derived objects.
+        """
+        return [
+            DerivedObjectState(
+                kind="backing_index",
+                name=str(state.backing_index),
+                owned_by=state.name,
+                raw={"constraint_kind": state.kind},
+            )
+            for state in states
+            if state.kind in ("primary_key", "unique") and state.backing_index
+        ]
+
+    def parse_sequence_states(
+        self,
+        rows: List[Dict[str, Any]],
+        schema: str,
+    ) -> List[SequenceState]:
+        """Turn each ``pg_class`` sequence row into its neutral state.
+
+        ``concat_ws`` ignores its NULL arguments, so a sequence nobody owns
+        reads back as the empty string rather than NULL; the neutral field is
+        optional, so an empty owner is reported as absent.
+        """
+        found: List[SequenceState] = []
+        for row in rows or []:
+            name = row.get("name") or row.get("sequence_name")
+            if not name:
+                continue
+            start = row.get("start")
+            if start is None:
+                start = row.get("start_value")
+            increment = row.get("increment")
+            if increment is None:
+                increment = row.get("increment_by")
+            found.append(
+                SequenceState(
+                    name=str(name),
+                    schema=row.get("schema_name") or schema,
+                    owned_by=row.get("owned_by") or None,
+                    start=start,
+                    increment=increment,
+                )
+            )
+        return found
+
+    @staticmethod
+    def parse_schemas(rows: List[Dict[str, Any]]) -> List[str]:
+        """Reduce the schema rows to the names they carry."""
+        names: List[str] = []
+        for row in rows or []:
+            value = row.get("name") if isinstance(row, dict) else row
+            if value:
+                names.append(str(value))
+        return names
 
     @staticmethod
     def parse_routine(row: Dict[str, Any], default_schema: str) -> PostgresRoutineInfo:
@@ -1145,6 +1587,46 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
             include_statistics=include_statistics,
         )
 
+    def table_state_statement(
+        self, *, table_name: str, schema: Optional[str]
+    ) -> "PostgresTableStateQueryStatement":
+        """Return the statement that reads one relation's neutral state."""
+        from ..expression.introspection import PostgresTableStateQueryStatement
+
+        return PostgresTableStateQueryStatement(self.dialect, table_name, schema=schema)
+
+    def index_state_statement(
+        self, *, table_name: str, schema: Optional[str]
+    ) -> "PostgresIndexStateQueryStatement":
+        """Return the statement that reads one table's index states."""
+        from ..expression.introspection import PostgresIndexStateQueryStatement
+
+        return PostgresIndexStateQueryStatement(self.dialect, table_name, schema=schema)
+
+    def constraint_state_statement(
+        self, *, table_name: str, schema: Optional[str]
+    ) -> "PostgresConstraintStateQueryStatement":
+        """Return the statement that reads one table's constraint states."""
+        from ..expression.introspection import PostgresConstraintStateQueryStatement
+
+        return PostgresConstraintStateQueryStatement(
+            self.dialect, table_name, schema=schema
+        )
+
+    def sequence_state_statement(
+        self, *, schema: Optional[str]
+    ) -> "PostgresSequenceStateQueryStatement":
+        """Return the statement that reads one schema's sequence states."""
+        from ..expression.introspection import PostgresSequenceStateQueryStatement
+
+        return PostgresSequenceStateQueryStatement(self.dialect, schema=schema)
+
+    def schema_list_statement(self) -> "PostgresSchemaListQueryStatement":
+        """Return the statement that lists the exposed schema names."""
+        from ..expression.introspection import PostgresSchemaListQueryStatement
+
+        return PostgresSchemaListQueryStatement(self.dialect)
+
     def routine_list_statement(
         self, *, schema: Optional[str], routine_name: Optional[str] = None
     ) -> "PostgresRoutineListQueryStatement":
@@ -1214,7 +1696,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
 
     def extension_list_statement(self) -> "PostgresExtensionListQuery":
         """Return the statement that lists the installed extensions."""
-        from ..expression.status import PostgresExtensionListQuery
+        from ..expression.introspection.status import PostgresExtensionListQuery
 
         return PostgresExtensionListQuery(self.dialect)
 
@@ -1482,31 +1964,28 @@ class PostgreSQLIntrospector(PostgreSQLIntrospectorMixin, AbstractIntrospector):
         return self.get_sequence_info(sequence_name, schema) is not None
 
     # ------------------------------------------------------------------ #
-    # Partitions, routines, types, operators
+    # Neutral object state, partitions, routines, types, operators
     # ------------------------------------------------------------------ #
 
-    def list_partitions(
+    def _partition_state(
         self,
         table_name: str,
-        schema: Optional[str] = None,
-        include_partitions: bool = True,
-        include_statistics: bool = True,
-    ) -> List[PostgresPartitionInfo]:
-        """List one partitioned table's child partitions.
+        schema: Optional[str],
+        include_stats: bool,
+    ) -> PartitionState:
+        """Read the partition state once the caller has confirmed the table is partitioned.
 
-        Args:
-            table_name: The partitioned parent table.
-            schema: Schema to inspect. Defaults to the connection default schema.
-            include_partitions: Whether to list the children (default True).
-            include_statistics: Whether to fill each child's row/size (default True).
-
-        Returns:
-            One record per child partition, ordered by name. An empty list is
-            a real answer: the table may be partitioned with no children yet.
+        A table with no partition rows answers the empty
+        :class:`PartitionState`: ``scheme=None`` is the single neutral answer
+        for "not partitioned", and this method never answers ``None``.
         """
         target = schema if schema is not None else self.default_schema
         key = self._schema_family_cache_key(
-            self._cache, "partitions", schema, name=table_name
+            self._cache,
+            "partition-state",
+            schema,
+            name=table_name,
+            extra=str(include_stats),
         )
         cached = self._cache.get(key)
         if cached is not None:
@@ -1514,12 +1993,210 @@ class PostgreSQLIntrospector(PostgreSQLIntrospectorMixin, AbstractIntrospector):
         sql, params = self.partition_list_statement(
             table_name=table_name,
             schema=schema,
-            include_partitions=include_partitions,
-            include_statistics=include_statistics,
+            include_partitions=True,
+            include_statistics=include_stats,
         ).to_sql()
-        result = self.parse_partitions(self._executor.execute(sql, params), table_name, target)
+        result = self.parse_partition_state(
+            self._executor.execute(sql, params), table_name, target
+        )
         self._cache.set(key, result)
         return result
+
+    def get_table_state(
+        self,
+        table_name: str,
+        schema: Optional[str] = None,
+    ) -> TableState:
+        """Read the table's kind, storage options, comment and partition scheme.
+
+        A partitioned parent is recognised from its kind, not from whether it
+        has children yet: a table created ``PARTITION BY`` with no partitions
+        still answers with a scheme. Every other table keeps the empty
+        :class:`PartitionState` ``parse_table_state`` put on the state, so
+        ``partitioning`` is never ``None``.
+        """
+        target = schema if schema is not None else self.default_schema
+        key = self._cache.key(
+            IntrospectionScope.TABLE, table_name, schema=schema, extra="state"
+        )
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        sql, params = self.table_state_statement(
+            table_name=table_name, schema=schema
+        ).to_sql()
+        state = self.parse_table_state(
+            self._executor.execute(sql, params), table_name, target
+        )
+        if state is None:
+            raise ObjectNotFoundError("table", table_name, target)
+        if "partitioned" in state.traits:
+            state = replace(
+                state, partitioning=self._partition_state(table_name, schema, False)
+            )
+        self._cache.set(key, state)
+        return state
+
+    def get_partition_state(
+        self,
+        table_name: str,
+        schema: Optional[str] = None,
+        include_stats: bool = False,
+    ) -> PartitionState:
+        """Read the table's partition scheme and bounds.
+
+        ``PartitionState.scheme`` is the single answer: ``None`` for a table
+        that is not partitioned, with empty bounds, and the RANGE/LIST/HASH/
+        EXPRESSION scheme for a declarative-partitioned parent. Whether the
+        table is partitioned is read from its kind
+        (``TableType.PARTITIONED_TABLE``, ``relkind = 'p'``), never from the
+        child list being non-empty: a partitioned table with no children still
+        answers with a scheme and no bounds. A table this schema does not
+        contain is reported by name rather than read as an unpartitioned one.
+        """
+        table = next(
+            (t for t in self.list_tables(schema) if t.name == table_name), None
+        )
+        if table is None:
+            target = schema if schema is not None else self.default_schema
+            raise ObjectNotFoundError("table", table_name, target)
+        if table.table_type is not TableType.PARTITIONED_TABLE:
+            return PartitionState(scheme=None)
+        return self._partition_state(table_name, schema, include_stats)
+
+    def list_index_states(
+        self,
+        table_name: str,
+        schema: Optional[str] = None,
+    ) -> List[IndexState]:
+        """Read every index on the table, including usability and visibility."""
+        target = schema if schema is not None else self.default_schema
+        key = self._cache.key(
+            IntrospectionScope.INDEX, table_name, "states", schema=schema
+        )
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        sql, params = self.index_state_statement(
+            table_name=table_name, schema=schema
+        ).to_sql()
+        result = self.parse_index_states(
+            self._executor.execute(sql, params), table_name, target
+        )
+        self._cache.set(key, result)
+        return result
+
+    def list_constraint_states(
+        self,
+        table_name: str,
+        schema: Optional[str] = None,
+    ) -> List[ConstraintState]:
+        """Read every constraint on the table, including its validation state."""
+        target = schema if schema is not None else self.default_schema
+        key = self._schema_family_cache_key(
+            self._cache, "constraint-states", schema, name=table_name
+        )
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        sql, params = self.constraint_state_statement(
+            table_name=table_name, schema=schema
+        ).to_sql()
+        result = self.parse_constraint_states(
+            self._executor.execute(sql, params), table_name, target
+        )
+        self._cache.set(key, result)
+        return result
+
+    def list_sequence_states(
+        self,
+        schema: Optional[str] = None,
+    ) -> List[SequenceState]:
+        """Read the sequences this schema holds, with their owning columns."""
+        target = schema if schema is not None else self.default_schema
+        key = self._schema_family_cache_key(
+            self._cache, "sequence-states", schema, extra="states"
+        )
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        sql, params = self.sequence_state_statement(schema=schema).to_sql()
+        result = self.parse_sequence_states(
+            self._executor.execute(sql, params), target
+        )
+        self._cache.set(key, result)
+        return result
+
+    def list_schemas(self) -> List[str]:
+        """Read the schema/namespace names the server exposes."""
+        key = self._cache.key(IntrospectionScope.SCHEMA, "*", extra="schemas")
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        sql, params = self.schema_list_statement().to_sql()
+        result = self.parse_schemas(self._executor.execute(sql, params))
+        self._cache.set(key, result)
+        return result
+
+    def list_derived_objects(
+        self,
+        table_name: str,
+        schema: Optional[str] = None,
+    ) -> List[DerivedObjectState]:
+        """Read the objects the engine created for a declaration on this table."""
+        key = self._schema_family_cache_key(
+            self._cache, "derived-objects", schema, name=table_name
+        )
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        result = self.derived_backing_indexes(
+            self.list_constraint_states(table_name, schema)
+        )
+        self._cache.set(key, result)
+        return result
+
+    def item_exists(
+        self,
+        kind: ItemKind,
+        name: str,
+        schema: Optional[str] = None,
+    ) -> bool:
+        """Whether a shared object of this kind exists.
+
+        Follows the neutral three-case rule: an absent kind answers ``False``
+        because the engine has no objects of it; an answered kind is queried;
+        a kind PostgreSQL has but this backend cannot query refuses rather
+        than answering a ``False`` that would read as absence. The three
+        groups are declared on the class, and an offline guard checks that
+        every :class:`ItemKind` belongs to exactly one of them.
+        """
+        kind = ItemKind(kind)
+        if kind in self.ABSENT_ITEM_KINDS:
+            return False
+        if kind is ItemKind.SCHEMA:
+            return name in self.list_schemas()
+        if kind in (ItemKind.TYPE, ItemKind.DOMAIN):
+            for found_type in self.list_types(schema=schema, type_name=name):
+                if found_type.name != name:
+                    continue
+                if kind is ItemKind.DOMAIN and found_type.kind is not PostgresTypeKind.DOMAIN:
+                    continue
+                return True
+            return False
+        if kind is ItemKind.SEQUENCE:
+            return any(
+                sequence.name == name
+                for sequence in self.list_sequences(schema=schema)
+            )
+        if kind is ItemKind.EXTENSION:
+            return any(extension.name == name for extension in self.list_extensions())
+        raise UnsupportedFeatureError(
+            self.dialect.name,
+            f"item_exists for {kind.value}",
+            "PostgreSQL has objects of this kind, but this backend has no "
+            "catalogue query to confirm one.",
+        )
 
     def list_routines(
         self,
@@ -1910,20 +2587,28 @@ class AsyncPostgreSQLIntrospector(PostgreSQLIntrospectorMixin, AsyncAbstractIntr
         return await self.get_sequence_info(sequence_name, schema) is not None
 
     # ------------------------------------------------------------------ #
-    # Partitions, routines, types, operators
+    # Neutral object state, partitions, routines, types, operators
     # ------------------------------------------------------------------ #
 
-    async def list_partitions(
+    async def _partition_state(
         self,
         table_name: str,
-        schema: Optional[str] = None,
-        include_partitions: bool = True,
-        include_statistics: bool = True,
-    ) -> List[PostgresPartitionInfo]:
-        """List one partitioned table's child partitions (async counterpart)."""
+        schema: Optional[str],
+        include_stats: bool,
+    ) -> PartitionState:
+        """Read the partition state once the caller has confirmed the table is partitioned.
+
+        A table with no partition rows answers the empty
+        :class:`PartitionState`: ``scheme=None`` is the single neutral answer
+        for "not partitioned", and this method never answers ``None``.
+        """
         target = schema if schema is not None else self.default_schema
         key = self._schema_family_cache_key(
-            self._cache, "partitions", schema, name=table_name
+            self._cache,
+            "partition-state",
+            schema,
+            name=table_name,
+            extra=str(include_stats),
         )
         cached = self._cache.get(key)
         if cached is not None:
@@ -1931,13 +2616,193 @@ class AsyncPostgreSQLIntrospector(PostgreSQLIntrospectorMixin, AsyncAbstractIntr
         sql, params = self.partition_list_statement(
             table_name=table_name,
             schema=schema,
-            include_partitions=include_partitions,
-            include_statistics=include_statistics,
+            include_partitions=True,
+            include_statistics=include_stats,
         ).to_sql()
         rows = await self._executor.execute(sql, params)
-        result = self.parse_partitions(rows, table_name, target)
+        result = self.parse_partition_state(rows, table_name, target)
         self._cache.set(key, result)
         return result
+
+    async def get_table_state(
+        self,
+        table_name: str,
+        schema: Optional[str] = None,
+    ) -> TableState:
+        """Read the table's kind, storage options, comment and partition scheme."""
+        target = schema if schema is not None else self.default_schema
+        key = self._cache.key(
+            IntrospectionScope.TABLE, table_name, schema=schema, extra="state"
+        )
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        sql, params = self.table_state_statement(
+            table_name=table_name, schema=schema
+        ).to_sql()
+        rows = await self._executor.execute(sql, params)
+        state = self.parse_table_state(rows, table_name, target)
+        if state is None:
+            raise ObjectNotFoundError("table", table_name, target)
+        if "partitioned" in state.traits:
+            state = replace(
+                state,
+                partitioning=await self._partition_state(table_name, schema, False),
+            )
+        self._cache.set(key, state)
+        return state
+
+    async def get_partition_state(
+        self,
+        table_name: str,
+        schema: Optional[str] = None,
+        include_stats: bool = False,
+    ) -> PartitionState:
+        """Read the table's partition scheme and bounds (async counterpart).
+
+        ``scheme=None`` with empty bounds answers "not partitioned"; a missing
+        table is reported by name. ``None`` is not an answer here.
+        """
+        table = next(
+            (t for t in await self.list_tables(schema) if t.name == table_name), None
+        )
+        if table is None:
+            target = schema if schema is not None else self.default_schema
+            raise ObjectNotFoundError("table", table_name, target)
+        if table.table_type is not TableType.PARTITIONED_TABLE:
+            return PartitionState(scheme=None)
+        return await self._partition_state(table_name, schema, include_stats)
+
+    async def list_index_states(
+        self,
+        table_name: str,
+        schema: Optional[str] = None,
+    ) -> List[IndexState]:
+        """Read every index on the table, including usability and visibility."""
+        target = schema if schema is not None else self.default_schema
+        key = self._cache.key(
+            IntrospectionScope.INDEX, table_name, "states", schema=schema
+        )
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        sql, params = self.index_state_statement(
+            table_name=table_name, schema=schema
+        ).to_sql()
+        rows = await self._executor.execute(sql, params)
+        result = self.parse_index_states(rows, table_name, target)
+        self._cache.set(key, result)
+        return result
+
+    async def list_constraint_states(
+        self,
+        table_name: str,
+        schema: Optional[str] = None,
+    ) -> List[ConstraintState]:
+        """Read every constraint on the table, including its validation state."""
+        target = schema if schema is not None else self.default_schema
+        key = self._schema_family_cache_key(
+            self._cache, "constraint-states", schema, name=table_name
+        )
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        sql, params = self.constraint_state_statement(
+            table_name=table_name, schema=schema
+        ).to_sql()
+        rows = await self._executor.execute(sql, params)
+        result = self.parse_constraint_states(rows, table_name, target)
+        self._cache.set(key, result)
+        return result
+
+    async def list_sequence_states(
+        self,
+        schema: Optional[str] = None,
+    ) -> List[SequenceState]:
+        """Read the sequences this schema holds, with their owning columns."""
+        target = schema if schema is not None else self.default_schema
+        key = self._schema_family_cache_key(
+            self._cache, "sequence-states", schema, extra="states"
+        )
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        sql, params = self.sequence_state_statement(schema=schema).to_sql()
+        rows = await self._executor.execute(sql, params)
+        result = self.parse_sequence_states(rows, target)
+        self._cache.set(key, result)
+        return result
+
+    async def list_schemas(self) -> List[str]:
+        """Read the schema/namespace names the server exposes."""
+        key = self._cache.key(IntrospectionScope.SCHEMA, "*", extra="schemas")
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        sql, params = self.schema_list_statement().to_sql()
+        rows = await self._executor.execute(sql, params)
+        result = self.parse_schemas(rows)
+        self._cache.set(key, result)
+        return result
+
+    async def list_derived_objects(
+        self,
+        table_name: str,
+        schema: Optional[str] = None,
+    ) -> List[DerivedObjectState]:
+        """Read the objects the engine created for a declaration on this table."""
+        key = self._schema_family_cache_key(
+            self._cache, "derived-objects", schema, name=table_name
+        )
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        result = self.derived_backing_indexes(
+            await self.list_constraint_states(table_name, schema)
+        )
+        self._cache.set(key, result)
+        return result
+
+    async def item_exists(
+        self,
+        kind: ItemKind,
+        name: str,
+        schema: Optional[str] = None,
+    ) -> bool:
+        """Whether a shared object of this kind exists (async counterpart).
+
+        Same three-case rule as the sync twin, using the class-declared
+        answered, absent and unqueried sets.
+        """
+        kind = ItemKind(kind)
+        if kind in self.ABSENT_ITEM_KINDS:
+            return False
+        if kind is ItemKind.SCHEMA:
+            return name in await self.list_schemas()
+        if kind in (ItemKind.TYPE, ItemKind.DOMAIN):
+            for found_type in await self.list_types(schema=schema, type_name=name):
+                if found_type.name != name:
+                    continue
+                if kind is ItemKind.DOMAIN and found_type.kind is not PostgresTypeKind.DOMAIN:
+                    continue
+                return True
+            return False
+        if kind is ItemKind.SEQUENCE:
+            return any(
+                sequence.name == name
+                for sequence in await self.list_sequences(schema=schema)
+            )
+        if kind is ItemKind.EXTENSION:
+            return any(
+                extension.name == name
+                for extension in await self.list_extensions()
+            )
+        raise UnsupportedFeatureError(
+            self.dialect.name,
+            f"item_exists for {kind.value}",
+            "PostgreSQL has objects of this kind, but this backend has no "
+            "catalogue query to confirm one.",
+        )
 
     async def list_routines(
         self,

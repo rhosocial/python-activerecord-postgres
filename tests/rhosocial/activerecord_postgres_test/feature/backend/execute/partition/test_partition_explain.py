@@ -17,7 +17,7 @@ from rhosocial.activerecord.backend.expression import (
     CreateTableStatement,
     DropTableStatement,
     InsertStatement,
-    Literal,
+    Parameter,
     LogicalPredicate,
     QueryStatement,
     ValuesSource,
@@ -30,8 +30,7 @@ from rhosocial.activerecord.backend.expression.statements import (
     ExplainStatement,
     ExplainFormat,
     ExplainOptions,
-    PartitionClause,
-    PartitionStrategy,
+    PartitionByRangeClause,
     TableConstraint,
 )
 from rhosocial.activerecord.backend.expression.types import BigIntType, TextType, TimestampType
@@ -81,9 +80,8 @@ def _create_parent_table_expression(dialect):
         table_constraints=[
             TableConstraint(dialect, branch=TablePrimaryKeyConstraint(dialect, ["id", "created_at"])),
         ],
-        partition=PartitionClause(
+        partition=PartitionByRangeClause(
             dialect=dialect,
-            method=PartitionStrategy.RANGE,
             keys=[Column(dialect, "created_at")],
         ),
     )
@@ -112,7 +110,7 @@ def _seed_rows_expression(dialect):
         columns=["id", "created_at", "tenant_id", "payload"],
         source=ValuesSource(
             dialect,
-            [[Literal(dialect, value) for value in row] for row in rows],
+            [[Parameter(dialect, value) for value in row] for row in rows],
         ),
     )
 
@@ -125,8 +123,8 @@ def _range_query_expression(dialect, start, end):
         where=LogicalPredicate(
             dialect,
             "AND",
-            ComparisonPredicate(dialect, ">=", Column(dialect, "created_at"), Literal(dialect, start)),
-            ComparisonPredicate(dialect, "<", Column(dialect, "created_at"), Literal(dialect, end)),
+            ComparisonPredicate(dialect, ">=", Column(dialect, "created_at"), Parameter(dialect, start)),
+            ComparisonPredicate(dialect, "<", Column(dialect, "created_at"), Parameter(dialect, end)),
         ),
     )
 

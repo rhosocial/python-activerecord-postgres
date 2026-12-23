@@ -48,6 +48,22 @@ def _connection_argv(config):
     return argv
 
 
+@pytest.fixture(autouse=True)
+def scenario_trust_material(monkeypatch, postgres_backend_single):
+    """Give the CLI the same TLS trust material the fixture connected with.
+
+    The scenario carries ``sslrootcert`` because its server verifies the
+    client; the CLI offers a mode (``--ssl``) but no flag for that file, so
+    libpq has to read it from the environment the fixture's own connection
+    used. Without this the CLI falls back to libpq's default ``root.crt``,
+    which a scenario host that serves its own CA does not provide.
+    """
+    config = postgres_backend_single.config
+    root = getattr(config, "sslrootcert", None)
+    if root:
+        monkeypatch.setenv("PGSSLROOTCERT", str(root))
+
+
 @pytest.fixture
 def probed_backend(postgres_backend_single):
     """Give the catalogue listings one known table to find."""
@@ -65,10 +81,10 @@ class TestLiveCli:
         main(["info", "-o", "json", *_connection_argv(postgres_backend_single.config)])
         payload = json.loads(capsys.readouterr().out)
         assert isinstance(payload, dict) and payload
-        assert {"database", "features", "protocols"} <= payload.keys()
-        assert payload["database"]["type"] == "postgresql"
-        assert payload["database"]["connected"] is True
-        assert payload["database"]["version"]
+        assert payload["backend"] == "Postgres"
+        assert payload["connection"]["connected"] is True
+        assert payload["version"]["source"] == "adapted"
+        assert payload["version"]["version"]
 
     def test_query(self, postgres_backend_single, capsys):
         main(
@@ -83,6 +99,62 @@ class TestLiveCli:
         payload = json.loads(capsys.readouterr().out)
         assert isinstance(payload, list) and len(payload) == 1
         assert int(payload[0]["n"]) == 1
+
+    def test_query_dml_returning(self, probed_backend, capsys):
+        probed_backend.execute("INSERT INTO cli_live_probe (id) VALUES (1)")
+        main(
+            [
+                "query",
+                "-o",
+                "json",
+                *_connection_argv(probed_backend.config),
+                "UPDATE cli_live_probe SET id = 2 WHERE id = 1 RETURNING id",
+            ]
+        )
+        payload = json.loads(capsys.readouterr().out)
+        assert payload == [{"id": 2}]
+
+    def test_explain_raw_sql(self, postgres_backend_single, capsys):
+        main(
+            [
+                "explain",
+                "-o",
+                "json",
+                *_connection_argv(postgres_backend_single.config),
+                "SELECT 1 AS n",
+            ]
+        )
+        payload = json.loads(capsys.readouterr().out)
+        assert isinstance(payload, list) and payload
+        assert payload[0]["QUERY PLAN"].startswith("Result")
+
+    def test_explain_dry_run_generates_sql(self, postgres_backend_single, capsys):
+        main(
+            [
+                "explain",
+                "--dry-run",
+                "--verbose",
+                *_connection_argv(postgres_backend_single.config),
+                "SELECT 1",
+            ]
+        )
+        text = capsys.readouterr().out
+        assert "EXPLAIN" in text
+        assert "VERBOSE" in text
+
+    def test_explain_rejects_an_explain_statement(
+        self, postgres_backend_single, capsys
+    ):
+        with pytest.raises(SystemExit) as raised:
+            main(
+                [
+                    "explain",
+                    *_connection_argv(postgres_backend_single.config),
+                    "EXPLAIN SELECT 1",
+                ]
+            )
+        assert raised.value.code == 4
+        assert "already an EXPLAIN statement" in capsys.readouterr().err
 
     def test_introspect_tables(self, probed_backend, capsys):
         main(

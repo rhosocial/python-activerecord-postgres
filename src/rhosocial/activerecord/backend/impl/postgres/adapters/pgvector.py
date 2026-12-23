@@ -1,20 +1,24 @@
 # src/rhosocial/activerecord/backend/impl/postgres/adapters/pgvector.py
 """
-PostgreSQL pgvector Type Adapter.
+PostgreSQL pgvector Type Adapters.
 
-This module provides a type adapter for the PostgreSQL vector data type
-(pgvector extension), enabling bidirectional conversion between Python
-PostgresVector objects / List[float] and PostgreSQL vector values.
+This module provides type adapters for the pgvector value families
+(``vector``, ``halfvec`` and ``sparsevec``), enabling bidirectional
+conversion between the Python wrappers / plain lists and PostgreSQL values.
 
 pgvector Documentation: https://github.com/pgvector/pgvector
 
-The vector type requires the pgvector extension:
+The vector types require the pgvector extension:
     CREATE EXTENSION IF NOT EXISTS vector;
 """
 
 from typing import Any, Dict, Optional, Set, Type
 
-from rhosocial.activerecord.backend.impl.postgres.type_values.pgvector import PostgresVector
+from rhosocial.activerecord.backend.impl.postgres.type_values.pgvector import (
+    PostgresHalfvec,
+    PostgresSparseVector,
+    PostgresVector,
+)
 
 
 class PostgresVectorAdapter:
@@ -37,7 +41,9 @@ class PostgresVectorAdapter:
             PostgresVector: {str},
         }
 
-    def to_database(self, value: Any, target_type: Type, options: Optional[Dict[str, Any]] = None) -> Optional[str]:
+    def to_database(
+        self, value: Any, target_type: Type, options: Optional[Dict[str, Any]] = None
+    ) -> Optional[str]:
         """Convert Python value to PostgreSQL vector.
 
         Args:
@@ -67,8 +73,7 @@ class PostgresVectorAdapter:
         raise TypeError(f"Cannot convert {type(value).__name__} to vector")
 
     def from_database(
-        self, value: Any, target_type: Type,
-        options: Optional[Dict[str, Any]] = None, **kwargs
+        self, value: Any, target_type: Type, options: Optional[Dict[str, Any]] = None, **kwargs
     ) -> Optional[PostgresVector]:
         """Convert PostgreSQL vector to Python object.
 
@@ -97,15 +102,138 @@ class PostgresVectorAdapter:
 
         raise TypeError(f"Cannot convert {type(value).__name__} from vector")
 
-    def to_database_batch(self, values: list, target_type: Type, options: Optional[Dict[str, Any]] = None) -> list:
+    def to_database_batch(
+        self, values: list, target_type: Type, options: Optional[Dict[str, Any]] = None
+    ) -> list:
         """Batch convert Python values to PostgreSQL format."""
         return [self.to_database(v, target_type, options) for v in values]
 
-    def from_database_batch(self, values: list, target_type: Type, options: Optional[Dict[str, Any]] = None) -> list:
+    def from_database_batch(
+        self, values: list, target_type: Type, options: Optional[Dict[str, Any]] = None
+    ) -> list:
+        """Batch convert database values to Python objects."""
+        return [self.from_database(v, target_type, options) for v in values]
+
+
+class PostgresHalfvecAdapter:
+    """pgvector ``halfvec`` adapter.
+
+    The wire format is the same ``[v1,v2,...]`` text as ``vector``; only the
+    Python wrapper and the database type differ.
+    """
+
+    @property
+    def supported_types(self) -> Dict[Type, Set[Type]]:
+        """Return supported type mappings."""
+        return {
+            PostgresHalfvec: {str},
+        }
+
+    def to_database(
+        self, value: Any, target_type: Type, options: Optional[Dict[str, Any]] = None
+    ) -> Optional[str]:
+        """Convert Python value to PostgreSQL halfvec."""
+        if value is None:
+            return None
+        if isinstance(value, PostgresHalfvec):
+            return value.to_postgres_string()
+        if isinstance(value, (list, tuple)):
+            return PostgresHalfvec(values=list(value)).to_postgres_string()
+        if isinstance(value, str):
+            return value
+        raise TypeError(f"Cannot convert {type(value).__name__} to halfvec")
+
+    def from_database(
+        self, value: Any, target_type: Type, options: Optional[Dict[str, Any]] = None, **kwargs
+    ) -> Optional[PostgresHalfvec]:
+        """Convert PostgreSQL halfvec to Python object."""
+        if value is None:
+            return None
+        if isinstance(value, PostgresHalfvec):
+            return value
+        if isinstance(value, str):
+            return PostgresHalfvec.from_postgres_string(value)
+        if isinstance(value, (list, tuple)):
+            return PostgresHalfvec(values=list(value))
+        raise TypeError(f"Cannot convert {type(value).__name__} from halfvec")
+
+    def to_database_batch(
+        self, values: list, target_type: Type, options: Optional[Dict[str, Any]] = None
+    ) -> list:
+        """Batch convert Python values to PostgreSQL format."""
+        return [self.to_database(v, target_type, options) for v in values]
+
+    def from_database_batch(
+        self, values: list, target_type: Type, options: Optional[Dict[str, Any]] = None
+    ) -> list:
+        """Batch convert database values to Python objects."""
+        return [self.from_database(v, target_type, options) for v in values]
+
+
+class PostgresSparsevecAdapter:
+    """pgvector ``sparsevec`` adapter.
+
+    Accepts a ``PostgresSparseVector``, a ``{index: value}`` mapping (the
+    dimensions option is required for a mapping), or the server's own
+    ``{i:v,...}/N`` text.
+    """
+
+    @property
+    def supported_types(self) -> Dict[Type, Set[Type]]:
+        """Return supported type mappings."""
+        return {
+            PostgresSparseVector: {str},
+        }
+
+    def to_database(
+        self, value: Any, target_type: Type, options: Optional[Dict[str, Any]] = None
+    ) -> Optional[str]:
+        """Convert Python value to PostgreSQL sparsevec."""
+        if value is None:
+            return None
+        if isinstance(value, PostgresSparseVector):
+            return value.to_postgres_string()
+        if isinstance(value, dict):
+            dimensions = (options or {}).get("dimensions")
+            if dimensions is None:
+                raise ValueError("converting a sparsevec mapping needs options['dimensions']")
+            return PostgresSparseVector.from_dict(value, int(dimensions)).to_postgres_string()
+        if isinstance(value, str):
+            return value
+        raise TypeError(f"Cannot convert {type(value).__name__} to sparsevec")
+
+    def from_database(
+        self, value: Any, target_type: Type, options: Optional[Dict[str, Any]] = None, **kwargs
+    ) -> Optional[PostgresSparseVector]:
+        """Convert PostgreSQL sparsevec to Python object."""
+        if value is None:
+            return None
+        if isinstance(value, PostgresSparseVector):
+            return value
+        if isinstance(value, str):
+            return PostgresSparseVector.from_postgres_string(value)
+        if isinstance(value, dict):
+            dimensions = (options or {}).get("dimensions")
+            if dimensions is None:
+                raise ValueError("decoding a sparsevec mapping needs options['dimensions']")
+            return PostgresSparseVector.from_dict(value, int(dimensions))
+        raise TypeError(f"Cannot convert {type(value).__name__} from sparsevec")
+
+    def to_database_batch(
+        self, values: list, target_type: Type, options: Optional[Dict[str, Any]] = None
+    ) -> list:
+        """Batch convert Python values to PostgreSQL format."""
+        return [self.to_database(v, target_type, options) for v in values]
+
+    def from_database_batch(
+        self, values: list, target_type: Type, options: Optional[Dict[str, Any]] = None
+    ) -> list:
         """Batch convert database values to Python objects."""
         return [self.from_database(v, target_type, options) for v in values]
 
 
 __all__ = [
     "PostgresVectorAdapter",
+    "PostgresHalfvecAdapter",
+    "PostgresSparsevecAdapter",
 ]

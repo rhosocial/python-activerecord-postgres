@@ -1,10 +1,11 @@
 # tests/rhosocial/activerecord_postgres_test/feature/backend/construct/dialect/test_alter_table_if_exists.py
 """Tests for ALTER TABLE IF [NOT] EXISTS qualifier rendering on PostgreSQL.
 
-PostgreSQL supports the vendor extensions since 9.6:
-  - ADD COLUMN IF NOT EXISTS
-  - DROP COLUMN IF EXISTS
-  - DROP CONSTRAINT IF EXISTS
+PostgreSQL takes these vendor extensions:
+  - ADD COLUMN IF NOT EXISTS (added in 9.6)
+  - DROP COLUMN IF EXISTS (present in the 9.5 synopsis, so every supported
+    version has it)
+  - DROP CONSTRAINT IF EXISTS (same as DROP COLUMN)
 
 The qualifiers are opt-in via ``if_not_exists`` / ``if_exists`` on the
 ``AddColumnAction`` / ``DropColumnAction`` / ``DropTableConstraintAction``
@@ -62,7 +63,7 @@ class TestAddColumnIfNotExists:
             if_not_exists=True,
         )
         expr = AlterTableStatement(
-            dialect, table=Table(dialect, 'users'), actions=[action]
+            dialect, table=Table(dialect, 'users'), action=action
         )
         sql, params = expr.to_sql()
         assert 'ALTER TABLE "users"' in sql
@@ -123,7 +124,7 @@ class TestAlterColumnTypeAndUsing:
         return PostgresDialect(version=(15, 0, 0))
 
     def test_set_data_type_plain(self, dialect):
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
             PostgresAlterColumnAction,
         )
 
@@ -135,11 +136,11 @@ class TestAlterColumnTypeAndUsing:
         assert params == ()
 
     def test_set_data_type_with_using(self, dialect):
-        from rhosocial.activerecord.backend.expression import Column, Literal
+        from rhosocial.activerecord.backend.expression import Column, Parameter
         from rhosocial.activerecord.backend.expression.operators import (
             ArithmeticOperation,
         )
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
             PostgresAlterColumnAction,
         )
 
@@ -149,7 +150,7 @@ class TestAlterColumnTypeAndUsing:
             "SET DATA TYPE",
             new_value="NUMERIC(10,2)",
             using=ArithmeticOperation(
-                dialect, "add", Column(dialect, "price"), Literal(dialect, 1)
+                dialect, "add", Column(dialect, "price"), Parameter(dialect, 1)
             ),
         )
         sql, serialized = action.to_sql()
@@ -159,7 +160,7 @@ class TestAlterColumnTypeAndUsing:
 
     def test_set_data_type_using_rejected_for_other_ops(self, dialect):
         from rhosocial.activerecord.backend.expression import Column
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
             PostgresAlterColumnAction,
         )
 
@@ -196,7 +197,7 @@ class TestRenameColumnAndTable:
         expr = AlterTableStatement(
             dialect,
             table=Table(dialect, 'orders'),
-            actions=[RenameColumnAction(dialect, old_name="id", new_name="order_id")],
+            action=RenameColumnAction(dialect, old_name="id", new_name="order_id"),
         )
         sql, params = expr.to_sql()
         assert 'ALTER TABLE "orders"' in sql
@@ -224,7 +225,7 @@ class TestPostgresCreateUnloggedTable:
 
     @staticmethod
     def _options(dialect):
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
             PostgresCreateTableOptions,
         )
         return PostgresCreateTableOptions(dialect, unlogged=True)
@@ -283,7 +284,7 @@ class TestPostgresCreateUnloggedTable:
         from rhosocial.activerecord.backend.expression.statements.ddl_table import (
             CreateTableStatement,
         )
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
             PostgresCreateTableOptions,
         )
 

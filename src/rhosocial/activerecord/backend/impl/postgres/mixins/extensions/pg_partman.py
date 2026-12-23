@@ -13,7 +13,7 @@ in tests or callers.
 from typing import Any, List, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ...expression.ddl import (
+    from ...expression.statements.ddl import (
         PostgresPgPartmanCreateParentExpression,
         PostgresPgPartmanRunMaintenanceExpression,
         PostgresPgPartmanUpdateConfigExpression,
@@ -34,6 +34,21 @@ class PostgresPgPartmanMixin:
     Extension detection relies on self.is_extension_installed() and
     self.check_extension_feature(), which must be provided by the host class.
     """
+
+    #: No group-level master gate: the probe reports whether the extension is
+    #: installed on the connected server, while the formatter can spell the
+    #: statements on any PostgreSQL. Installation state must not refuse rendering.
+    __capability_gate__ = False
+
+    def validate_pg_partman_gate(self, expr: object) -> bool:
+        """One check: pg partman is available. Returns True or raises."""
+        from rhosocial.activerecord.backend.dialect.exceptions import (
+            UnsupportedFeatureError,
+        )
+
+        if not self.supports_pg_partman():
+            raise UnsupportedFeatureError(self.name, "pg partman")
+        return True
 
     def supports_pg_partman(self) -> bool:
         """Check if pg_partman extension is available.
@@ -76,6 +91,7 @@ class PostgresPgPartmanMixin:
         Returns:
             Tuple of (SELECT function_call SQL, params tuple).
         """
+
         from typing import List, Any
         from rhosocial.activerecord.backend.expression import QualifiedIdentifier
 
@@ -137,6 +153,7 @@ class PostgresPgPartmanMixin:
         Returns:
             Tuple of (SELECT function_call SQL, params tuple).
         """
+
         from rhosocial.activerecord.backend.expression import QualifiedIdentifier
         schema = expr.schema or "partman"
         function_name_sql, _ = QualifiedIdentifier(
@@ -167,6 +184,7 @@ class PostgresPgPartmanMixin:
         Raises:
             ValueError: If all config options are None (nothing to update).
         """
+
         from rhosocial.activerecord.backend.expression import QualifiedIdentifier
         assignments: List[str] = []
         params: List[Any] = []
@@ -219,6 +237,7 @@ class PostgresPgPartmanMixin:
         Returns:
             Tuple of (DELETE SQL, params tuple).
         """
+
         from rhosocial.activerecord.backend.expression import QualifiedIdentifier
         schema = expr.schema or "partman"
         config_table_sql, _ = QualifiedIdentifier(

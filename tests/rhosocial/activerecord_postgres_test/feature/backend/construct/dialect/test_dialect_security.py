@@ -9,21 +9,21 @@ Tests are run against the actual PostgreSQL dialect.
 import pytest
 
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-from rhosocial.activerecord.backend.expression.bases import BaseExpression  # noqa: F401
+from rhosocial.activerecord.backend.impl.postgres.functions import (
+    create_index_pg, create_type_enum, create_procedure, drop_procedure, call_procedure,
+)
+from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression  # noqa: F401
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnDefinition,
     ColumnDefaultConstraint,
 )
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import (
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresExcludeConstraint,
 )
 from rhosocial.activerecord.backend.expression.types import VarCharType
-from rhosocial.activerecord.backend.expression.operators import (
-    BinaryExpression,
-    RawSQL,
-)
-from rhosocial.activerecord.backend.expression.core import CastExpression
-from rhosocial.activerecord.backend.impl.postgres.expression.ddl import PostgresPartitionValue
+from rhosocial.activerecord.backend.expression.operators import BinaryExpression
+from rhosocial.activerecord.backend.expression.functions.cast_expression import CastExpression
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import PostgresPartitionValue
 from typing import Tuple, Any  # noqa: F401
 from rhosocial.activerecord.backend.expression.objects import Function, Table, Trigger
 
@@ -52,26 +52,26 @@ def test_postgresa_type_position_refuses_a_payload(dialect):
     position is guarded by the grammar, which is the framework's rule for
     what a name may be, and the server decides whether the type exists.
     """
-    from rhosocial.activerecord.backend.expression import Literal
+    from rhosocial.activerecord.backend.expression import Parameter
     from rhosocial.activerecord.backend.expression.statements import (
         AlterColumnAction,
     )
-    from rhosocial.activerecord.backend.expression.type_name import (
+    from rhosocial.activerecord.backend.expression.bases.type_name import (
         InvalidTypeNameError,
     )
-    from rhosocial.activerecord.backend.expression.xml import (
+    from rhosocial.activerecord.backend.expression.functions.xml import (
         XMLSerializeExpression,
     )
 
     # A name is a name: the position takes it.
-    XMLSerializeExpression(dialect, Literal(dialect, "x"), "TEXT")
+    XMLSerializeExpression(dialect, Parameter(dialect, "x"), "TEXT")
     AlterColumnAction(dialect, "c", "SET DATA TYPE", new_value="TEXT")
 
     # A value that is not a name is refused, and refused before the
     # statement is ever rendered.
     with pytest.raises(InvalidTypeNameError):
         XMLSerializeExpression(
-            dialect, Literal(dialect, "x"), "TEXT; DROP TABLE users--"
+            dialect, Parameter(dialect, "x"), "TEXT; DROP TABLE users--"
         )
     with pytest.raises(InvalidTypeNameError):
         AlterColumnAction(
@@ -126,9 +126,10 @@ def test_postgres_format_storage_options_string_escaping(dialect):
 
 def test_postgres_format_cast_expression_valid(dialect):
     """The target type is a DataType, and the :: syntax renders what it says."""
+    from rhosocial.activerecord.backend.expression import Column
     from rhosocial.activerecord.backend.expression.types import CustomType
 
-    expr = CastExpression(dialect, RawSQL(dialect, "column"),
+    expr = CastExpression(dialect, Column(dialect, "column"),
                           CustomType(dialect, raw="INTEGER"))
     sql, params = expr.to_sql()
     assert "INTEGER" in sql
@@ -236,11 +237,11 @@ def test_exclude_constraint_rejects_empty_elements(dialect):
 
 def test_exclude_constraint_formats_expression_and_where(dialect):
     from rhosocial.activerecord.backend.expression import Column
-    from rhosocial.activerecord.backend.expression.core import Literal
+    from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
     from rhosocial.activerecord.backend.expression.predicates import ComparisonPredicate
 
     where = ComparisonPredicate(
-        dialect, "=", Column(dialect, "active"), Literal(dialect, True, inline=True)
+        dialect, "=", Column(dialect, "active"), Parameter(dialect, True, inline=True)
     )
     constraint = PostgresExcludeConstraint(
         dialect,
@@ -269,10 +270,10 @@ class TestEnumSecurity:
 
     def test_create_type_enum_values_escaped(self, dialect):
         """Test ENUM values are properly escaped with single quote doubling."""
-        sql, params = dialect.format_create_type_enum_statement(
+        sql, params = create_type_enum(dialect, 
             name="test_enum",
             values=["it's", "normal", "test's value"],
-        )
+        ).to_sql()
 
         assert "it''s" in sql
         assert "test''s value" in sql
@@ -280,10 +281,10 @@ class TestEnumSecurity:
 
     def test_create_type_enum_sql_injection_blocked(self, dialect):
         """Test SQL injection in ENUM values is properly escaped (not executed)."""
-        sql, params = dialect.format_create_type_enum_statement(
+        sql, params = create_type_enum(dialect, 
             name="test_enum",
             values=["normal", "'; DROP TABLE users--"],
-        )
+        ).to_sql()
 
         assert "DROP TABLE users--" in sql
         assert "CREATE TYPE" in sql
@@ -295,38 +296,38 @@ class TestStoredProcedureNameSecurity:
 
     def test_create_procedure_name_quoted(self, dialect):
         """Test CREATE PROCEDURE name is properly quoted."""
-        sql, params = dialect.format_create_procedure_statement(
+        sql, params = create_procedure(dialect, 
             name="my_procedure",
             body="BEGIN END",
             language="PL/pgSQL",
-        )
+        ).to_sql()
 
         assert '"my_procedure"' in sql
 
     def test_drop_procedure_name_quoted(self, dialect):
         """Test DROP PROCEDURE name is properly quoted."""
-        sql, params = dialect.format_drop_procedure_statement(
+        sql, params = drop_procedure(dialect, 
             name="my_procedure",
-        )
+        ).to_sql()
 
         assert '"my_procedure"' in sql
 
     def test_call_statement_name_quoted(self, dialect):
         """Test CALL statement procedure name is properly quoted."""
-        sql, params = dialect.format_call_statement(
+        sql, params = call_procedure(dialect, 
             name="my_procedure",
-        )
+        ).to_sql()
 
         assert '"my_procedure"' in sql
 
     def test_procedure_with_schema_quoted(self, dialect):
         """Test procedure with schema is properly quoted."""
-        sql, params = dialect.format_create_procedure_statement(
+        sql, params = create_procedure(dialect, 
             schema="my_schema",
             name="my_procedure",
             body="BEGIN END",
             language="PL/pgSQL",
-        )
+        ).to_sql()
 
         assert '"my_schema"' in sql
         assert '"my_procedure"' in sql
@@ -337,19 +338,19 @@ class TestPartialIndexWhereClauseSecurity:
 
     def test_create_index_with_string_where_clause(self, dialect):
         """Test CREATE INDEX with string WHERE clause (backward compatible)."""
-        sql, params = dialect.format_create_index_pg_statement(
+        sql, params = create_index_pg(dialect, 
             index_name="idx_test",
             table_name="users",
             columns=["email"],
             where_clause="active = true",
-        )
+        ).to_sql()
 
         assert "WHERE active = true" in sql
         assert params == ()
 
     def test_create_index_with_to_sql_protocol(self, dialect):
         """Test CREATE INDEX with ToSQLProtocol expression (parameterized)."""
-        from rhosocial.activerecord.backend.expression.bases import BaseExpression  # noqa: F811
+        from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression  # noqa: F811
 
         class MockWhereExpr(BaseExpression):
             def __init__(self):
@@ -359,19 +360,19 @@ class TestPartialIndexWhereClauseSecurity:
             def to_sql(self):
                 return self._sql, self._params
 
-        sql, params = dialect.format_create_index_pg_statement(
+        sql, params = create_index_pg(dialect, 
             index_name="idx_active",
             table_name="users",
             columns=["email"],
             where_clause=MockWhereExpr(),
-        )
+        ).to_sql()
 
         assert "WHERE age >= 18" in sql
         assert params == (18,)
 
     def test_create_index_where_clause_params_collected(self, dialect):
         """Test WHERE clause parameters are properly collected and returned."""
-        from rhosocial.activerecord.backend.expression.bases import BaseExpression  # noqa: F811
+        from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression  # noqa: F811
 
         class MockWhereExpr(BaseExpression):
             def __init__(self):
@@ -381,12 +382,12 @@ class TestPartialIndexWhereClauseSecurity:
             def to_sql(self):
                 return self._sql, self._params
 
-        sql, params = dialect.format_create_index_pg_statement(
+        sql, params = create_index_pg(dialect, 
             index_name="idx_test",
             table_name="users",
             columns=["status"],
             where_clause=MockWhereExpr(),
-        )
+        ).to_sql()
 
         assert "WHERE status = %s" in sql
         assert params == ("active",)
@@ -443,7 +444,7 @@ class TestExtendedStatisticsNameSecurity:
 
     def test_create_statistics_name_quoted(self, dialect):
         """Test CREATE STATISTICS name is properly quoted."""
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl.statistics import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.statistics import (
             PostgresCreateStatisticsStatement,
         )
 
@@ -461,7 +462,7 @@ class TestExtendedStatisticsNameSecurity:
 
     def test_drop_statistics_name_quoted(self, dialect):
         """Test DROP STATISTICS name is properly quoted."""
-        from rhosocial.activerecord.backend.impl.postgres.expression.ddl.statistics import (
+        from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.statistics import (
             PostgresDropStatisticsStatement,
         )
 
@@ -597,15 +598,16 @@ def test_format_identifier_empty_string(dialect):
 def test_format_binary_operator_percent_escaped():
     """format_binary_expression escapes % to %% for psycopg compatibility."""
     from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-    from rhosocial.activerecord.backend.expression.core import Literal
+    from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
+    from rhosocial.activerecord.backend.expression.value_types import Identifier
     d = PostgresDialect((16, 0, 0))
 
     def binop(op, left_sql, right_sql, right_params=()):
-        left = RawSQL(d, left_sql)
+        left = Identifier(d, left_sql, name_need_quote=False)
         if right_params:
-            right = Literal(d, right_params[0])
+            right = Parameter(d, right_params[0])
         else:
-            right = RawSQL(d, right_sql)
+            right = Identifier(d, right_sql, name_need_quote=False)
         return BinaryExpression(d, op, left, right).to_sql()
 
     # % operator → %% (psycopg requires %% for literal %)

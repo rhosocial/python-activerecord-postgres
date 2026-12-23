@@ -79,7 +79,11 @@ from .xml import PostgresXMLAdapter
 from .uuid import PostgresUUIDAdapter
 
 # pgvector types
-from .pgvector import PostgresVectorAdapter
+from .pgvector import (
+    PostgresHalfvecAdapter,
+    PostgresSparsevecAdapter,
+    PostgresVectorAdapter,
+)
 
 # PostGIS types
 from .postgis import PostgresPostGISAdapter
@@ -91,6 +95,7 @@ from .hstore import PostgresHstoreAdapter
 from .neutral import (
     PostgresNeutralBitStringAdapter,
     PostgresNeutralGeometryAdapter,
+    PostgresNeutralIPAddressAdapter,
     PostgresNeutralMacAddressAdapter,
     PostgresNeutralRangeAdapter,
     PostgresNeutralVectorAdapter,
@@ -131,6 +136,8 @@ __all__ = [
     "PostgresUUIDAdapter",
     # pgvector types
     "PostgresVectorAdapter",
+    "PostgresHalfvecAdapter",
+    "PostgresSparsevecAdapter",
     # PostGIS types
     "PostgresPostGISAdapter",
     # hstore types
@@ -138,6 +145,7 @@ __all__ = [
     # Neutral value adapters
     "PostgresNeutralBitStringAdapter",
     "PostgresNeutralGeometryAdapter",
+    "PostgresNeutralIPAddressAdapter",
     "PostgresNeutralMacAddressAdapter",
     "PostgresNeutralRangeAdapter",
     "PostgresNeutralVectorAdapter",

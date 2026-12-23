@@ -1,0 +1,1 @@
+{"kind":"postgres_add_type_attribute_action","params":{"attribute_name":"attr","data_type":{"kind":"integer_type","params":{"unsigned":false,"spelling":"integer"}},"collation":null,"cascade":false,"restrict":false}}

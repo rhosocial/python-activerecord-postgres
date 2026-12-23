@@ -14,7 +14,7 @@ from typing import List, Tuple, TYPE_CHECKING
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
 if TYPE_CHECKING:
-    from ...expression.ddl.publication import (
+    from ...expression.statements.ddl.publication import (
         PostgresCreatePublicationStatement,
         PostgresCreateSubscriptionStatement,
         PostgresDropPublicationStatement,
@@ -26,8 +26,11 @@ class PostgresPublicationMixin:
     """PostgreSQL PUBLICATION / SUBSCRIPTION implementation."""
 
     # ------------------------------------------------------------------ #
-    # Capability switches
+    # Support switches
     # ------------------------------------------------------------------ #
+    #: Each member answers for itself; the group declares no master gate.
+    __capability_gate__ = False
+
     def supports_publication(self) -> bool:
         """CREATE/DROP PUBLICATION require PostgreSQL 10+."""
         return self.version_at_least((10, 0, 0))
