@@ -62,7 +62,7 @@ if TYPE_CHECKING:
 def to_tsvector(
     dialect: "SQLDialectBase",
     document: BaseExpression,
-    config: str = "english",
+    config: str | BaseExpression = "english",
 ) -> FunctionCall:
     """Generate SQL expression for PostgreSQL to_tsvector function.
 
@@ -82,7 +82,7 @@ def to_tsvector(
     """
     return FunctionCall(
         dialect, "to_tsvector",
-        Parameter(dialect, config),
+        config if isinstance(config, BaseExpression) else Parameter(dialect, config),
         document if isinstance(document, BaseExpression) else Parameter(dialect, document),
     )
 
