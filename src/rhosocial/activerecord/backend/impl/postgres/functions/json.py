@@ -21,6 +21,7 @@ from typing import Any, Dict, Optional, Union, TYPE_CHECKING
 from rhosocial.activerecord.backend.expression.functions import FunctionCall
 from rhosocial.activerecord.backend.expression.value_types import Parameter
 from rhosocial.activerecord.backend.expression.bases import BaseExpression
+from rhosocial.activerecord.backend.expression.operators import BinaryExpression
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
@@ -408,6 +409,28 @@ def create_jsonb_index(
     )
 
 
+def jsonb_get_text(
+    dialect: "SQLDialectBase",
+    document: BaseExpression,
+    key: str,
+) -> BinaryExpression:
+    """Generate SQL expression for JSONB text extraction (``->>``).
+
+    Args:
+        dialect: The SQL dialect instance
+        document: The JSONB expression or column
+        key: The object key read as text
+
+    Returns:
+        BinaryExpression for document ->> key
+    """
+    return BinaryExpression(
+        dialect, "->>",
+        document if isinstance(document, BaseExpression) else Parameter(dialect, document),
+        Parameter(dialect, key),
+    )
+
+
 __all__ = [
     "create_jsonb_index",
     "json_path_root",
@@ -419,4 +442,5 @@ __all__ = [
     "jsonb_path_query_first",
     "jsonb_path_exists",
     "jsonb_path_match",
+    "jsonb_get_text",
 ]

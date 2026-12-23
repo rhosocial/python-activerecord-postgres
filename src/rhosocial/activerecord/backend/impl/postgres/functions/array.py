@@ -18,6 +18,7 @@ from typing import Optional, Union, TYPE_CHECKING
 from rhosocial.activerecord.backend.expression.functions import FunctionCall
 from rhosocial.activerecord.backend.expression.value_types import Parameter
 from rhosocial.activerecord.backend.expression.bases import BaseExpression
+from rhosocial.activerecord.backend.expression.operators import BinaryExpression
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
@@ -509,6 +510,28 @@ def string_to_array(
     return FunctionCall(dialect, "string_to_array", *args)
 
 
+def array_overlaps(
+    dialect: "SQLDialectBase",
+    left: BaseExpression,
+    right: BaseExpression,
+) -> BinaryExpression:
+    """Generate SQL expression for the array overlap operator (``&&``).
+
+    Args:
+        dialect: The SQL dialect instance
+        left: First array expression
+        right: Second array expression
+
+    Returns:
+        BinaryExpression for left && right
+    """
+    return BinaryExpression(
+        dialect, "&&",
+        left if isinstance(left, BaseExpression) else Parameter(dialect, left),
+        right if isinstance(right, BaseExpression) else Parameter(dialect, right),
+    )
+
+
 __all__ = [
     "array_agg",
     "array_append",
@@ -528,4 +551,5 @@ __all__ = [
     "unnest",
     "array_agg_distinct",
     "string_to_array",
+    "array_overlaps",
 ]
