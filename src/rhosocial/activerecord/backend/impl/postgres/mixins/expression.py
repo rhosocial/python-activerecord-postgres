@@ -24,6 +24,9 @@ def _escape_psycopg_operator(operator: str) -> str:
     return operator.replace("%", "%%") if "%" in operator else operator
 
 
+from rhosocial.activerecord.backend.expression.operators import BinaryExpression
+
+
 class PostgresExpressionMixin:
     """PostgreSQL-specific expression formatting."""
 
@@ -62,6 +65,11 @@ class PostgresExpressionMixin:
         # concatenates. Interpolating it would have produced
         # `col::IntegerType()` instead of `col::INTEGER`.
         type_sql, _ = expr.target_type.to_sql()
+        # :: binds tighter than any operator, so a compound operand must be
+        # parenthesised: `col ->> %s::timestamptz` would cast the key, not the
+        # extracted value.
+        if isinstance(expr.expression, BinaryExpression):
+            expr_sql = f"({expr_sql})"
         sql = f"{expr_sql}::{type_sql}"
         if expr.alias:
             sql = f"{sql} AS {self.format_identifier(expr.alias)}"
