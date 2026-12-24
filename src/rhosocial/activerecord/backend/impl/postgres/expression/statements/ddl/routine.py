@@ -202,8 +202,14 @@ class PostgresFunctionSecurity(str, Enum):
                 f"Unsupported function security {value!r}; expected DEFINER or INVOKER"
             )
         candidate = " ".join(value.strip().upper().split())
-        if candidate.startswith("SECURITY "):
-            candidate = candidate[len("SECURITY ") :]
+        words = candidate.split(" ")
+        if len(words) == 2 and words[0] == "SECURITY":
+            words = words[1:]
+        if len(words) != 1:
+            raise ValueError(
+                f"Unsupported function security {value!r}; expected DEFINER or INVOKER"
+            )
+        candidate = words[0]
         try:
             return cls(candidate)
         except ValueError:
