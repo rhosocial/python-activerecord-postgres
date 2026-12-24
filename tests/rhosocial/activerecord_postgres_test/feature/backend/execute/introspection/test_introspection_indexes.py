@@ -562,9 +562,6 @@ class TestIndexShapeLive:
         )
         backend.execute("CREATE INDEX ix_shape_expr ON ix_shape_probe (lower(b))")
         backend.execute(
-            "CREATE INDEX ix_shape_include ON ix_shape_probe (a) INCLUDE (b, tag)"
-        )
-        backend.execute(
             "CREATE INDEX ix_shape_partial ON ix_shape_probe (c) WHERE c > 0"
         )
         backend.introspector.clear_cache()
@@ -592,9 +589,31 @@ class TestIndexShapeLive:
             assert expression.columns[0].expression == "lower(b)"
             assert expression.columns[0].is_included is False
 
+            partial = indexes["ix_shape_partial"]
+            assert partial.filter_condition is not None
+            assert [column.name for column in partial.columns] == ["c"]
+        finally:
+            backend.introspector.clear_cache()
+            backend.execute("DROP TABLE IF EXISTS ix_shape_probe CASCADE")
+            backend.introspector.clear_cache()
+
+    def test_include_columns_need_postgres_11(self, backend_with_tables):
+        """INCLUDE arrived with PostgreSQL 11; older servers cannot build one."""
+        backend = backend_with_tables
+        dialect = backend.dialect
+        version = dialect.version_or_none
+        if version is None or version < (11, 0, 0):
+            pytest.skip("PostgreSQL 11 added INCLUDE; this server has no such index shape")
+        backend.execute("DROP TABLE IF EXISTS ix_shape_include_probe CASCADE")
+        backend.execute("CREATE TABLE ix_shape_include_probe (a integer, b text, tag text)")
+        backend.execute(
+            "CREATE INDEX ix_shape_include ON ix_shape_include_probe (a) INCLUDE (b, tag)"
+        )
+        backend.introspector.clear_cache()
+        try:
+            include = backend.introspector.list_indexes("ix_shape_include_probe")[0]
             # indnkeyatts is 1 and indnatts is 3: the two trailing names are
             # INCLUDE columns, and their positions follow the key.
-            include = indexes["ix_shape_include"]
             assert [column.name for column in include.columns] == ["a", "b", "tag"]
             assert [column.is_included for column in include.columns] == [
                 False,
@@ -603,11 +622,7 @@ class TestIndexShapeLive:
             ]
             assert [column.ordinal_position for column in include.columns] == [1, 2, 3]
             assert include.columns[1].is_nulls_first is None
-
-            partial = indexes["ix_shape_partial"]
-            assert partial.filter_condition is not None
-            assert [column.name for column in partial.columns] == ["c"]
         finally:
             backend.introspector.clear_cache()
-            backend.execute("DROP TABLE IF EXISTS ix_shape_probe CASCADE")
+            backend.execute("DROP TABLE IF EXISTS ix_shape_include_probe CASCADE")
             backend.introspector.clear_cache()
