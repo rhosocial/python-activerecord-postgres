@@ -13,7 +13,7 @@ Version Requirements:
 
 from typing import Optional, TYPE_CHECKING
 
-from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
+from rhosocial.activerecord.backend.expression.statements.executable import DDLStatement
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
@@ -25,7 +25,7 @@ __all__ = [
 ]
 
 
-class PostgresCreateExtensionStatement(BaseExpression):
+class PostgresCreateExtensionStatement(DDLStatement):
     """PostgreSQL CREATE EXTENSION statement expression.
 
     Installs a PostgreSQL extension into the database.
@@ -81,7 +81,7 @@ class PostgresCreateExtensionStatement(BaseExpression):
         return "format_create_extension_statement"
 
 
-class PostgresDropExtensionStatement(BaseExpression):
+class PostgresDropExtensionStatement(DDLStatement):
     """PostgreSQL DROP EXTENSION statement expression.
 
     Removes an extension from the database.

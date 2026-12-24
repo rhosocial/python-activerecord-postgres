@@ -47,7 +47,7 @@ construction, rendered as ``SET search_path = "a", "b"``.
 from enum import Enum
 from typing import List, Optional, Sequence, Tuple, Union, TYPE_CHECKING
 
-from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
+from rhosocial.activerecord.backend.expression.statements.executable import DDLStatement
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
@@ -218,7 +218,7 @@ class PostgresFunctionSecurity(str, Enum):
             ) from None
 
 
-class PostgresCreateFunctionDdlStatement(BaseExpression):
+class PostgresCreateFunctionDdlStatement(DDLStatement):
     """PostgreSQL CREATE FUNCTION statement expression.
 
     Attributes:
@@ -357,7 +357,7 @@ class PostgresCreateFunctionDdlStatement(BaseExpression):
         return "format_create_function_ddl_statement"
 
 
-class PostgresDropFunctionDdlStatement(BaseExpression):
+class PostgresDropFunctionDdlStatement(DDLStatement):
     """PostgreSQL DROP FUNCTION statement expression.
 
     Attributes:
@@ -396,7 +396,7 @@ class PostgresDropFunctionDdlStatement(BaseExpression):
         return "format_drop_function_ddl_statement"
 
 
-class PostgresCreateAggregateDdlStatement(BaseExpression):
+class PostgresCreateAggregateDdlStatement(DDLStatement):
     """PostgreSQL CREATE AGGREGATE statement expression (minimal).
 
     Attributes:
@@ -433,7 +433,7 @@ class PostgresCreateAggregateDdlStatement(BaseExpression):
         return "format_create_aggregate_ddl_statement"
 
 
-class PostgresDropAggregateDdlStatement(BaseExpression):
+class PostgresDropAggregateDdlStatement(DDLStatement):
     """PostgreSQL DROP AGGREGATE statement expression.
 
     Attributes:

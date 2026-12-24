@@ -24,20 +24,28 @@ from rhosocial.activerecord.backend.expression.objects import Function, Index, T
 from rhosocial.activerecord.backend.expression.statements import (
     CreateFulltextIndexStatement,
     CreateIndexStatement,
+    DDLStatement,
+    Executable,
     TriggerEvent,
     TriggerTiming,
 )
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
 from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
+    PostgresCreateAggregateDdlStatement,
+    PostgresCreateExtensionStatement,
     PostgresCreateFunctionDdlStatement,
     PostgresCreateIndexExpression,
     PostgresCreateTriggerStatement,
+    PostgresDropAggregateDdlStatement,
+    PostgresDropExtensionStatement,
+    PostgresDropFunctionDdlStatement,
     PostgresDropTriggerStatement,
     PostgresFunctionNullInput,
     PostgresFunctionParallel,
     PostgresFunctionSecurity,
     PostgresFunctionVolatility,
 )
+from rhosocial.activerecord.backend.schema import StatementType
 
 
 @pytest.fixture
@@ -473,3 +481,35 @@ class TestTriggerLifecycle:
         assert PostgresDialect((13, 0, 0)).supports_trigger_or_replace() is False
         assert PostgresDialect((14, 0, 0)).supports_trigger_or_replace() is True
         assert PostgresDialect((18, 0, 0)).supports_trigger_or_replace() is True
+
+
+class TestDdlStatementFamily:
+    """A standalone statement satisfies ``Executable``; a clause does not.
+
+    The named-expression CLI runs an expression because the operator named it,
+    and it can only do that when the node reports a statement type. The
+    PostgreSQL-owned nodes in this module are statements, so they declare the
+    DDL family instead of staying bare expressions the CLI reports as clauses.
+    """
+
+    def test_routine_statements_are_executable_ddl(self, dialect):
+        nodes = (
+            PostgresCreateFunctionDdlStatement(dialect, "f", "integer", "SELECT 1;"),
+            PostgresDropFunctionDdlStatement(dialect, "f"),
+            PostgresCreateAggregateDdlStatement(dialect, "a", "f", "integer"),
+            PostgresDropAggregateDdlStatement(dialect, "a", "integer"),
+        )
+        for node in nodes:
+            assert isinstance(node, DDLStatement), type(node).__name__
+            assert isinstance(node, Executable), type(node).__name__
+            assert node.statement_type is StatementType.DDL, type(node).__name__
+
+    def test_extension_statements_are_executable_ddl(self, dialect):
+        nodes = (
+            PostgresCreateExtensionStatement(dialect, "pg_trgm"),
+            PostgresDropExtensionStatement(dialect, "pg_trgm"),
+        )
+        for node in nodes:
+            assert isinstance(node, DDLStatement), type(node).__name__
+            assert isinstance(node, Executable), type(node).__name__
+            assert node.statement_type is StatementType.DDL, type(node).__name__
