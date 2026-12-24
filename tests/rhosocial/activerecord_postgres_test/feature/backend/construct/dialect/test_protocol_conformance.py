@@ -291,6 +291,10 @@ class TestDialectProtocolConformance:
 # ever satisfies one by accident, the negative test fails and forces a
 # conscious decision (move to POSTGRES_PROTOCOLS or revert).
 POSTGRES_NOT_IMPLEMENTED = [
+    # The ``INSERT OR IGNORE/REPLACE`` spellings are SQLite's; Postgres spells
+    # the same intent through ON CONFLICT, and the core node refuses the
+    # modifier rather than rendering a plain INSERT.
+    dialect_protocols.InsertOrClauseSupport,
     # --- Intentional non-support ---
     # PIVOT is not a PostgreSQL statement form. A dialect that reports support
     # has to render one, and nothing here does.
