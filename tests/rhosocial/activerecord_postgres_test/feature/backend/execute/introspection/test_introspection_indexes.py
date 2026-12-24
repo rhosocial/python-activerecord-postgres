@@ -92,6 +92,14 @@ class TestIndexStatementShape:
         assert 'ix.indnkeyatts AS "key_column_count"' in sql
         assert 'ix.indnatts AS "column_count"' in sql
 
+    def test_pre_include_server_omits_the_key_count(self):
+        # ``indnkeyatts`` arrived with INCLUDE in PostgreSQL 11; asking a 9/10
+        # server for it fails the whole statement with ``column does not exist``.
+        for version in ((9, 6, 0), (10, 0, 0)):
+            sql, _ = _index_sql(version=version)
+            assert "indnkeyatts" not in sql, version
+            assert 'ix.indnatts AS "column_count"' in sql, version
+
     def test_positions_drive_the_rows_not_the_attribute_join(self):
         sql, _ = _index_sql()
         # A correlated generate_series would need LATERAL; the uncorrelated

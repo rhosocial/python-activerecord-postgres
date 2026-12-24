@@ -1231,28 +1231,39 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             self._catalog_column("indpred", "ix", alias="filter_condition"),
             self._catalog_column("indisvalid", "ix", alias="is_valid"),
             self._catalog_column("indisready", "ix", alias="is_ready"),
-            self._catalog_column("indnkeyatts", "ix", alias="key_column_count"),
-            self._catalog_column("indnatts", "ix", alias="column_count"),
-            option_element,
-            CaseExpression(
-                self,
-                cases=[
-                    (
-                        ComparisonPredicate(
-                            self, "eq", key_element, self._catalog_literal(0)
-                        ),
-                        FunctionCall(
-                            self,
-                            "pg_catalog.pg_get_indexdef",
-                            self._catalog_column("indexrelid", "ix"),
-                            position,
-                            self._catalog_literal(True),
-                        ),
-                    )
-                ],
-                alias="expression",
-            ),
         ]
+        #: ``indnkeyatts`` arrived with INCLUDE in PostgreSQL 11. Before it every
+        #: attribute is a key attribute, so the key count *is* the attribute
+        #: count; omitting the projection leaves the parser's ``key_count``
+        #: unknown, which marks every position as a key and none as included.
+        if self.version_at_least((11, 0, 0)):
+            projection.append(
+                self._catalog_column("indnkeyatts", "ix", alias="key_column_count")
+            )
+        projection.extend(
+            [
+                self._catalog_column("indnatts", "ix", alias="column_count"),
+                option_element,
+                CaseExpression(
+                    self,
+                    cases=[
+                        (
+                            ComparisonPredicate(
+                                self, "eq", key_element, self._catalog_literal(0)
+                            ),
+                            FunctionCall(
+                                self,
+                                "pg_catalog.pg_get_indexdef",
+                                self._catalog_column("indexrelid", "ix"),
+                                position,
+                                self._catalog_literal(True),
+                            ),
+                        )
+                    ],
+                    alias="expression",
+                ),
+            ]
+        )
 
         # The join chain is the order the concatenated FROM clause wrote, so the
         # rendered statement reads the same way from left to right.
