@@ -169,10 +169,12 @@ def _parse_json_plan(raw_rows: List[Any]) -> Any:
 def _json_plan(backend: Any, statement: Any) -> Any:
     """Run ``EXPLAIN (FORMAT JSON)`` built by the expression/dialect system.
 
-    ``backend.explain()`` is used for text plans, but its result wrapper coerces
-    each plan row to ``str`` and therefore cannot carry a JSON document. For the
-    JSON plan we render the very same ``ExplainStatement`` through the dialect
-    and pass ``*expr.to_sql()`` to ``fetch_all`` -- no SQL string is hand-built.
+    ``backend.explain()`` is used for text plans; its result wrapper now also
+    carries a JSON document as a typed plan tree, but the helpers here read the
+    raw document directly so the deep tests assert the server's own plan shape
+    without depending on the wrapper's model. For the JSON plan we render the
+    very same ``ExplainStatement`` through the dialect and pass
+    ``*expr.to_sql()`` to ``fetch_all`` -- no SQL string is hand-built.
     """
     expr = _explain_expr(
         backend.dialect,
@@ -396,6 +398,28 @@ class TestPostgresExplainResultInterpretation:
         assert result.is_full_scan is True
         assert result.is_index_used is False
 
+    def test_explain_api_parses_a_format_json_plan(self, indexed_backend):
+        """``backend.explain()`` carries the JSON document as a typed plan tree.
+
+        Before the format-aware parser this call raised a pydantic
+        ``ValidationError``: the ``QUERY PLAN`` cell of ``FORMAT JSON`` is a
+        list, not a string.  This test is the live companion of the offline
+        JSON fixtures in ``test_postgres_explain_analysis_unit.py``.
+        """
+        dialect = indexed_backend.dialect
+        if not dialect.supports_explain_format_json():
+            pytest.skip("dialect does not support EXPLAIN FORMAT JSON")
+        result = indexed_backend.explain(
+            _simple_query(dialect), ExplainOptions(format=ExplainFormat.JSON)
+        )
+        assert isinstance(result, PostgresExplainResult)
+        assert result.plan is not None
+        assert result.plan.node_type == "Seq Scan"
+        assert result.plan.relation_name == _EVENTS_TABLE
+        assert result.rows == []
+        assert result.analyze_index_usage() == "full_scan"
+        assert result.heap_fetches is None
+
     def test_json_plan_exposes_plan_and_node_type(self, indexed_backend):
         dialect = indexed_backend.dialect
         if not dialect.supports_explain_format_json():
@@ -448,6 +472,23 @@ class TestAsyncPostgresExplainResultInterpretation:
         assert result.rows
         assert "SEQ SCAN" in _combined_text(result)
         assert result.is_full_scan is True
+
+    @pytest.mark.asyncio
+    async def test_explain_api_parses_a_format_json_plan(self, async_indexed_backend):
+        """Async mirror: the JSON document becomes the same typed plan tree."""
+        dialect = async_indexed_backend.dialect
+        if not dialect.supports_explain_format_json():
+            pytest.skip("dialect does not support EXPLAIN FORMAT JSON")
+        result = await async_indexed_backend.explain(
+            _simple_query(dialect), ExplainOptions(format=ExplainFormat.JSON)
+        )
+        assert isinstance(result, PostgresExplainResult)
+        assert result.plan is not None
+        assert result.plan.node_type == "Seq Scan"
+        assert result.plan.relation_name == _EVENTS_TABLE
+        assert result.rows == []
+        assert result.analyze_index_usage() == "full_scan"
+        assert result.heap_fetches is None
 
     @pytest.mark.asyncio
     async def test_json_plan_exposes_node_type(self, async_indexed_backend):

@@ -519,10 +519,16 @@ class PostgresBackendMixin(
         return False
 
     def _parse_explain_result(self, raw_rows, sql, duration):
-        """Return a typed :class:`PostgresExplainResult` for PostgreSQL EXPLAIN output."""
-        from ..explain import PostgresExplainResult, PostgresExplainPlanLine
-        rows = [PostgresExplainPlanLine(line=r.get("QUERY PLAN", "")) for r in raw_rows]
-        return PostgresExplainResult(raw_rows=raw_rows, sql=sql, duration=duration, rows=rows)
+        """Return a typed :class:`PostgresExplainResult` for PostgreSQL EXPLAIN output.
+
+        The shape of the ``QUERY PLAN`` cell decides how it is read: a JSON
+        document becomes the structured plan, anything else is kept as text
+        lines.  Sync and async backends share this method through the mixin,
+        so both parse identically.
+        """
+        from ..explain import PostgresExplainResult
+
+        return PostgresExplainResult.from_raw_rows(raw_rows=raw_rows, sql=sql, duration=duration)
 
 
 class PostgresConcurrencyMixin:
