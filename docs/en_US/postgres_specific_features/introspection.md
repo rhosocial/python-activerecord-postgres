@@ -9,7 +9,7 @@ The PostgreSQL introspection system is accessible via `backend.introspector` and
 - **Database Information**: Name, version, encoding, database size
 - **Table Information**: Table list, table details (including materialized views, partitioned tables, foreign tables)
 - **Column Information**: Column name, data type, nullability, default value
-- **Index Information**: Index name, columns, uniqueness, index type (BTREE, GIN, GiST, etc.)
+- **Index Information**: Index name, columns, uniqueness, index type (BTREE, GIN, GiST, etc.), key vs INCLUDE entries, expression keys, per-column ordering, visibility and the partial-index predicate
 - **Foreign Key Information**: Referenced table, column mapping, update/delete actions
 - **View Information**: View definition SQL
 - **Trigger Information**: Trigger event, execution timing
@@ -171,8 +171,17 @@ for idx in indexes:
     idx_type = idx.index_type.value if idx.index_type else "BTREE"
     unique = "UNIQUE " if idx.is_unique else ""
     primary = "PRIMARY " if idx.is_primary else ""
-    print(f"{primary}{unique}Index: {idx.name} ({idx_type})")
+    visible = "" if idx.is_visible else " [INVISIBLE]"
+    print(f"{primary}{unique}Index: {idx.name} ({idx_type}){visible}")
+    if idx.filter_condition:
+        print(f"  partial: {idx.filter_condition}")
     for col in idx.columns:
+        if col.is_included:
+            print(f"  - INCLUDE {col.name}")
+            continue
+        if col.expression is not None:
+            print(f"  - expression: {col.expression}")
+            continue
         desc = "DESC" if col.is_descending else "ASC"
         nulls = ""
         if col.is_nulls_first is not None:
@@ -288,6 +297,60 @@ has no `SPGIST` or `BRIN` member, so the parser maps the catalogue's `spgist`
 to `IndexType.GIST` and `brin` to `IndexType.BTREE`; the value in the listing is
 a core enum member, not the `amname` spelling.
 
+### Index Keys, INCLUDE Columns and Expression Keys
+
+`pg_index` stores an index's shape in three places, and `list_indexes` reads all
+of them. The statement returns one row per index *position* -- `indkey` and
+`indoption` are read position by position -- so a row carries the key/include
+split, the ordering bits and the expression text beside the column it describes.
+
+| Catalogue fact | Reported as |
+|---|---|
+| `indkey` position up to `indnkeyatts` | key column: `name` is the column's `attname`, `is_included=False` |
+| `indkey` position beyond `indnkeyatts` | INCLUDE column: `is_included=True`, position kept after the keys |
+| `indkey` entry `0` | expression key: `name=""` and `expression` carries the expression text |
+| `indoption` bit 0 | `is_descending` |
+| `indoption` bit 1 | `is_nulls_first` (btree only) |
+| `indisvalid AND indisready` | `is_visible` |
+| `indpred` | `filter_condition` on a partial index |
+
+An expression key would disappear from the listing if the column list were
+joined by attribute number: `pg_attribute` has no row with `attnum = 0`, and
+`attnum = ANY(indkey)` matches nothing for that entry. The statement walks
+positions instead, and the name of each plain key comes from a correlated
+scalar subquery on `pg_attribute`, so an expression entry is reported rather
+than lost. Its `name` is empty on purpose: an expression alias is not a column
+name and cannot be matched as one, while `expression` holds what
+`pg_get_indexdef(indexrelid, position, true)` returns for that position.
+
+INCLUDE columns are leaf-only copies. They can satisfy output references but do
+not join the key or its ordering, which is why they carry `is_included=True`,
+keep their catalogue position after the keys, and report no ordering.
+
+`prefix_length` is always `None` on PostgreSQL: there are no prefix indexes.
+`text_pattern_ops` is an operator class and GiST / SP-GiST / BRIN are access
+methods; neither stores a truncated key, so the whole value is indexed.
+
+### Index Visibility and Partial Predicates
+
+`is_visible` is `indisvalid AND indisready`, and both flags are read: the planner
+only uses an index that is valid and ready. A failed `CREATE INDEX
+CONCURRENTLY` leaves a ready but invalid index behind, so it lists with
+`is_visible=False` and the index still has a static shape. `filter_condition`
+carries the partial index's predicate as `pg_index.indpred` stores it, and stays
+`None` for a full index.
+
+### Coverage Analysis on PostgreSQL
+
+Because the shape is complete, core's static index-coverage analysis
+(`IndexCoverageAnalyzer`) works on PostgreSQL metadata. Key entries cover
+predicate, join, order and group references; `INCLUDE` entries cover output
+references only; an expression key or a partial predicate makes the verdict
+`UNKNOWN` rather than a guess, because the stored value or the predicate
+implication cannot be proved from static metadata. `is_visible=False` does not
+change the shape-based verdict, and the report's `reason` says the optimizer
+will not choose the index on its own.
+
 ### Trigger Events
 
 PostgreSQL triggers support multiple events:
@@ -309,7 +372,11 @@ for trigger in triggers:
 
 ### NULLS Ordering
 
-PostgreSQL indexes support NULLS FIRST/LAST:
+PostgreSQL indexes support NULLS FIRST/LAST, and the ordering is a btree option
+only. Both bits are decoded for a btree key (`indoption` bit 0 is DESC and bit
+1 is NULLS FIRST); for another access method, and for an INCLUDE entry, the
+ordering is not a fact the catalogue holds, so `is_nulls_first` is `None` there
+rather than an invented value.
 
 ```python
 indexes = backend.introspector.list_indexes("users")

@@ -3,14 +3,265 @@
 Tests for PostgreSQL index introspection functionality.
 
 This module tests the list_indexes and get_index_info methods for retrieving index metadata.
+
+The parser half runs offline from synthetic catalogue rows: the statement
+resolves one row per index position, so a row carries the key/include split,
+the per-column ``indoption`` bits, the expression text and the validity flags
+beside the column it describes. The live half builds the shapes PostgreSQL
+offers -- DESC/NULLS FIRST, INCLUDE, expression, partial -- and reads them back
+through the real catalogue.
 """
+
+from types import SimpleNamespace
 
 import pytest
 
+from rhosocial.activerecord.backend.expression.introspection import (
+    IndexInfoQueryStatement,
+)
+from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
+from rhosocial.activerecord.backend.impl.postgres.introspection.introspector import (
+    PostgreSQLIntrospectorMixin,
+)
 from rhosocial.activerecord.backend.introspection.types import (
+    IndexColumnInfo,
     IndexInfo,
     IndexType,
 )
+
+
+class _FakeBackend:
+    """The introspector's own dependency, without a connection."""
+
+    def __init__(self, dialect, database="app"):
+        self.dialect = dialect
+        self._cached_version = None
+        self.config = SimpleNamespace(
+            database=database,
+            default_schema="public",
+            search_path=None,
+        )
+
+    def get_cached_server_version(self):
+        return self._cached_version
+
+
+class _ParsingIntrospector(PostgreSQLIntrospectorMixin):
+    """An introspector with no executor: parsing never asks for one."""
+
+    def __init__(self, backend):
+        self._backend = backend
+
+
+def _parser(version=(17, 0, 0)):
+    return _ParsingIntrospector(_FakeBackend(PostgresDialect(version=version)))
+
+
+def _index_sql(version=(17, 0, 0), schema="public", table="users"):
+    return IndexInfoQueryStatement(
+        PostgresDialect(version=version), table, schema=schema
+    ).to_sql()
+
+
+def _row(index_name, position, column_name, option=0, **overrides):
+    """One catalogue row: a key column unless the caller says otherwise."""
+    row = {
+        "index_name": index_name,
+        "column_name": column_name,
+        "column_position": position,
+        "is_unique": False,
+        "is_primary": False,
+        "index_type": "btree",
+        "filter_condition": None,
+        "is_valid": True,
+        "is_ready": True,
+        "key_column_count": 1,
+        "column_count": 1,
+        "indoption": option,
+        "expression": None,
+    }
+    row.update(overrides)
+    return row
+
+
+class TestIndexStatementShape:
+    """The statement must read what the parser keys on."""
+
+    def test_key_and_include_counts_are_projected(self):
+        sql, _ = _index_sql()
+        assert 'ix.indnkeyatts AS "key_column_count"' in sql
+        assert 'ix.indnatts AS "column_count"' in sql
+
+    def test_positions_drive_the_rows_not_the_attribute_join(self):
+        sql, _ = _index_sql()
+        # A correlated generate_series would need LATERAL; the uncorrelated
+        # range filtered by indnatts is the plain cross join that replaces it.
+        assert 'GENERATE_SERIES(1, 32) AS "s"("pos")' in sql
+        assert "s.pos <= ix.indnatts" in sql
+        assert "ANY (ix.indkey)" not in sql
+
+    def test_expression_text_comes_from_the_catalogue_per_column(self):
+        sql, _ = _index_sql()
+        assert "pg_get_indexdef" in sql.lower()
+        assert "ix.indkey[s.pos - 1]" in sql
+        # The projection is the expression key; a plain column reads NULL.
+        assert "CASE WHEN" in sql
+
+    def test_option_bits_and_visibility_are_projected(self):
+        sql, _ = _index_sql()
+        assert "ix.indoption[s.pos - 1]" in sql
+        assert 'ix.indisvalid AS "is_valid"' in sql
+        assert 'ix.indisready AS "is_ready"' in sql
+        assert 'ix.indpred AS "filter_condition"' in sql
+
+    def test_the_statement_still_binds_only_schema_and_table(self):
+        _, params = _index_sql(schema="public", table="users")
+        assert params == ("public", "users")
+
+
+class TestIndexShapeParsing:
+    """Each catalogue shape, parsed from the rows the statement returns."""
+
+    def test_a_plain_btree_index_is_one_ascending_key(self):
+        index = _parser().parse_indexes(
+            [_row("idx_users_email", 1, "email", index_type="btree")],
+            "users",
+            "public",
+        )[0]
+
+        assert index.index_type == IndexType.BTREE
+        assert index.filter_condition is None
+        assert index.is_visible is True
+        assert len(index.columns) == 1
+        column = index.columns[0]
+        assert isinstance(column, IndexColumnInfo)
+        assert column.name == "email"
+        assert column.ordinal_position == 1
+        assert column.is_descending is False
+        # ASC means NULLS LAST on btree; the bit is read, not defaulted.
+        assert column.is_nulls_first is False
+        assert column.expression is None
+        assert column.is_included is False
+        # PostgreSQL has no prefix indexes: the whole value is indexed.
+        assert column.prefix_length is None
+
+    def test_desc_nulls_first_is_decoded_from_indoption(self):
+        index = _parser().parse_indexes(
+            [
+                _row("idx_users_name_age", 1, "name", option=0, key_column_count=2,
+                     column_count=2),
+                _row("idx_users_name_age", 2, "age", option=3, key_column_count=2,
+                     column_count=2),
+            ],
+            "users",
+            "public",
+        )[0]
+
+        assert [column.name for column in index.columns] == ["name", "age"]
+        assert index.columns[0].is_descending is False
+        assert index.columns[0].is_nulls_first is False
+        # 3 = DESC (bit 0) | NULLS FIRST (bit 1).
+        assert index.columns[1].is_descending is True
+        assert index.columns[1].is_nulls_first is True
+
+    def test_include_columns_are_leaf_copies_after_the_keys(self):
+        index = _parser().parse_indexes(
+            [
+                _row("idx_users_email_cover", 1, "email", key_column_count=1,
+                     column_count=3),
+                _row("idx_users_email_cover", 2, "name", option=None,
+                     key_column_count=1, column_count=3),
+                _row("idx_users_email_cover", 3, "age", option=None,
+                     key_column_count=1, column_count=3),
+            ],
+            "users",
+            "public",
+        )[0]
+
+        keys = [column for column in index.columns if not column.is_included]
+        included = [column for column in index.columns if column.is_included]
+        assert [column.name for column in keys] == ["email"]
+        assert [column.name for column in included] == ["name", "age"]
+        # indoption has no element for an INCLUDE position, so there is no
+        # ordering to report -- None, never a made-up False.
+        for column in included:
+            assert column.is_nulls_first is None
+            assert column.is_descending is False
+
+    def test_include_entries_follow_the_keys_whatever_the_row_order(self):
+        index = _parser().parse_indexes(
+            [
+                _row("idx_cover", 3, "tag", option=None, key_column_count=1,
+                     column_count=3),
+                _row("idx_cover", 1, "a", key_column_count=1, column_count=3),
+                _row("idx_cover", 2, "b", option=None, key_column_count=1,
+                     column_count=3),
+            ],
+            "users",
+            "public",
+        )[0]
+
+        assert [column.name for column in index.columns] == ["a", "b", "tag"]
+        assert [column.is_included for column in index.columns] == [False, True, True]
+        assert [column.ordinal_position for column in index.columns] == [1, 2, 3]
+
+    def test_a_pure_expression_index_is_reported_not_dropped(self):
+        index = _parser().parse_indexes(
+            [
+                _row("idx_users_lower_name", 1, None, expression="lower(name)",
+                     key_column_count=1, column_count=1),
+            ],
+            "users",
+            "public",
+        )[0]
+
+        assert len(index.columns) == 1
+        column = index.columns[0]
+        # An expression alias in name would read as a column that is not there.
+        assert column.name == ""
+        assert column.expression == "lower(name)"
+        assert column.is_included is False
+        assert column.ordinal_position == 1
+
+    def test_a_partial_index_keeps_its_predicate(self):
+        index = _parser().parse_indexes(
+            [
+                _row("idx_users_active", 1, "email",
+                     filter_condition="(active = true)"),
+            ],
+            "users",
+            "public",
+        )[0]
+
+        assert index.filter_condition == "(active = true)"
+
+    def test_an_invalid_or_unready_index_is_invisible(self):
+        invalid = _parser().parse_indexes(
+            [_row("idx_users_email", 1, "email", is_valid=False)],
+            "users",
+            "public",
+        )[0]
+        assert invalid.is_visible is False
+
+        unready = _parser().parse_indexes(
+            [_row("idx_users_email", 1, "email", is_ready=False)],
+            "users",
+            "public",
+        )[0]
+        assert unready.is_visible is False
+
+    def test_a_non_btree_method_reports_no_nulls_ordering(self):
+        # DESC and NULLS FIRST are btree options. A GIN key has an indoption
+        # element, but reading it as ordering would invent a fact.
+        index = _parser().parse_indexes(
+            [_row("idx_events_payload", 1, "payload", index_type="gin", option=0)],
+            "events",
+            "public",
+        )[0]
+
+        assert index.index_type == IndexType.GIN
+        assert index.columns[0].is_nulls_first is None
+        assert index.columns[0].is_descending is False
 
 
 class TestListIndexes:
@@ -286,3 +537,69 @@ class TestAsyncIndexIntrospection:
 
         # Should return the same cached list
         assert indexes1 is indexes2
+
+
+class TestIndexShapeLive:
+    """The shapes the statement reports, read back from a real catalogue."""
+
+    def test_key_include_expression_and_partial_shapes(self, backend_with_tables):
+        backend = backend_with_tables
+        backend.execute("DROP TABLE IF EXISTS ix_shape_probe CASCADE")
+        backend.execute(
+            "CREATE TABLE ix_shape_probe (id integer, a integer, b text, c integer, tag text)"
+        )
+        backend.execute("CREATE INDEX ix_shape_plain ON ix_shape_probe (a)")
+        backend.execute(
+            "CREATE INDEX ix_shape_composite ON ix_shape_probe (a, c DESC NULLS FIRST)"
+        )
+        backend.execute("CREATE INDEX ix_shape_expr ON ix_shape_probe (lower(b))")
+        backend.execute(
+            "CREATE INDEX ix_shape_include ON ix_shape_probe (a) INCLUDE (b, tag)"
+        )
+        backend.execute(
+            "CREATE INDEX ix_shape_partial ON ix_shape_probe (c) WHERE c > 0"
+        )
+        backend.introspector.clear_cache()
+
+        try:
+            indexes = {
+                index.name: index
+                for index in backend.introspector.list_indexes("ix_shape_probe")
+            }
+
+            plain = indexes["ix_shape_plain"]
+            assert [column.name for column in plain.columns] == ["a"]
+            assert plain.columns[0].is_included is False
+            assert plain.is_visible is True
+
+            composite = indexes["ix_shape_composite"]
+            assert [column.name for column in composite.columns] == ["a", "c"]
+            assert composite.columns[0].is_nulls_first is False
+            assert composite.columns[1].is_descending is True
+            assert composite.columns[1].is_nulls_first is True
+
+            expression = indexes["ix_shape_expr"]
+            assert len(expression.columns) == 1
+            assert expression.columns[0].name == ""
+            assert expression.columns[0].expression == "lower(b)"
+            assert expression.columns[0].is_included is False
+
+            # indnkeyatts is 1 and indnatts is 3: the two trailing names are
+            # INCLUDE columns, and their positions follow the key.
+            include = indexes["ix_shape_include"]
+            assert [column.name for column in include.columns] == ["a", "b", "tag"]
+            assert [column.is_included for column in include.columns] == [
+                False,
+                True,
+                True,
+            ]
+            assert [column.ordinal_position for column in include.columns] == [1, 2, 3]
+            assert include.columns[1].is_nulls_first is None
+
+            partial = indexes["ix_shape_partial"]
+            assert partial.filter_condition is not None
+            assert [column.name for column in partial.columns] == ["c"]
+        finally:
+            backend.introspector.clear_cache()
+            backend.execute("DROP TABLE IF EXISTS ix_shape_probe CASCADE")
+            backend.introspector.clear_cache()

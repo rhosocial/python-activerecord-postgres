@@ -9,7 +9,7 @@ PostgreSQL 内省系统位于 `backend.introspector` 属性中，提供：
 - **数据库信息**：名称、版本、编码、数据库大小
 - **表信息**：表列表、表详情（包括物化视图、分区表、外部表）
 - **列信息**：列名、数据类型、是否可空、默认值
-- **索引信息**：索引名、列、唯一性、索引类型（BTREE、GIN、GiST 等）
+- **索引信息**：索引名、列、唯一性、索引类型（BTREE、GIN、GiST 等）、键列与 INCLUDE 条目、表达式键、逐列排序、可见性以及部分索引谓词
 - **外键信息**：引用表、列映射、更新/删除行为
 - **视图信息**：视图定义 SQL
 - **触发器信息**：触发事件、执行时机
@@ -147,8 +147,17 @@ for idx in indexes:
     idx_type = idx.index_type.value if idx.index_type else "BTREE"
     unique = "UNIQUE " if idx.is_unique else ""
     primary = "PRIMARY " if idx.is_primary else ""
-    print(f"{primary}{unique}Index: {idx.name} ({idx_type})")
+    visible = "" if idx.is_visible else " [INVISIBLE]"
+    print(f"{primary}{unique}Index: {idx.name} ({idx_type}){visible}")
+    if idx.filter_condition:
+        print(f"  partial: {idx.filter_condition}")
     for col in idx.columns:
+        if col.is_included:
+            print(f"  - INCLUDE {col.name}")
+            continue
+        if col.expression is not None:
+            print(f"  - expression: {col.expression}")
+            continue
         desc = "DESC" if col.is_descending else "ASC"
         nulls = ""
         if col.is_nulls_first is not None:
@@ -261,6 +270,34 @@ for idx in indexes:
 
 `index_type` 起初是目录中的 `pg_am.amname`。核心的 `IndexType` 枚举没有 `SPGIST` 或 `BRIN` 成员，所以解析器把目录中的 `spgist` 映射为 `IndexType.GIST`，把 `brin` 映射为 `IndexType.BTREE`；列表中的值是核心的枚举成员，而不是 `amname` 的拼写。
 
+### 索引键列、INCLUDE 列与表达式键
+
+`pg_index` 把索引形状存在三处，`list_indexes` 三处都读。语句按索引的*位置*逐行返回——`indkey` 和 `indoption` 按位置逐个读取——所以一行里既有键列/INCLUDE 的归属、排序位，也有它对应的列所携的表达式文本。
+
+| 目录事实 | 报告为 |
+|---|---|
+| `indkey` 中不超过 `indnkeyatts` 的位置 | 键列：`name` 是该列的 `attname`，`is_included=False` |
+| `indkey` 中超过 `indnkeyatts` 的位置 | INCLUDE 列：`is_included=True`，位置保持在键列之后 |
+| `indkey` 元素为 `0` | 表达式键：`name=""`，表达式文本放在 `expression` |
+| `indoption` 位 0 | `is_descending` |
+| `indoption` 位 1 | `is_nulls_first`（仅 btree） |
+| `indisvalid AND indisready` | `is_visible` |
+| `indpred` | 部分索引的 `filter_condition` |
+
+表达式键若按属性编号连接列清单，就会从列表中彻底消失：`pg_attribute` 没有 `attnum = 0` 的行，`attnum = ANY(indkey)` 对那个条目匹配不到任何行。语句改为逐个位置遍历，普通键列的名字由 `pg_attribute` 上的相关标量子查询取回，表达式条目被如实报告而不是丢弃。它的 `name` 故意为空：表达式别名不是列名，不能当作列去匹配；`expression` 是该位置上的 `pg_get_indexdef(indexrelid, position, true)` 返回的文本。
+
+INCLUDE 列是只存在于叶页的副本。它们能满足仅输出的引用，但不参与键，也不参与排序，因此带 `is_included=True`、在键列之后保留目录位置，并且不报告排序。
+
+`prefix_length` 在 PostgreSQL 上始终为 `None`：PostgreSQL 没有前缀索引。`text_pattern_ops` 是运算符类，GiST / SP-GiST / BRIN 是访问方法；两者都不存储被截断的键，索引的是完整值。
+
+### 索引可见性与部分索引谓词
+
+`is_visible` 等于 `indisvalid AND indisready`，两个标志都读：规划器只使用既有效又就绪的索引。`CREATE INDEX CONCURRENTLY` 失败会留下一个就绪但无效的索引，它照样出现在列表里、`is_visible=False`，静态形状仍然完整。`filter_condition` 按 `pg_index.indpred` 存储的原文携带部分索引的谓词，完整索引则为 `None`。
+
+### PostgreSQL 上的覆盖分析
+
+因为形状是完整的，核心的静态索引覆盖分析（`IndexCoverageAnalyzer`）在 PostgreSQL 元数据上可用。键列覆盖谓词、连接、排序与分组引用；`INCLUDE` 列只覆盖仅输出的引用；表达式键或部分索引谓词会让结论成为 `UNKNOWN` 而不是猜测，因为存进去的值或谓词蕴含关系无法由静态元数据证明。`is_visible=False` 不改变基于形状的结论，报告里的 `reason` 会说明优化器不会自行选中该索引。
+
 ### 触发器事件
 
 PostgreSQL 触发器支持多种事件：
@@ -282,7 +319,10 @@ for trigger in triggers:
 
 ### NULLS 排序
 
-PostgreSQL 索引支持 NULLS FIRST/LAST：
+PostgreSQL 索引支持 NULLS FIRST/LAST，且排序只是 btree 的选项。btree 键的两
+位都会被解码（`indoption` 位 0 是 DESC，位 1 是 NULLS FIRST）；其它访问方法
+以及 INCLUDE 条目上没有这个事实，因此 `is_nulls_first` 为 `None`，而不是凭空
+写一个值。
 
 ```python
 indexes = backend.introspector.list_indexes("users")

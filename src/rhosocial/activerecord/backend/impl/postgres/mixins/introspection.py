@@ -414,6 +414,13 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
     #: reads a bare ``%`` as a placeholder start even when nothing is bound.
     _TEMP_SCHEMA_PREFIX = "pg_temp%%"
 
+    #: PostgreSQL's ``INDEX_MAX_KEYS``: the most columns an index may hold,
+    #: key and INCLUDE together. The index query expands ``indkey`` and
+    #: ``indoption`` position by position against ``generate_series(1,
+    #: INDEX_MAX_KEYS)`` and filters by ``indnatts``, because the correlated
+    #: form ``generate_series(1, indnatts)`` would need LATERAL.
+    _INDEX_MAX_KEYS = 32
+
     def _catalog_column(self, name: str, table: "Optional[str]" = None, alias: "Optional[str]" = None):
         """A column reference into pg_catalog, quoted as it is written there.
 
@@ -517,7 +524,8 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
         Args:
             select: The projection, in order.
-            source: The FROM source: a relation or a join chain.
+            source: The FROM source: a relation, a join chain, or a list of
+                sources rendered comma-separated (a plain cross join).
             conditions: Predicates to AND together, or ``None``.
             order_by: Sort expressions, or ``None`` for no ORDER BY.
             group_by: Grouping expressions, or ``None`` for no GROUP BY.
@@ -1107,12 +1115,38 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         """Format index information query using pg_index.
 
         Uses pg_index, pg_class, pg_am, and pg_attribute to query index metadata.
-        The indkey array contains column positions for the index.
         The amname field indicates the index type (btree, hash, gin, gist, etc.).
 
-        ``a.attnum = ANY(ix.indkey)`` is the join condition that walks an index's
-        column list, and it is an :class:`AnyPredicate` over the array column --
-        the same node the column query uses for the primary-key test.
+        One row per index column *position*, key and INCLUDE alike. The position
+        comes from ``generate_series(1, 32)`` rather than from the attribute
+        join, because ``indkey`` marks an expression column with attnum 0 and
+        no ``pg_attribute`` row has that number: the old ``attnum = ANY(indkey)``
+        join silently dropped every expression key. Positions are bounded by
+        ``indnatts`` in the WHERE clause, and 32 is PostgreSQL's
+        ``INDEX_MAX_KEYS``, the limit on key plus INCLUDE columns, so the range
+        is a catalogue fact rather than a guess. The uncorrelated range is what
+        keeps the statement a plain cross join: ``generate_series(1, indnatts)``
+        would need LATERAL, which the expression tree does not carry.
+
+        ``indkey`` and ``indoption`` are ``int2vector`` columns -- one-dimensional
+        smallint arrays with a *zero-based* subscript -- so position ``n`` reads
+        element ``n - 1``. Each position's ``attname`` comes from a scalar
+        subquery on ``pg_attribute``, not a join: a correlated subquery in the
+        SELECT list may name the ``s`` source sitting beside the chain in the
+        FROM list, while a join's ON clause may not ("cannot be referenced from
+        this part of the query"). An expression entry (attnum 0) matches no row
+        and yields NULL, which is what the parser turns into
+        ``IndexColumnInfo(expression=...)``. ``indoption`` holds one entry per
+        *key* column (bit 0 DESC, bit 1 NULLS FIRST, btree only), so an INCLUDE
+        position reads NULL, and ``pg_get_indexdef(indexrelid, position,
+        true)`` supplies the expression text for the positions the catalogue
+        marks with attnum 0 -- one column at a time, so no list has to be split
+        in Python.
+
+        ``indisvalid`` and ``indisready`` travel as their own projections because
+        the planner only uses an index that is both. ``indnkeyatts`` and
+        ``indnatts`` travel so the parser can tell a key entry from an INCLUDE
+        entry without re-reading the catalogue.
 
         Args:
             expr: Index info expression with parameters.
@@ -1121,33 +1155,103 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             Tuple of (SQL string, parameters tuple).
         """
         from rhosocial.activerecord.backend.expression import (
+            ArithmeticOperation,
+            ArrayOperation,
+            CaseExpression,
             ComparisonPredicate,
             FunctionCall,
             JoinClause,
             LogicalPredicate,
+            QueryStatement,
             Subquery,
+            TableFunctionExpression,
         )
-        from rhosocial.activerecord.backend.expression.functions import AnyPredicate
+        from rhosocial.activerecord.backend.expression.query_parts import WhereClause
 
         params = expr.get_params()
         table_name = params.get("table_name", "")
         schema = params.get("schema") or self.default_schema
 
-        column_position = FunctionCall(
-            self,
-            "array_position",
-            self._catalog_column("indkey", "ix"),
-            self._catalog_column("attnum", "a"),
-            alias="column_position",
+        position = self._catalog_column("pos", "s")
+        zero_based = ArithmeticOperation(
+            self, "sub", position, self._catalog_literal(1)
         )
+        key_element = ArrayOperation(
+            self,
+            "ACCESS",
+            base_expr=self._catalog_column("indkey", "ix"),
+            index_expr=zero_based,
+        )
+        option_element = ArrayOperation(
+            self,
+            "ACCESS",
+            base_expr=self._catalog_column("indoption", "ix"),
+            index_expr=zero_based,
+        ).as_("indoption")
+        # A scalar subquery rather than a join: the ON clause of a join inside
+        # the chain may not name the ``s`` source sitting beside it in the FROM
+        # list ("cannot be referenced from this part of the query"), while the
+        # SELECT list may. An expression entry (attnum 0) matches no row and
+        # yields NULL, which is the answer the parser wants for it.
+        column_name = Subquery(
+            self,
+            QueryStatement(
+                self,
+                select=[self._catalog_column("attname", "a")],
+                from_=self._catalog_relation("pg_attribute", "a"),
+                where=WhereClause(
+                    self,
+                    LogicalPredicate(
+                        self,
+                        "AND",
+                        ComparisonPredicate(
+                            self,
+                            "eq",
+                            self._catalog_column("attrelid", "a"),
+                            self._catalog_column("oid", "t"),
+                        ),
+                        ComparisonPredicate(
+                            self,
+                            "eq",
+                            self._catalog_column("attnum", "a"),
+                            key_element,
+                        ),
+                    ),
+                ),
+            ),
+        ).as_("column_name")
+
         projection = [
             self._catalog_column("relname", "i", alias="index_name"),
-            self._catalog_column("attname", "a", alias="column_name"),
-            column_position,
+            column_name,
+            self._catalog_column("pos", "s", alias="column_position"),
             self._catalog_column("indisunique", "ix", alias="is_unique"),
             self._catalog_column("indisprimary", "ix", alias="is_primary"),
             self._catalog_column("amname", "am", alias="index_type"),
             self._catalog_column("indpred", "ix", alias="filter_condition"),
+            self._catalog_column("indisvalid", "ix", alias="is_valid"),
+            self._catalog_column("indisready", "ix", alias="is_ready"),
+            self._catalog_column("indnkeyatts", "ix", alias="key_column_count"),
+            self._catalog_column("indnatts", "ix", alias="column_count"),
+            option_element,
+            CaseExpression(
+                self,
+                cases=[
+                    (
+                        ComparisonPredicate(
+                            self, "eq", key_element, self._catalog_literal(0)
+                        ),
+                        FunctionCall(
+                            self,
+                            "pg_catalog.pg_get_indexdef",
+                            self._catalog_column("indexrelid", "ix"),
+                            position,
+                            self._catalog_literal(True),
+                        ),
+                    )
+                ],
+                alias="expression",
+            ),
         ]
 
         # The join chain is the order the concatenated FROM clause wrote, so the
@@ -1180,30 +1284,22 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
                 ),
             )
 
-        source = source.join(
-            self._catalog_relation("pg_attribute", "a"),
-            join_type="JOIN",
-            condition=LogicalPredicate(
-                self,
-                "AND",
-                ComparisonPredicate(
-                    self,
-                    "eq",
-                    self._catalog_column("attrelid", "a"),
-                    self._catalog_column("oid", "t"),
-                ),
-                AnyPredicate(
-                    self,
-                    self._catalog_column("attnum", "a"),
-                    "=",
-                    Subquery(self, self._catalog_column("indkey", "ix")),
-                ),
-            ),
+        # The positions are a second FROM item, and it comes first: a
+        # comma-separated source is a plain cross join rather than a LATERAL
+        # join, and the positions source has to be in scope for the scalar
+        # subquery that resolves each column's attribute name.
+        positions = TableFunctionExpression(
+            self,
+            "generate_series",
+            self._catalog_literal(1),
+            self._catalog_literal(self._INDEX_MAX_KEYS),
+            alias="s",
+            column_names=["pos"],
         )
 
         return self._catalog_select(
             projection,
-            source,
+            [positions, source],
             [
                 ComparisonPredicate(
                     self, "eq", self._catalog_column("nspname", "n"), self._catalog_value(schema)
@@ -1213,6 +1309,9 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
                     "eq",
                     self._catalog_column("relname", "t"),
                     self._catalog_value(table_name),
+                ),
+                ComparisonPredicate(
+                    self, "lte", position, self._catalog_column("indnatts", "ix")
                 ),
             ],
             # ``column_position`` names the projection's alias, exactly as the

@@ -268,6 +268,15 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
         )
     )
 
+    #: The one access method whose ``pg_index.indoption`` bits mean ordering.
+    #: PostgreSQL documents DESC and NULLS FIRST as btree options; on every
+    #: other method the per-column option is zero or has no such meaning.
+    _ORDERED_ACCESS_METHOD = "btree"
+    #: ``indoption`` bit 0: the key is stored descending.
+    _DESC_BIT = 1
+    #: ``indoption`` bit 1: NULLS FIRST, which is also the default for DESC.
+    _NULLS_FIRST_BIT = 2
+
     @property
     def default_schema(self) -> str:
         """The schema used when introspection names none explicitly.
@@ -669,6 +678,47 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
         return found
 
     def parse_indexes(self, rows: List[Dict[str, Any]], table_name: str, schema: str) -> List[IndexInfo]:
+        """Build one :class:`IndexInfo` per index from one row per column position.
+
+        The statement reads ``pg_index`` position by position, so a row carries
+        ``key_column_count`` (``indnkeyatts``) and ``column_count``
+        (``indnatts``) beside its own position:
+
+        * positions up to ``indnkeyatts`` are key columns, the ones the btree
+          ordering and leaf layout refer to;
+        * positions beyond it are INCLUDE columns -- leaf-only copies that
+          satisfy output references without joining the key -- and are marked
+          ``is_included``. They keep their catalogue position, so a listing
+          stays in index order: keys first, INCLUDE entries after.
+
+        An expression key is reported rather than dropped. ``indkey`` spells
+        one as attnum 0, which no ``pg_attribute`` row has, so the name subquery
+        matches no row and the statement's ``expression`` projection carries
+        ``pg_get_indexdef(indexrelid, position, true)`` instead. That column
+        arrives as ``name=""`` with ``expression`` set, because an expression
+        alias in ``name`` would read as a column that is not there.
+
+        ``indoption`` is projected per position as a smallint, and its bits are
+        decoded here: bit 0 is DESC and bit 1 is NULLS FIRST. PostgreSQL defines
+        both for btree only, so ``is_nulls_first`` stays ``None`` for every other
+        access method -- the bit is not a fact there -- and for INCLUDE entries,
+        which ``indoption`` does not have an element for. ``is_descending`` is
+        ``False`` in those cases, which is how the bit reads.
+
+        ``is_visible`` is ``indisvalid AND indisready``: the planner only uses
+        an index that is both valid and ready, and a failed ``CREATE INDEX
+        CONCURRENTLY`` leaves one that is ready but not valid. The index keeps
+        its static shape either way, so coverage analysis still describes it.
+
+        ``prefix_length`` is always ``None``: PostgreSQL has no prefix indexes
+        (``text_pattern_ops`` and GiST/SP-GiST/BRIN are operator classes and
+        access methods, not truncated keys), so the whole value is indexed.
+
+        Rows without the new catalogue projections are tolerated -- the
+        key/include split, the ordering bits and the visibility flags fall back
+        to the pre-existing shape -- so a caller's synthetic row set still
+        parses.
+        """
         index_type_map = {
             "btree": IndexType.BTREE,
             "hash": IndexType.HASH,
@@ -678,26 +728,57 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
             "brin": IndexType.BTREE,
         }
         index_map: Dict[str, IndexInfo] = {}
+        key_counts: Dict[str, Optional[int]] = {}
+        access_methods: Dict[str, str] = {}
         for row in rows:
             idx_name = row["index_name"]
-            if idx_name not in index_map:
-                idx_type_str = (row.get("index_type") or "btree").lower()
-                index_map[idx_name] = IndexInfo(
+            index = index_map.get(idx_name)
+            if index is None:
+                access_method = (row.get("index_type") or "btree").lower()
+                key_column_count = row.get("key_column_count")
+                index = IndexInfo(
                     name=idx_name,
                     table_name=table_name,
                     schema=schema,
                     is_unique=bool(row.get("is_unique")),
                     is_primary=bool(row.get("is_primary")),
-                    index_type=index_type_map.get(idx_type_str, IndexType.UNKNOWN),
+                    index_type=index_type_map.get(access_method, IndexType.UNKNOWN),
                     columns=[],
                     filter_condition=row.get("filter_condition"),
+                    is_visible=bool(row.get("is_valid", True))
+                    and bool(row.get("is_ready", True)),
                 )
+                index_map[idx_name] = index
+                key_counts[idx_name] = (
+                    int(key_column_count) if key_column_count is not None else None
+                )
+                access_methods[idx_name] = access_method
+            key_count = key_counts[idx_name]
+            position = row.get("column_position") or 0
+            expression = row.get("expression")
+            option = row.get("indoption")
+            is_included = key_count is not None and position > key_count
+            is_nulls_first: Optional[bool] = None
+            if (
+                not is_included
+                and access_methods[idx_name] == self._ORDERED_ACCESS_METHOD
+                and option is not None
+            ):
+                is_nulls_first = bool(int(option) & self._NULLS_FIRST_BIT)
             index_map[idx_name].columns.append(
                 IndexColumnInfo(
-                    name=row["column_name"],
-                    ordinal_position=(row.get("column_position") or 0) + 1,
+                    name="" if expression is not None else (row.get("column_name") or ""),
+                    ordinal_position=position,
+                    is_descending=bool(option is not None and int(option) & self._DESC_BIT),
+                    is_nulls_first=is_nulls_first,
+                    prefix_length=None,
+                    expression=expression,
+                    is_included=is_included,
                 )
             )
+        for index in index_map.values():
+            if all(entry.ordinal_position > 0 for entry in index.columns):
+                index.columns.sort(key=lambda entry: entry.ordinal_position)
         return list(index_map.values())
 
     def parse_foreign_keys(
