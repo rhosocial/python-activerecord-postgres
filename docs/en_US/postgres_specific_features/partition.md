@@ -102,6 +102,44 @@ parent on `tenant_bucket` and RANGE children on `created_at`, the parent key is
 `(id, tenant_bucket, created_at)`; PostgreSQL rejects a child that is itself
 partitioned when the inherited key omits `created_at`.
 
+## Creating a DEFAULT Partition
+
+A DEFAULT partition is the catch-all child that accepts the rows no other
+partition does. PostgreSQL spells it `PARTITION OF <parent> DEFAULT`, with no
+`FOR VALUES` clause at all (`sql-createtable.html`, "Creating a Default
+Partition"). It exists for RANGE and LIST parents -- a HASH parent cannot have
+one -- and it needs PostgreSQL 11+.
+
+```python
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.partition import (
+    PostgresCreatePartitionStatement,
+)
+from rhosocial.activerecord.backend.impl.postgres.named_expressions.partition import (
+    create_default_partition,
+)
+
+# CREATE TABLE "orders_default" PARTITION OF "orders" DEFAULT
+default_partition = PostgresCreatePartitionStatement(
+    dialect, parent_table="orders", partition_name="orders_default",
+    partition_type="LIST",      # the parent's strategy: RANGE or LIST
+    is_default=True,            # no partition_values, hence no FOR VALUES
+)
+
+# The named-expression form a CLI resolves: create_default_partition
+expr = create_default_partition(dialect, "documents", partition_type="RANGE")
+```
+
+* `is_default=True` is the typed spelling; `partition_values={"default": True}`
+  is the older one and renders the same SQL. Naming both is refused at
+  construction, and so are `is_default=True` together with `FOR VALUES` bounds,
+  a HASH parent, and a non-bool flag.
+* The named-expression module also exposes `create_next_monthly_partition`,
+  `create_range_partition_for_month`, `create_range_partition_for_quarter` and
+  `create_range_partitions_for_interval`; a DEFAULT child is reachable the same
+  way, so a consumer never writes the statement as SQL text.
+* Below PostgreSQL 11 the clause is refused with `UnsupportedFeatureError`
+  naming the version rather than rendered.
+
 ## Partition Plans, Suggestions and Introspection
 
 `PostgresPartitionPlan` describes a tree as data -- parent, partition keys,

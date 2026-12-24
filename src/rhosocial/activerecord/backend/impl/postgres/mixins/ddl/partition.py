@@ -332,7 +332,18 @@ class PostgresPartitionMixin:
         self,
         expr: "PostgresCreatePartitionStatement",
     ) -> Tuple[str, tuple]:
-        """Format CREATE TABLE ... PARTITION OF for PostgreSQL."""
+        """Format CREATE TABLE ... PARTITION OF for PostgreSQL.
+
+        A DEFAULT partition renders as ``PARTITION OF <parent> DEFAULT`` with no
+        ``FOR VALUES`` clause: ``expr.is_default`` names it directly, and the
+        older ``partition_values["default"]`` spelling is still honoured. Both
+        spellings cannot be present -- the node refuses that at construction --
+        so the branch below reads one fact, not two.
+
+        The version gate is PostgreSQL 11: ``DEFAULT`` arrived with the rest of
+        the declarative-partitioning refinements, and a dialect configured below
+        it refuses rather than emits a partition the server would reject.
+        """
         if not self.supports_table_partitioning():
             raise UnsupportedFeatureError(
                 self.name,
@@ -345,7 +356,7 @@ class PostgresPartitionMixin:
         if partition_type not in {"RANGE", "LIST", "HASH"}:
             raise ValueError(f"Invalid partition_type: {partition_type}")
 
-        default_marker = expr.partition_values.get("default", False)
+        default_marker = expr.is_default or expr.partition_values.get("default", False)
         if not isinstance(default_marker, bool):
             raise TypeError("partition_values['default'] must be a bool")
         if default_marker:

@@ -99,6 +99,42 @@ add = dialect.suggest_partition_add(
 `created_at` RANGE，父表主键应为 `(id, tenant_bucket, created_at)`；当继承的
 唯一键缺少 `created_at` 时，PostgreSQL 会拒绝“本身又分区”的一级子表。
 
+## 创建 DEFAULT 分区
+
+DEFAULT 分区是兜底子表：其余分区都不接收的行由它接住。PostgreSQL 的拼写是
+`PARTITION OF <父表> DEFAULT`，**没有** `FOR VALUES` 子句
+（`sql-createtable.html` 的“Creating a Default Partition”）。它只存在于 RANGE 与
+LIST 父表下——HASH 父表不能有 DEFAULT 分区——并且需要 PostgreSQL 11+。
+
+```python
+from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.partition import (
+    PostgresCreatePartitionStatement,
+)
+from rhosocial.activerecord.backend.impl.postgres.named_expressions.partition import (
+    create_default_partition,
+)
+
+# 渲染结果: CREATE TABLE "orders_default" PARTITION OF "orders" DEFAULT
+default_partition = PostgresCreatePartitionStatement(
+    dialect, parent_table="orders", partition_name="orders_default",
+    partition_type="LIST",      # 父表策略：RANGE 或 LIST
+    is_default=True,            # 不给 partition_values，也就没有 FOR VALUES
+)
+
+# 命名表达式形式（CLI 通过 create_default_partition 解析）
+expr = create_default_partition(dialect, "documents", partition_type="RANGE")
+```
+
+* `is_default=True` 是类型化写法；`partition_values={"default": True}` 是旧写法，
+  渲染出同一句 SQL。两者同时给出在构造期即被拒绝；`is_default=True` 与
+  `FOR VALUES` 边界同时给出、HASH 父表、以及非 bool 的旗标同样在构造期拒绝。
+* 命名表达式模块还提供 `create_next_monthly_partition`、
+  `create_range_partition_for_month`、`create_range_partition_for_quarter` 与
+  `create_range_partitions_for_interval`；DEFAULT 子表走同一条路径解析，调用方无需
+  把语句写死为 SQL 文本。
+* 若方言版本低于 PostgreSQL 11，该子句以 `UnsupportedFeatureError` 指明版本，
+  而不是照常渲染。
+
 ## 分区计划、建议与内省
 
 `PostgresPartitionPlan` 只把树描述为数据（父表、分区键、策略、命名），不写死具体

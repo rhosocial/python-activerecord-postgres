@@ -87,6 +87,15 @@ class PostgresTriggerSupport(
         """
         ...
 
+    def supports_trigger_or_replace(self) -> bool:
+        """Whether ``CREATE OR REPLACE TRIGGER`` is supported.
+
+        Native feature, PostgreSQL 14+. Distinct from the never-existing
+        ``IF NOT EXISTS`` clause: ``OR REPLACE`` replaces an existing trigger
+        instead of silently doing nothing.
+        """
+        ...
+
     def format_create_trigger_statement(self, expr) -> Tuple[str, tuple]:
         """Format CREATE TRIGGER statement.
 
@@ -94,6 +103,18 @@ class PostgresTriggerSupport(
         """
         ...
 
+    def format_postgres_create_trigger_statement(self, expr) -> Tuple[str, tuple]:
+        """Format ``CREATE [ OR REPLACE ] TRIGGER ... EXECUTE FUNCTION fn(args)``.
+
+        Renders the two clauses core's node cannot carry: ``OR REPLACE``
+        (PostgreSQL 14+) and the trigger function's literal arguments.
+        """
+        ...
+
     def format_drop_trigger_statement(self, expr) -> Tuple[str, tuple]:
         """Format DROP TRIGGER statement."""
+        ...
+
+    def format_postgres_drop_trigger_statement(self, expr) -> Tuple[str, tuple]:
+        """Format ``DROP TRIGGER [ IF EXISTS ] name ON table [ CASCADE | RESTRICT ]``."""
         ...

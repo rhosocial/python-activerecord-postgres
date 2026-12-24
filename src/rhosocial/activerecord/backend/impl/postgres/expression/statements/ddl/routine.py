@@ -14,9 +14,38 @@ Version Requirements:
 
 Note: CREATE/DROP PROCEDURE is covered by the existing
 ``PostgresStoredProcedureMixin``; this module covers FUNCTION and AGGREGATE.
+
+Function characteristics
+========================
+``CREATE FUNCTION`` carries a block of optional attributes after ``RETURNS``
+(``sql-createfunction.html``)::
+
+    { IMMUTABLE | STABLE | VOLATILE }
+    { [ EXTERNAL ] SECURITY INVOKER | DEFINER }
+    PARALLEL { UNSAFE | RESTRICTED | SAFE }
+    { CALLED ON NULL INPUT | RETURNS NULL ON NULL INPUT | STRICT }
+    COST execution_cost
+    ROWS result_rows
+    SET configuration_parameter { TO value | = value | FROM CURRENT }
+
+None of them is SQL-standard: the standard's ``CREATE FUNCTION`` has no
+volatility or parallel-safety clause, and the backends that come closest spell
+the idea with a different vocabulary of their own (MySQL's ``DETERMINISTIC`` /
+``NO SQL`` / ``READS SQL DATA``). A core node with a field none of them could
+render is a field every caller of every backend would have to be refused for,
+so the attributes live here, on the PostgreSQL-owned statement, rather than
+widening core's portable ``CreateFunctionStatement``.
+
+Every attribute is a closed vocabulary declared as an enum
+(:class:`PostgresFunctionVolatility`, :class:`PostgresFunctionNullInput`,
+:class:`PostgresFunctionParallel`, :class:`PostgresFunctionSecurity`) and
+resolved at construction: a caller cannot hand an arbitrary word to the
+renderer. ``SET search_path`` is a list of schema names, validated at
+construction, rendered as ``SET search_path = "a", "b"``.
 """
 
-from typing import List, Optional, TYPE_CHECKING
+from enum import Enum
+from typing import List, Optional, Sequence, Tuple, Union, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
 
@@ -29,7 +58,158 @@ __all__ = [
     "PostgresDropFunctionDdlStatement",
     "PostgresCreateAggregateDdlStatement",
     "PostgresDropAggregateDdlStatement",
+    "PostgresFunctionNullInput",
+    "PostgresFunctionParallel",
+    "PostgresFunctionSecurity",
+    "PostgresFunctionVolatility",
 ]
+
+
+class PostgresFunctionVolatility(str, Enum):
+    """``IMMUTABLE | STABLE | VOLATILE`` -- how a function's result may vary.
+
+    The member's word *is* the SQL keyword; see :class:`PostgresIndexType` for
+    why ``__str__`` is pinned to ``str.__str__``.
+    """
+
+    __str__ = str.__str__
+
+    VOLATILE = "VOLATILE"
+    STABLE = "STABLE"
+    IMMUTABLE = "IMMUTABLE"
+
+    @classmethod
+    def normalize(
+        cls, value: Union[str, "PostgresFunctionVolatility"]
+    ) -> "PostgresFunctionVolatility":
+        """Resolve a member or a case-variant keyword, or refuse by vocabulary.
+
+        Raises:
+            ValueError: *value* is not one of the three keywords.
+        """
+        if isinstance(value, cls):
+            return value
+        if not isinstance(value, str):
+            raise ValueError(
+                f"Unsupported function volatility {value!r}; expected one of: "
+                f"{', '.join(member.value for member in cls)}"
+            )
+        try:
+            return cls(value.strip().upper())
+        except ValueError:
+            raise ValueError(
+                f"Unsupported function volatility {value!r}; expected one of: "
+                f"{', '.join(member.value for member in cls)}"
+            ) from None
+
+
+class PostgresFunctionNullInput(str, Enum):
+    """The one null-input fact, in its two spellings.
+
+    ``STRICT`` and ``RETURNS NULL ON NULL INPUT`` are synonyms in PostgreSQL --
+    ``STRICT`` is rendered, because it is the shorter and the one the
+    documentation prefers. ``CALLED ON NULL INPUT`` is the default; naming it
+    explicitly renders the clause, since the caller asked for it.
+    """
+
+    __str__ = str.__str__
+
+    STRICT = "STRICT"
+    CALLED_ON_NULL_INPUT = "CALLED ON NULL INPUT"
+
+    @classmethod
+    def normalize(
+        cls, value: Union[str, "PostgresFunctionNullInput"]
+    ) -> "PostgresFunctionNullInput":
+        """Resolve a member or a spelling, or refuse by vocabulary.
+
+        Raises:
+            ValueError: *value* is none of the accepted spellings.
+        """
+        if isinstance(value, cls):
+            return value
+        if not isinstance(value, str):
+            raise ValueError(
+                f"Unsupported function null-input behaviour {value!r}; expected "
+                f"one of: STRICT, RETURNS NULL ON NULL INPUT, CALLED ON NULL INPUT"
+            )
+        candidate = " ".join(value.strip().upper().split())
+        if candidate == "RETURNS NULL ON NULL INPUT":
+            return cls.STRICT
+        try:
+            return cls(candidate)
+        except ValueError:
+            raise ValueError(
+                f"Unsupported function null-input behaviour {value!r}; expected "
+                f"one of: STRICT, RETURNS NULL ON NULL INPUT, CALLED ON NULL INPUT"
+            ) from None
+
+
+class PostgresFunctionParallel(str, Enum):
+    """``PARALLEL UNSAFE | RESTRICTED | SAFE`` -- plan-time parallel safety."""
+
+    __str__ = str.__str__
+
+    UNSAFE = "UNSAFE"
+    RESTRICTED = "RESTRICTED"
+    SAFE = "SAFE"
+
+    @classmethod
+    def normalize(cls, value: Union[str, "PostgresFunctionParallel"]) -> "PostgresFunctionParallel":
+        """Resolve a member or a case-variant keyword, or refuse by vocabulary.
+
+        Raises:
+            ValueError: *value* is not one of the three keywords.
+        """
+        if isinstance(value, cls):
+            return value
+        if not isinstance(value, str):
+            raise ValueError(
+                f"Unsupported function parallel safety {value!r}; expected one of: "
+                f"{', '.join(member.value for member in cls)}"
+            )
+        try:
+            return cls(value.strip().upper())
+        except ValueError:
+            raise ValueError(
+                f"Unsupported function parallel safety {value!r}; expected one of: "
+                f"{', '.join(member.value for member in cls)}"
+            ) from None
+
+
+class PostgresFunctionSecurity(str, Enum):
+    """``SECURITY DEFINER | INVOKER`` -- whose privileges the body runs with."""
+
+    __str__ = str.__str__
+
+    DEFINER = "DEFINER"
+    INVOKER = "INVOKER"
+
+    @classmethod
+    def normalize(cls, value: Union[str, "PostgresFunctionSecurity"]) -> "PostgresFunctionSecurity":
+        """Resolve a member or a case-variant keyword, or refuse by vocabulary.
+
+        ``"SECURITY DEFINER"`` is accepted as an alias for ``"DEFINER"``, because
+        that is how the clause is written in the documentation.
+
+        Raises:
+            ValueError: *value* is not DEFINER or INVOKER.
+        """
+        if isinstance(value, cls):
+            return value
+        if not isinstance(value, str):
+            raise ValueError(
+                f"Unsupported function security {value!r}; expected DEFINER or INVOKER"
+            )
+        candidate = " ".join(value.strip().upper().split())
+        if candidate.startswith("SECURITY "):
+            candidate = candidate[len("SECURITY ") :]
+        try:
+            return cls(candidate)
+        except ValueError:
+            raise ValueError(
+                f"Unsupported function security {value!r}; expected DEFINER or INVOKER"
+            ) from None
 
 
 class PostgresCreateFunctionDdlStatement(BaseExpression):
@@ -44,11 +224,30 @@ class PostgresCreateFunctionDdlStatement(BaseExpression):
         body: Function body (between the ``$$`` dollar-quoting delimiters).
         schema: Optional schema for the function.
         or_replace: Add ``OR REPLACE``.
-        security: ``DEFINER`` or ``INVOKER`` (optional).
+        security: :class:`PostgresFunctionSecurity` member, or its ``DEFINER`` /
+            ``INVOKER`` keyword.
         cost: Estimated execution cost (optional).
         rows: Estimated rows returned (optional).
-        is_strict: When True, add ``STRICT``.
+        strict: Legacy spelling of ``null_input=STRICT``. Mutually exclusive
+            with ``null_input``.
+        volatility: :class:`PostgresFunctionVolatility` member, or its keyword.
+            Rendered as ``IMMUTABLE`` / ``STABLE`` / ``VOLATILE``.
+        null_input: :class:`PostgresFunctionNullInput` member, or its keyword.
+            ``STRICT`` renders ``STRICT`` (the same clause as ``RETURNS NULL ON
+            NULL INPUT``); ``CALLED ON NULL INPUT`` renders the explicit
+            default.
+        parallel: :class:`PostgresFunctionParallel` member, or its keyword.
+            Rendered as ``PARALLEL SAFE`` / ``PARALLEL RESTRICTED`` /
+            ``PARALLEL UNSAFE``.
+        search_path: Schema names for ``SET search_path = ...``. Each entry is
+            quoted as an identifier; ``"$user"`` stays the special token it
+            spells. ``None`` renders no ``SET`` clause.
 
+    Raises:
+        ValueError: an attribute is outside its closed vocabulary, ``strict`` and
+            ``null_input`` were both given, or ``search_path`` is empty, is a bare
+            string, or carries a separator character (``,``) or a quote.
+        TypeError: ``search_path`` is not a sequence of names.
     """
 
     def __init__(
@@ -61,12 +260,20 @@ class PostgresCreateFunctionDdlStatement(BaseExpression):
         args: Optional[List[str]] = None,
         language: str = "plpgsql",
         or_replace: bool = False,
-        security: Optional[str] = None,
+        security: Optional[Union[str, PostgresFunctionSecurity]] = None,
         cost: Optional[float] = None,
         rows: Optional[int] = None,
         strict: bool = False,
+        volatility: Optional[Union[str, PostgresFunctionVolatility]] = None,
+        null_input: Optional[Union[str, PostgresFunctionNullInput]] = None,
+        parallel: Optional[Union[str, PostgresFunctionParallel]] = None,
+        search_path: Optional[Sequence[str]] = None,
     ):
         super().__init__(dialect)
+        # One fact, one source: ``strict`` and ``null_input`` are two spellings
+        # of the same clause, so naming both is refused here rather than
+        # resolved later by whichever branch the renderer reaches first.
+        self.require_exclusive_options(strict, null_input is not None, "strict", "null_input")
         self.name = name
         self.schema = schema
         self.return_type = return_type
@@ -74,10 +281,69 @@ class PostgresCreateFunctionDdlStatement(BaseExpression):
         self.body = body
         self.language = language
         self.or_replace = or_replace
-        self.security = security
+        self.security = (
+            PostgresFunctionSecurity.normalize(security) if security is not None else None
+        )
         self.cost = cost
         self.rows = rows
         self.strict = strict
+        self.volatility = (
+            PostgresFunctionVolatility.normalize(volatility) if volatility is not None else None
+        )
+        self.null_input = (
+            PostgresFunctionNullInput.normalize(null_input) if null_input is not None else None
+        )
+        self.parallel = (
+            PostgresFunctionParallel.normalize(parallel) if parallel is not None else None
+        )
+        self.search_path = self.normalize_search_path(search_path)
+
+    @staticmethod
+    def normalize_search_path(search_path: Optional[Sequence[str]]) -> Optional[Tuple[str, ...]]:
+        """Validate a ``SET search_path`` list at construction.
+
+        The clause is ``SET search_path = "a", "b"``: the entries are separated
+        by commas and each is quoted as an identifier, so an entry carrying a
+        comma or a quote would silently change the meaning of the clause. A
+        one-element sequence is still a sequence; a bare string is refused
+        rather than read as a name.
+
+        Args:
+            search_path: Schema names, ``None`` for no clause.
+
+        Returns:
+            The validated names as a tuple, or ``None``.
+
+        Raises:
+            TypeError: *search_path* is a bare string or not a sequence.
+            ValueError: the list is empty, or an entry is empty or carries a
+                separator character.
+        """
+        if search_path is None:
+            return None
+        if isinstance(search_path, (str, bytes)):
+            raise TypeError(
+                "search_path must be a sequence of schema names, not a single "
+                "string: pass ['public'] for one schema."
+            )
+        try:
+            entries = tuple(search_path)
+        except TypeError:
+            raise TypeError(
+                f"search_path must be a sequence of schema names, got "
+                f"{type(search_path).__name__}"
+            ) from None
+        if not entries:
+            raise ValueError("search_path must name at least one schema, or be None")
+        for entry in entries:
+            if not isinstance(entry, str) or not entry.strip():
+                raise ValueError(f"search_path entries must be non-empty strings, got {entry!r}")
+            if any(char in entry for char in (",", '"', "'", "=", "\n", "\r")):
+                raise ValueError(
+                    f"search_path entry {entry!r} carries a character that would "
+                    f"change the clause; pass the schema name alone"
+                )
+        return entries
 
     @property
     def format_method(self) -> str:

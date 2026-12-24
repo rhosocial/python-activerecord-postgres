@@ -35,8 +35,9 @@ class PostgresRoutineMixin:
     Two spellings of each statement live in this backend and they are not the
     same thing. ``PostgresCreateFunctionDdlStatement`` and
     ``PostgresDropFunctionDdlStatement`` are the PostgreSQL-owned ones, with the
-    richer option set (``SECURITY``, ``COST``, ``ROWS``, ``STRICT``) rendered by
-    :meth:`format_create_function_ddl_statement` below. Core's own
+    richer option set (``VOLATILITY``, ``STRICT`` / ``CALLED ON NULL INPUT``,
+    ``SECURITY``, ``PARALLEL``, ``COST``, ``ROWS``, ``SET search_path``) rendered
+    by :meth:`format_create_function_ddl_statement` below. Core's own
     ``CreateFunctionStatement`` / ``DropFunctionStatement`` carry the portable
     SQL/PSM subset, and are rendered by delegating to core's ``FunctionMixin``.
 
@@ -256,6 +257,19 @@ class PostgresRoutineMixin:
     ) -> Tuple[str, tuple]:
         """Format a CREATE FUNCTION statement (PostgreSQL-specific).
 
+        Renders the optional attributes after ``RETURNS`` in the order the
+        PostgreSQL synopsis lists them: volatility, null-input behaviour,
+        security, parallel safety, cost, rows, ``SET search_path``. ``LANGUAGE``
+        and the dollar-quoted ``AS`` body follow, as before.
+
+        Every attribute value is a validated value object collected at
+        construction (:class:`PostgresFunctionVolatility`,
+        :class:`PostgresFunctionNullInput`, :class:`PostgresFunctionParallel`,
+        :class:`PostgresFunctionSecurity`), so nothing here has to decide what a
+        caller meant by a word; the dialect's only question is the version gate,
+        which ``supports_function_ddl()`` answers -- and every attribute above
+        exists on every version this backend claims (9.6+).
+
         Args:
             expr: :class:`PostgresCreateFunctionDdlStatement`.
 
@@ -284,17 +298,27 @@ class PostgresRoutineMixin:
 
         return_type_sql, _ = DataType.as_type(self, expr.return_type).to_sql()
         parts.append(f"RETURNS {return_type_sql}")
+        # The attributes below are a set: PostgreSQL accepts them in any order
+        # after RETURNS, so they are emitted in the documentation's order.
+        if expr.volatility is not None:
+            parts.append(expr.volatility.value)
         if expr.strict:
             parts.append("STRICT")
+        elif expr.null_input is not None:
+            parts.append(expr.null_input.value)
         if expr.security is not None:
-            security = expr.security.upper()
-            if security not in ("DEFINER", "INVOKER"):
-                raise ValueError("security must be 'DEFINER' or 'INVOKER'")
-            parts.append(f"SECURITY {security}")
+            parts.append(f"SECURITY {expr.security.value}")
+        if expr.parallel is not None:
+            parts.append(f"PARALLEL {expr.parallel.value}")
         if expr.cost is not None:
             parts.append(f"COST {expr.cost}")
         if expr.rows is not None:
             parts.append(f"ROWS {expr.rows}")
+        if expr.search_path is not None:
+            schemas = ", ".join(
+                self.format_identifier(schema) for schema in expr.search_path
+            )
+            parts.append(f"SET search_path = {schemas}")
         parts.append(f"LANGUAGE {expr.language}")
         parts.append(f"AS $$ {expr.body} $$")
         return " ".join(parts), ()

@@ -270,15 +270,20 @@ class TestFormatCreateTriggerStatement:
 class TestFormatDropTriggerStatement:
     """Test DROP TRIGGER statement formatting."""
 
-    def test_drop_trigger_basic(self):
-        """Test basic DROP TRIGGER statement."""
+    def test_drop_trigger_without_table_is_refused(self):
+        """PostgreSQL's DROP TRIGGER has no trigger-only form.
+
+        The synopsis is ``DROP TRIGGER [ IF EXISTS ] name ON table_name``; the
+        trigger-only spelling renders but the server rejects it, so the
+        PostgreSQL formatter refuses it by name instead.
+        """
         dialect = PostgresDialect((14, 0, 0))
         expr = DropTriggerStatement(
             dialect,
             trigger=Trigger(dialect, 'test_trigger')
         )
-        sql, params = expr.to_sql()
-        assert 'DROP TRIGGER "test_trigger"' in sql
+        with pytest.raises(ValueError, match="DROP TRIGGER requires a table"):
+            expr.to_sql()
 
     def test_drop_trigger_with_table(self):
         """Test DROP TRIGGER with table name."""
@@ -297,10 +302,11 @@ class TestFormatDropTriggerStatement:
         expr = DropTriggerStatement(
             dialect,
             trigger=Trigger(dialect, 'test_trigger'),
+            table=Table(dialect, 'users'),
             if_exists=True
         )
         sql, params = expr.to_sql()
-        assert "DROP TRIGGER IF EXISTS" in sql
+        assert sql == 'DROP TRIGGER IF EXISTS "test_trigger" ON "users"'
 
 
 class TestTriggerMixinDirect:

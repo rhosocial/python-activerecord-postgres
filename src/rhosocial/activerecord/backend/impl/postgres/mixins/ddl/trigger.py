@@ -2,7 +2,7 @@
 from typing import Tuple
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
-from rhosocial.activerecord.backend.expression.objects import Table, Trigger
+from rhosocial.activerecord.backend.expression.objects import Function, Table, Trigger
 
 
 class PostgresTriggerMixin:
@@ -10,6 +10,13 @@ class PostgresTriggerMixin:
 
     PostgreSQL uses 'EXECUTE FUNCTION func_name()' syntax instead of
     the SQL:1999 standard 'EXECUTE func_name'.
+
+    Three spellings live here, one per statement shape: ``CREATE TRIGGER`` for
+    core's portable node, ``CREATE [ OR REPLACE ] TRIGGER ... EXECUTE FUNCTION
+    fn(args)`` and ``DROP TRIGGER [ IF EXISTS ] name ON table [ CASCADE |
+    RESTRICT ]`` for the PostgreSQL-owned nodes in
+    ``expression.statements.ddl.trigger``. ``CREATE TRIGGER IF NOT EXISTS`` has
+    never existed here and is refused by name.
     """
 
     #: The group's master gate is the probe whose name spells the group.
@@ -69,6 +76,16 @@ class PostgresTriggerMixin:
         """
         return True
 
+    def supports_trigger_or_replace(self) -> bool:
+        """``CREATE OR REPLACE TRIGGER`` is native since PostgreSQL 14.
+
+        Not to be confused with ``CREATE TRIGGER IF NOT EXISTS``, which no
+        PostgreSQL release has ever had (:meth:`supports_trigger_if_not_exists`).
+        ``OR REPLACE`` is a different clause, carried as its own field on
+        :class:`PostgresCreateTriggerStatement`.
+        """
+        return self.version_at_least((14, 0, 0))
+
     # One-check validators mirroring core's CreateTriggerMixin / DropTriggerMixin.
     # Each returns True or raises the same UnsupportedFeatureError as core; the
     # probes they consult are the backend answers above.
@@ -86,6 +103,26 @@ class PostgresTriggerMixin:
                 self.name,
                 "CREATE TRIGGER IF NOT EXISTS",
                 f"{self.name} does not support CREATE TRIGGER IF NOT EXISTS.",
+            )
+        return True
+
+    def validate_create_trigger_or_replace_supported(self, expr) -> bool:
+        """One check: CREATE OR REPLACE TRIGGER is supported. Returns True or raises.
+
+        The probe answers ``False`` for a dialect with no version, because a
+        capability nobody has confirmed is not claimed. Rendering follows
+        operation-contracts §6 instead: a gate needs a version to compare
+        against, so an un-adapted dialect keeps rendering, and a *known* version
+        below 14 is refused by name.
+        """
+        if not expr.or_replace or self.version_or_none is None:
+            return True
+        if not self.supports_trigger_or_replace():
+            raise UnsupportedFeatureError(
+                self.name,
+                "CREATE OR REPLACE TRIGGER",
+                f"{self.name} does not support CREATE OR REPLACE TRIGGER "
+                f"(it requires PostgreSQL 14+).",
             )
         return True
 
@@ -216,7 +253,8 @@ class PostgresTriggerMixin:
 
         - ``expr.if_exists`` — add ``IF EXISTS``.
         - ``expr.trigger`` — the trigger being dropped, which renders its own name.
-        - ``expr.table`` — optional ``ON <table>`` clause.
+        - ``expr.table`` — the table the trigger is attached to, rendered as the
+          mandatory ``ON <table>`` clause.
 
         Args:
             expr: Expression instance with trigger attributes
@@ -226,9 +264,13 @@ class PostgresTriggerMixin:
 
         Raises:
             TypeError: ``expr.trigger`` is not a :class:`Trigger`, or
-                ``expr.table`` is set and is not a :class:`Table`. The table slot
-                is optional -- PostgreSQL's ``DROP TRIGGER`` can name the trigger
-                alone -- so its check is on kind, not on presence.
+                ``expr.table`` is set and is not a :class:`Table`.
+            ValueError: ``expr.table`` is unset. PostgreSQL's synopsis is
+                ``DROP TRIGGER [ IF EXISTS ] name ON table_name
+                [ CASCADE | RESTRICT ]``: a trigger-only drop would render and
+                then be rejected by the server, so it is refused here by name.
+                Use :class:`PostgresDropTriggerStatement` for the full form,
+                including the conflict clause.
             UnsupportedFeatureError: ``expr.if_exists`` is set and the probe says
                 the dialect has no ``IF EXISTS`` clause.
         """
@@ -243,6 +285,12 @@ class PostgresTriggerMixin:
             raise TypeError(
                 f"DropTriggerStatement.table must be a Table, "
                 f"got {type(expr.table).__name__}"
+            )
+        if expr.table is None:
+            raise ValueError(
+                "DROP TRIGGER requires a table: PostgreSQL's grammar is "
+                "'DROP TRIGGER [ IF EXISTS ] name ON table_name', so a "
+                "trigger-only drop is not renderable. Pass table=<Table>."
             )
         parts = ["DROP TRIGGER"]
 
@@ -261,4 +309,148 @@ class PostgresTriggerMixin:
             parts.append("ON")
             parts.append(expr.table.to_sql()[0])
 
+        return " ".join(parts), ()
+
+    def format_postgres_create_trigger_statement(self, expr) -> Tuple[str, tuple]:
+        """Format PostgreSQL's ``CREATE [ OR REPLACE ] TRIGGER``.
+
+        Renders the clauses core's node cannot spell: ``OR REPLACE`` (gated on
+        PostgreSQL 14+) and the ``EXECUTE FUNCTION fn(arguments)`` list. The
+        argument literals are escaped through ``format_literal``: a DDL
+        statement carries no bind parameters, and PostgreSQL requires the
+        trigger's arguments to be string constants.
+
+        Args:
+            expr: :class:`PostgresCreateTriggerStatement`.
+
+        Returns:
+            Tuple of (SQL string, params tuple). ``params`` is empty -- the
+            ``WHEN`` condition of a DDL statement renders inline.
+
+        Raises:
+            TypeError: ``expr.trigger`` is not a :class:`Trigger`, or
+                ``expr.table`` is not a :class:`Table`.
+            ValueError: ``expr.if_not_exists`` is set -- PostgreSQL has no
+                ``CREATE TRIGGER IF NOT EXISTS`` clause on any version; the form
+                it offers is ``OR REPLACE``, which is a different field.
+            UnsupportedFeatureError: ``expr.or_replace`` is set below PostgreSQL
+                14, or the node carries a statement ``body`` -- a body-shaped
+                trigger is the SQLite / MySQL / SQL Server form, and PostgreSQL
+                triggers execute a function.
+        """
+        self.validate_trigger_gate(expr)
+
+        if not isinstance(expr.trigger, Trigger):
+            raise TypeError(
+                f"PostgresCreateTriggerStatement.trigger must be a Trigger, "
+                f"got {type(expr.trigger).__name__}"
+            )
+        if not isinstance(expr.table, Table):
+            raise TypeError(
+                f"PostgresCreateTriggerStatement.table must be a Table, "
+                f"got {type(expr.table).__name__}"
+            )
+        if expr.body is not None:
+            raise UnsupportedFeatureError(
+                self.name,
+                "CREATE TRIGGER with a statement body",
+                f"{self.name} triggers execute a function: a statement-body "
+                f"trigger is the SQLite / MySQL / SQL Server form, not this one.",
+            )
+        if not isinstance(expr.function, Function):
+            raise TypeError(
+                f"PostgresCreateTriggerStatement.function must be a Function, "
+                f"got {type(expr.function).__name__}"
+            )
+        if expr.if_not_exists:
+            raise ValueError(
+                "PostgreSQL has no CREATE TRIGGER IF NOT EXISTS clause on any "
+                "version; use or_replace=True (PostgreSQL 14+) instead."
+            )
+        self.validate_create_trigger_or_replace_supported(expr)
+
+        parts = ["CREATE"]
+        if expr.or_replace:
+            parts.append("OR REPLACE")
+        parts.append("TRIGGER")
+        parts.append(expr.trigger.to_sql()[0])
+
+        parts.append(expr.timing.value)
+
+        if expr.update_columns:
+            cols = ", ".join(self.format_identifier(c) for c in expr.update_columns)
+            events_str = f"UPDATE OF {cols}"
+        else:
+            events_str = " OR ".join(e.value for e in expr.events)
+        parts.append(events_str)
+
+        parts.append("ON")
+        parts.append(expr.table.to_sql()[0])
+
+        if expr.referencing and self.supports_trigger_referencing():
+            parts.append(expr.referencing)
+
+        if expr.level:
+            parts.append(expr.level.value)
+
+        all_params = []
+        if expr.condition and self.supports_trigger_when():
+            cond_sql, cond_params = expr.condition.to_sql()
+            parts.append(f"WHEN ({cond_sql})")
+            all_params.extend(cond_params)
+
+        arguments = ", ".join(self.format_literal(argument) for argument in expr.execute_arguments)
+        parts.append("EXECUTE FUNCTION")
+        parts.append(f"{expr.function.to_sql()[0]}({arguments})")
+
+        return " ".join(parts), tuple(all_params)
+
+    def format_postgres_drop_trigger_statement(self, expr) -> Tuple[str, tuple]:
+        """Format PostgreSQL's ``DROP TRIGGER`` in its complete form.
+
+        Renders ``DROP TRIGGER [ IF EXISTS ] name ON table_name
+        [ CASCADE | RESTRICT ]``. The table is mandatory in PostgreSQL's
+        grammar, so a node without one is refused rather than rendered as an
+        ungrammatical statement.
+
+        Args:
+            expr: :class:`PostgresDropTriggerStatement`.
+
+        Returns:
+            Tuple of (SQL string, empty params tuple).
+
+        Raises:
+            TypeError: ``expr.trigger`` is not a :class:`Trigger`, or
+                ``expr.table`` is not a :class:`Table`.
+            ValueError: ``expr.table`` is unset.
+        """
+        self.validate_trigger_gate(expr)
+
+        if not isinstance(expr.trigger, Trigger):
+            raise TypeError(
+                f"PostgresDropTriggerStatement.trigger must be a Trigger, "
+                f"got {type(expr.trigger).__name__}"
+            )
+        if expr.table is None:
+            raise ValueError(
+                "DROP TRIGGER requires a table: PostgreSQL's grammar is "
+                "'DROP TRIGGER [ IF EXISTS ] name ON table_name', so a "
+                "trigger-only drop is not renderable. Pass table=<Table>."
+            )
+        if not isinstance(expr.table, Table):
+            raise TypeError(
+                f"PostgresDropTriggerStatement.table must be a Table, "
+                f"got {type(expr.table).__name__}"
+            )
+
+        parts = ["DROP TRIGGER"]
+        if expr.if_exists:
+            parts.append("IF EXISTS")
+        parts.append(expr.trigger.to_sql()[0])
+        parts.append("ON")
+        parts.append(expr.table.to_sql()[0])
+        if expr.cascade:
+            parts.append("CASCADE")
+        elif expr.restrict:
+            parts.append("RESTRICT")
         return " ".join(parts), ()

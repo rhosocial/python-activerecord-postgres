@@ -11,8 +11,9 @@ The matrix deliberately lives in fixtures rather than in test bodies: adding
 a new PostgreSQL syntax family is one entry in :data:`CASES`, and the tests in
 ``test_partition_syntax_matrix.py`` apply the same checks to it.
 
-DEFAULT partitions are not represented here. The statement layer can render
-``PARTITION OF ... DEFAULT`` (``partition_values={"default": True}``), but
+DEFAULT partitions are not represented here. The statement layer renders
+``PARTITION OF ... DEFAULT`` -- `PostgresCreatePartitionStatement(is_default=True)`,
+or the older ``partition_values={"default": True}`` spelling -- but
 ``RangePolicy``/``ListPolicy``/``HashPolicy`` and therefore
 ``PostgresPartitionPlan`` have no way to describe an unbounded DEFAULT child,
 so a plan-driven DEFAULT case would not exercise the plan API at all. It is

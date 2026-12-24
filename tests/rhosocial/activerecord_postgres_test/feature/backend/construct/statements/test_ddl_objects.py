@@ -15,7 +15,6 @@ from rhosocial.activerecord.backend.dialect.exceptions import (
 )
 from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.expression.statements.ddl_domain import (
-    AlterDomainStatement,
     CreateDomainStatement,
     DomainCheckConstraint,
     DomainNullability,
@@ -34,7 +33,6 @@ from rhosocial.activerecord.backend.expression.types import IntegerType, TextTyp
 from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl import (
     PostgresVacuumStatement,  # noqa: F401
     PostgresAnalyzeStatement,  # noqa: F401
-    AlterDomainActionType,
     PostgresAddDomainCheckAction,
     PostgresAddEnumValueAction,
     PostgresAddTypeAttributeAction,
@@ -745,11 +743,11 @@ class TestRoutineDDLExpression:
         )
 
     def test_create_function_invalid_security(self, dialect):
-        expr = PostgresCreateFunctionDdlStatement(
-            dialect, "f", "integer", "int 1;", security="OWNER"
-        )
+        """The closed vocabulary is enforced at construction, not at render."""
         with pytest.raises(ValueError, match="DEFINER"):
-            expr.to_sql()
+            PostgresCreateFunctionDdlStatement(
+                dialect, "f", "integer", "int 1;", security="OWNER"
+            )
 
     def test_drop_function_restrict(self, dialect):
         sql, _ = PostgresDropFunctionDdlStatement(

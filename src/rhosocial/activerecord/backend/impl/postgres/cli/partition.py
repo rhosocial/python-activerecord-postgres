@@ -311,7 +311,7 @@ def _handle_add_default(args: argparse.Namespace) -> int:
             partition_name=name,
             parent_table=table.name,
             partition_type=scheme,
-            partition_values={"default": True},
+            is_default=True,
             schema=table.schema_name,
             parent_schema=table.schema_name,
         )

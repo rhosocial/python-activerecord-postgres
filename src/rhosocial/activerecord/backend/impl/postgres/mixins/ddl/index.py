@@ -7,6 +7,7 @@ PostgreSQL-specific index features and operations.
 
 from typing import Tuple, List, TYPE_CHECKING
 
+from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.bases import ToSQLProtocol
 from rhosocial.activerecord.backend.expression.objects import Index, Table
 
@@ -166,6 +167,31 @@ class PostgresIndexMixin:
         """IF NOT EXISTS is supported since PostgreSQL 9.5."""
         return self.version_at_least((9, 5, 0))
 
+    def validate_create_index_if_not_exists_supported(self, expr) -> bool:
+        """One check: ``CREATE INDEX IF NOT EXISTS`` is supported. Returns True or raises.
+
+        Overrides core's same-named check so the answer comes from this backend's
+        own probe (PostgreSQL 9.5+) even when this mixin is composed without
+        core's ``IndexMixin`` behind it -- and so the *rendering* asks it: the
+        clause was previously emitted on any version, which handed a caller an
+        unsupported statement with no refusal.
+
+        A dialect that has not been adapted to a version yet keeps rendering the
+        clause: the gate needs a version to compare against, and a dialect
+        nobody has asked answers no evidence rather than "too old"
+        (operation-contracts §6).
+        """
+        if not expr.if_not_exists or self.version_or_none is None:
+            return True
+        if not self.supports_index_if_not_exists():
+            raise UnsupportedFeatureError(
+                self.name,
+                "CREATE INDEX IF NOT EXISTS",
+                f"{self.name} does not support CREATE INDEX IF NOT EXISTS "
+                f"(it requires PostgreSQL 9.5+).",
+            )
+        return True
+
     def supports_index_if_exists(self) -> bool:
         """DROP INDEX IF EXISTS is supported in all versions."""
         return True
@@ -323,6 +349,7 @@ class PostgresIndexMixin:
         config = self._FT_DEFAULT_CONFIG
         parts = ["CREATE INDEX"]
         if expr.if_not_exists:
+            self.validate_create_index_if_not_exists_supported(expr)
             parts.append("IF NOT EXISTS")
         parts.append(expr.index.to_sql()[0])
         parts.append("ON")
@@ -382,6 +409,11 @@ class PostgresIndexMixin:
         - NULLS NOT DISTINCT via the typed ``nulls_not_distinct`` field
         - WITH storage parameters via the typed ``with_options`` field
 
+        ``IF NOT EXISTS`` is rendered only after
+        :meth:`validate_create_index_if_not_exists_supported` answers: it needs
+        PostgreSQL 9.5+, and a dialect configured below that refuses by name
+        instead of emitting a statement the server would reject.
+
         Raises:
             TypeError: ``expr.index`` is not an :class:`Index`, or ``expr.table``
                 is not a :class:`Table`. Either would have had its own name
@@ -412,6 +444,7 @@ class PostgresIndexMixin:
             parts.append("CONCURRENTLY")
 
         if expr.if_not_exists:
+            self.validate_create_index_if_not_exists_supported(expr)
             parts.append("IF NOT EXISTS")
         parts.append(expr.index.to_sql()[0])
         parts.append("ON")

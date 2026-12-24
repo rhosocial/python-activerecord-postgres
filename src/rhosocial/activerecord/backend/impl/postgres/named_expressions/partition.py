@@ -217,6 +217,72 @@ def create_range_partition_for_quarter(
     )
 
 
+def create_default_partition(
+    dialect,
+    parent_table: str,
+    schema: Optional[str] = None,
+    partition_name: Optional[str] = None,
+    parent_schema: Optional[str] = None,
+    partition_type: str = "LIST",
+) -> PostgresCreatePartitionStatement:
+    """Create the DEFAULT (catch-all) partition of a partitioned table.
+
+    PostgreSQL keeps one DEFAULT partition per partitioned table for the rows no
+    other partition accepts. It is a form of ``CREATE TABLE ... PARTITION OF``::
+
+        CREATE TABLE <child> PARTITION OF <parent> DEFAULT
+
+    There is no ``FOR VALUES`` clause, so the child gets no bounds -- only the
+    parent's strategy, which PostgreSQL requires to be RANGE or LIST (a HASH
+    parent cannot have a DEFAULT partition). ``partition_type`` names that
+    strategy and is validated by the node; it is not rendered.
+
+    Partition naming convention: ``<parent_table>_default`` when no name is
+    given.
+
+    Args:
+        dialect: The PostgreSQL dialect instance.
+        parent_table: Name of the partitioned parent table.
+        schema: Optional schema name for the partition.
+        partition_name: Name of the partition. Defaults to
+            ``<parent_table>_default``.
+        parent_schema: Optional schema for the parent table. Defaults to
+            ``schema``.
+        partition_type: The parent's partition strategy, ``"RANGE"`` or
+            ``"LIST"``. Defaults to ``"LIST"``.
+
+    Returns:
+        PostgresCreatePartitionStatement for the DEFAULT partition.
+
+    Raises:
+        ValueError: ``partition_type`` is HASH, or not a partition strategy.
+
+    Example:
+        >>> from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
+        >>> dialect = PostgresDialect((14, 0, 0))
+        >>> expr = create_default_partition(dialect, "documents", partition_type="RANGE")
+        >>> sql, _ = expr.to_sql()
+        >>> print(sql)
+        CREATE TABLE "documents_default" PARTITION OF "documents" DEFAULT
+    """
+    normalized_type = partition_type.strip().upper() if isinstance(partition_type, str) else ""
+    if normalized_type not in ("RANGE", "LIST"):
+        raise ValueError(
+            f"Invalid partition_type for a DEFAULT partition: {partition_type!r}. "
+            f"A DEFAULT partition exists only under RANGE or LIST partitioning."
+        )
+
+    return PostgresCreatePartitionStatement(
+        dialect=dialect,
+        partition_name=partition_name or f"{parent_table}_default",
+        parent_table=parent_table,
+        partition_type=normalized_type,
+        is_default=True,
+        schema=schema,
+        parent_schema=parent_schema,
+    )
+
+
 def create_range_partitions_for_interval(
     dialect,
     parent_table: str,

@@ -161,17 +161,34 @@ class PostgresCreatePartitionStatement(BaseExpression):
     Creates a new partition as a child of a partitioned table.
     Supports RANGE, LIST, and HASH partitioning with version-specific features.
 
+    A **DEFAULT** partition -- the catch-all child PostgreSQL keeps for rows no
+    other partition accepts -- is its own form of the statement: the synopsis is
+    ``CREATE TABLE child PARTITION OF parent DEFAULT``, with no ``FOR VALUES``
+    clause at all (``sql-createtable.html``, "Creating a Default Partition"). It
+    is expressed by ``is_default=True``, and ``partition_values`` may then be
+    omitted; ``partition_values={"default": True}`` is the older spelling and
+    still renders, but naming both is refused, because one clause has one source.
+
     Attributes:
         partition_name: Name of the partition to create.
         parent_table: Name of the parent partitioned table.
         partition_type: Partition type: 'RANGE', 'LIST', or 'HASH'.
         partition_values: Partition bounds values (dict with 'from', 'to' for RANGE,
-            list of values for LIST, or modulus/remainder for HASH).
+            list of values for LIST, or modulus/remainder for HASH). ``None`` is
+            allowed for a DEFAULT partition.
         schema: Schema name for the partition.
         parent_schema: Optional schema for the parent table.
         partition_clause: Optional child-level PARTITION BY clause.
         tablespace: Tablespace for the partition.
         if_not_exists: Add IF NOT EXISTS clause.
+        is_default: When True, render ``PARTITION OF <parent> DEFAULT``.
+
+    Raises:
+        TypeError: ``is_default`` is not a bool.
+        ValueError: ``is_default`` was given together with
+            ``partition_values['default']`` (two spellings of one clause), or
+            together with any ``FOR VALUES`` bounds, or for a HASH parent --
+            PostgreSQL accepts ``DEFAULT`` only for RANGE and LIST partitioning.
 
     Example:
         >>> from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
@@ -197,6 +214,15 @@ class PostgresCreatePartitionStatement(BaseExpression):
         ...     partition_values={"values": ["active", "pending"]},
         ... )
 
+        >>> # DEFAULT (catch-all) partition of a LIST-partitioned parent
+        >>> partition = PostgresCreatePartitionStatement(
+        ...     dialect=dialect,
+        ...     partition_name="orders_default",
+        ...     parent_table="orders",
+        ...     partition_type="LIST",
+        ...     is_default=True,
+        ... )
+
     """
 
     def __init__(
@@ -205,12 +231,14 @@ class PostgresCreatePartitionStatement(BaseExpression):
         partition_name: str,
         parent_table: str,
         partition_type: str,
-        partition_values: Dict[str, Any],
+        partition_values: Optional[Dict[str, Any]] = None,
         schema: Optional[str] = None,
         tablespace: Optional[str] = None,
         if_not_exists: bool = False,
         parent_schema: Optional[str] = None,
         partition_clause: Optional[PartitionClause] = None,
+        *,
+        is_default: bool = False,
     ):
         super().__init__(dialect)
         if partition_clause is not None:
@@ -218,15 +246,39 @@ class PostgresCreatePartitionStatement(BaseExpression):
                 raise TypeError("partition_clause must be a PartitionClause")
             if partition_clause.dialect is not dialect:
                 raise ValueError("partition_clause must use the same dialect")
+        if not isinstance(is_default, bool):
+            raise TypeError(f"is_default must be a bool, got {type(is_default).__name__}")
+        values = dict(partition_values) if partition_values is not None else {}
+        # One clause, one source: ``is_default`` and the older
+        # ``partition_values["default"]`` spelling cannot both be named.
+        self.require_exclusive_options(
+            is_default, "default" in values, "is_default", "partition_values['default']"
+        )
+        if is_default:
+            bounds = sorted(
+                key for key, value in values.items() if key != "default" and value is not None
+            )
+            if bounds:
+                raise ValueError(
+                    f"a DEFAULT partition carries no FOR VALUES bounds, but "
+                    f"partition_values names {bounds}; pass is_default=True "
+                    f"with bounds omitted, or give the partition its bounds"
+                )
+            if isinstance(partition_type, str) and partition_type.strip().upper() == "HASH":
+                raise ValueError(
+                    "HASH partitions cannot use DEFAULT: PostgreSQL accepts a "
+                    "DEFAULT partition only under RANGE or LIST partitioning"
+                )
         self.partition_name = partition_name
         self.parent_table = parent_table
         self.partition_type = partition_type
-        self.partition_values = partition_values
+        self.partition_values = values
         self.schema = schema
         self.parent_schema = parent_schema
         self.partition_clause = partition_clause
         self.tablespace = tablespace
         self.if_not_exists = if_not_exists
+        self.is_default = is_default
 
     @property
     def format_method(self) -> str:
