@@ -17,7 +17,7 @@ it explicitly (``IdentityClause``); it is simply not what an auto-increment
 request means.
 """
 
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 
 import pytest
 
@@ -49,7 +49,7 @@ def dialect():
 
 
 def _id_column(dialect, data_type):
-    suggested_type, attributes = _TableDeriver.integer_auto_increment_parts(dialect, data_type)
+    suggested_type, attributes = TableDeriver.integer_auto_increment_parts(dialect, data_type)
     return ColumnDefinition(
         dialect,
         "id",

@@ -42,7 +42,7 @@ from rhosocial.activerecord.backend.suggestion import (
 )
 from rhosocial.activerecord.backend.suggestion import definitions as suggestion_values
 from rhosocial.activerecord.backend.suggestion import protocols as suggestion_protocols
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 
 
 @pytest.fixture
@@ -173,7 +173,7 @@ def test_protocol_surface_and_structural_resolution_agree(dialect):
 
         request_class = getattr(suggestion_values, "Partition%sRequest" % _suffix(operation))
         request = request_class(PartitionStrategy.RANGE)
-        resolution = _TableDeriver.partition_suggestion_outcome(dialect, request)
+        resolution = TableDeriver.partition_suggestion_outcome(dialect, request)
         assert resolution.implemented is offered, operation
         if offered:
             assert type(resolution.answer) is _value_class(operation), operation

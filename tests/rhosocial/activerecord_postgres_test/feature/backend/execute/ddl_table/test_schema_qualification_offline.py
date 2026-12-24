@@ -19,7 +19,7 @@ from rhosocial.activerecord.backend.impl.postgres.backend.async_backend import (
 )
 from rhosocial.activerecord.backend.impl.postgres.config import PostgresConnectionConfig
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-from rhosocial.activerecord.base.derivation import _TableDeriver
+from rhosocial.activerecord.base.derivation import TableDeriver
 from rhosocial.activerecord.base.field_proxy import FieldProxy
 from rhosocial.activerecord.model import ActiveRecord
 
@@ -204,25 +204,25 @@ class TestDdlSchemaQualification:
 
     def test_declared_model_ddl_uses_model_schema(self):
         bind(DeclaredModel, make_config(default_schema="tenant_a"))
-        deriver = _TableDeriver(DeclaredModel, PostgresDialect())
+        deriver = TableDeriver(DeclaredModel, PostgresDialect())
         sql, _ = deriver.create_statement().to_sql()
         assert 'CREATE TABLE "model_schema"."items"' in sql
 
     def test_undeclared_model_ddl_uses_connection_default(self):
         bind(UndeclaredModel, make_config(default_schema="tenant_a"))
-        deriver = _TableDeriver(UndeclaredModel, PostgresDialect())
+        deriver = TableDeriver(UndeclaredModel, PostgresDialect())
         sql, _ = deriver.create_statement().to_sql()
         assert 'CREATE TABLE "tenant_a"."items"' in sql
 
     def test_undeclared_model_ddl_without_default_is_unqualified(self):
         bind(UndeclaredModel, make_config())
-        deriver = _TableDeriver(UndeclaredModel, PostgresDialect())
+        deriver = TableDeriver(UndeclaredModel, PostgresDialect())
         sql, _ = deriver.create_statement().to_sql()
         assert 'CREATE TABLE "items"' in sql
         assert '."items"' not in sql
 
     def test_drop_table_statement_uses_connection_default(self):
         bind(UndeclaredModel, make_config(default_schema="tenant_a"))
-        deriver = _TableDeriver(UndeclaredModel, PostgresDialect())
+        deriver = TableDeriver(UndeclaredModel, PostgresDialect())
         sql, _ = deriver.drop_statement().to_sql()
         assert 'DROP TABLE "tenant_a"."items"' in sql
