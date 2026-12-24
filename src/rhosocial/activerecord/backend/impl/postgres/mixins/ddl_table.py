@@ -73,11 +73,13 @@ class PostgresTableMixin:
     def supports_if_not_exists_table(self) -> bool:
         """``CREATE TABLE IF NOT EXISTS`` arrived in PostgreSQL 9.1.
 
-        The qualifier is absent from the 9.0 synopsis and present from 9.1
-        on; the earlier ``9.5`` floor here was wrong. Every supported version
-        (9.6 is the baseline) has it.
+        Every supported version has it: the baseline is 9.6, and 9.0 is below
+        it. The answer therefore does not depend on the version -- gating it
+        here made a dialect that had not bound its server version yet refuse a
+        clause its eventual server accepts, and offline plan rendering cannot
+        bind a version by definition.
         """
-        return self.version_at_least((9, 1, 0))
+        return True
 
     def supports_if_exists_table(self) -> bool:
         """DROP TABLE IF EXISTS is supported in all versions."""

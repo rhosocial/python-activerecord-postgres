@@ -23,9 +23,15 @@ class TestTableSupport:
         """CREATE TABLE IF NOT EXISTS arrived in 9.1, so 9.4 has it."""
         assert PostgresDialect((9, 4, 0)).supports_if_not_exists_table() is True
 
-    def test_supports_if_not_exists_table_pg90(self):
-        """The 9.0 synopsis has no IF NOT EXISTS."""
-        assert PostgresDialect((9, 0, 0)).supports_if_not_exists_table() is False
+    def test_supports_if_not_exists_table_is_version_independent(self):
+        """Every supported version has it, so even 9.0 and an unbound dialect answer True.
+
+        Gating this on the version made an unbound dialect -- the only kind
+        that exists while a plan is rendered offline -- refuse a clause its
+        eventual server accepts.
+        """
+        assert PostgresDialect((9, 0, 0)).supports_if_not_exists_table() is True
+        assert PostgresDialect().supports_if_not_exists_table() is True
 
     def test_supports_if_exists_table(self):
         assert PostgresDialect().supports_if_exists_table() is True
@@ -65,7 +71,9 @@ class TestTableMixinDirect:
         assert self._TableMixin().supports_if_not_exists_table() is True
 
     def test_supports_if_not_exists_table_low(self):
-        assert not self._TableMixinLow().supports_if_not_exists_table()
+        # The clause exists in every supported version, so a low-version host
+        # does not lose it: the answer is version-independent.
+        assert self._TableMixinLow().supports_if_not_exists_table() is True
 
     def test_supports_if_exists_table_direct(self):
         assert self._TableMixin().supports_if_exists_table() is True
