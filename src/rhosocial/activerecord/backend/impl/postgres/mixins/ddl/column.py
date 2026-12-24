@@ -7,7 +7,10 @@ which the core ``DDLColumnMixin`` does not emit.
 """
 
 from typing import Tuple, TYPE_CHECKING
-from enum import Enum
+
+from rhosocial.activerecord.backend.expression.statements.ddl_alter import (
+    operation_spelling,
+)
 
 from ...expression.statements.ddl.alter_column import PostgresAlterColumnAction
 
@@ -95,8 +98,11 @@ class PostgresAlterColumnModifierMixin:
         standard subclauses (SET/DROP DEFAULT, SET/DROP NOT NULL, and
         ``SET DATA TYPE``). PostgreSQL additionally supports an optional
         ``USING (conversion_expression)`` on ``SET DATA TYPE`` — an
-        extension the core dialect does not emit. This override injects it
-        from the PostgreSQL ``PostgresAlterColumnAction`` typed ``using`` field.
+        extension the core dialect does not emit. A PostgreSQL action that
+        carries one is assembled here in the grammar's order
+        (``... SET DATA TYPE <type> USING (<expr> [CASCADE])``); every other
+        action, including a core one, renders through the inherited
+        implementation unchanged.
 
         Args:
             expr: An ``AlterColumnAction`` expr (core ``ddl_alter`` module).
@@ -109,25 +115,30 @@ class PostgresAlterColumnModifierMixin:
                 than ``SET DATA TYPE`` (the only one PostgreSQL allows it on).
 
         """
-        sql, params = super().format_alter_column_action(expr)
         if not isinstance(expr, PostgresAlterColumnAction):
-            return sql, params
+            return super().format_alter_column_action(expr)
         using = expr.using
         if using is None:
-            return sql, params
+            return super().format_alter_column_action(expr)
 
-        op = expr.operation
-        op_str = op.value if isinstance(op, Enum) else str(op)
-        if op_str != "SET DATA TYPE":
+        operation = operation_spelling(expr.operation)
+        if operation != "SET DATA TYPE":
             raise ValueError("USING conversion is only valid for ALTER COLUMN SET DATA TYPE")
 
+        # The same gate and the same type rendering core applies; only the
+        # ``USING`` clause is added, and it sits where the grammar puts it.
+        self.validate_alter_column_type(expr)
+        type_sql = ""
+        if expr.new_value is not None:
+            type_sql, _ = expr.new_value.to_sql()
         using_sql, using_params = using.to_sql()
-        core, sep, cascade = sql.partition(" CASCADE")
-        if sep:
-            modified = f"{core} USING ({using_sql}){sep}{cascade}"
-        else:
-            modified = f"{sql} USING ({using_sql})"
-        return modified, tuple(params) + tuple(using_params)
+        clause = f"ALTER COLUMN {self.format_identifier(expr.column_name)} {operation}"
+        if type_sql:
+            clause += f" {type_sql}"
+        clause += f" USING ({using_sql})"
+        if expr.cascade:
+            clause += " CASCADE"
+        return clause, tuple(using_params)
 
     def format_column(self, expr) -> Tuple[str, tuple]:
         """Format column reference for PostgreSQL.

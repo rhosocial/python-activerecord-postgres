@@ -9,6 +9,7 @@ from rhosocial.activerecord.backend.expression.objects import Database
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.expression.statements import (
+        AlterDatabaseAction,
         AlterDatabaseStatement,
         CreateDatabaseStatement,
         DropDatabaseStatement,
@@ -230,23 +231,11 @@ class PostgresDatabaseMixin:
             AlterDatabaseAction,
         )
 
-        # A read artifact carries the word, not the member (the XML codec even
-        # writes the member's *name* today), so resolve what was handed to the
-        # core vocabulary before handing it on.
+        resolved: AlterDatabaseAction
         try:
             resolved = AlterDatabaseAction(action)
         except ValueError:
-            try:
-                resolved = AlterDatabaseAction[
-                    action.rsplit(".", 1)[-1]
-                ]
-            except KeyError:
-                raise UnsupportedFeatureError(
-                    self.name,
-                    f"ALTER DATABASE action {action!r}",
-                    "this action is neither a core ALTER DATABASE action nor one "
-                    "of PostgreSQL's CONNECTION LIMIT / SET TABLESPACE",
-                ) from None
+            resolved = self._resolve_alter_database_member(action)
         if resolved is not expr.action:
             expr = type(expr)(
                 expr.dialect,
@@ -265,6 +254,39 @@ class PostgresDatabaseMixin:
         )
 
         return DatabaseMixin.format_alter_database_statement(self, expr)
+
+    def _resolve_alter_database_member(self, action: str) -> "AlterDatabaseAction":
+        """The core member that *action* names by one of its exact spellings.
+
+        A read artifact carries the word, not the member, and the XML codec
+        writes the member's *name* with its class in front
+        (``AlterDatabaseAction.OWNER_TO``). Each member therefore has three
+        spellings -- its value, its name, and the class-qualified name -- and
+        the comparison is against those whole words and nothing else: which
+        member a word means is never read out of its punctuation.
+
+        Raises:
+            UnsupportedFeatureError: *action* is none of the enumerated
+                spellings.
+        """
+        from rhosocial.activerecord.backend.expression.statements import (
+            AlterDatabaseAction,
+        )
+
+        for member in AlterDatabaseAction:
+            spellings = (
+                str(member),
+                member.name,
+                f"{type(member).__name__}.{member.name}",
+            )
+            if action in spellings:
+                return member
+        raise UnsupportedFeatureError(
+            self.name,
+            f"ALTER DATABASE action {action!r}",
+            "this action is neither a core ALTER DATABASE action nor one "
+            "of PostgreSQL's CONNECTION LIMIT / SET TABLESPACE",
+        )
 
 
 __all__ = ['PostgresDatabaseMixin']

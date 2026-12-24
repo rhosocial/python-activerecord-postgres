@@ -95,8 +95,6 @@ class PostgresRepackMixin:
         if isinstance(using_index, str):
             if not using_index:
                 raise ValueError("using_index must not be empty")
-            if "\x00" in using_index:
-                raise ValueError("using_index contains NUL")
             if expr.table_name is None:
                 raise ValueError("a named REPACK index requires one table")
         if expr.all_using_index and expr.table_name is not None:
@@ -123,7 +121,11 @@ class PostgresRepackMixin:
             parts.append(table)
             if columns is not None:
                 parts.append(
-                    "({})".format(", ".join(self._format_repack_identifier(column, "column") for column in columns))
+                    "({})".format(
+                        ", ".join(
+                            self._format_repack_identifier(column, "column") for column in columns
+                        )
+                    )
                 )
             if use_index or isinstance(using_index, str):
                 parts.append("USING INDEX")

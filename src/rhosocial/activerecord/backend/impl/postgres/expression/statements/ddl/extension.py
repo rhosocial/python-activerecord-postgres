@@ -25,6 +25,19 @@ __all__ = [
 ]
 
 
+def _name_needs_quoting(name: str) -> bool:
+    """Whether an extension name must be written quoted.
+
+    An extension name is a catalogue name, not a bare lowercase identifier: a
+    hyphen is not legal unquoted, a mixed-case name would be folded to lower
+    case, and an underscore is quoted because that is the spelling this backend
+    has always emitted for it. Whether *name* must be quoted is a fact about
+    the name, so the two statement classes decide it where the name arrives
+    and the formatters spell what they are told.
+    """
+    return "-" in name or "_" in name or any(character.isupper() for character in name)
+
+
 class PostgresCreateExtensionStatement(DDLStatement):
     """PostgreSQL CREATE EXTENSION statement expression.
 
@@ -70,6 +83,8 @@ class PostgresCreateExtensionStatement(DDLStatement):
     ):
         super().__init__(dialect)
         self.name = name
+        #: Whether ``name`` is written quoted, decided here where it arrives.
+        self.name_need_quote = _name_needs_quoting(name)
         self.schema = schema
         self.version = version
         self.if_not_exists = if_not_exists
@@ -119,6 +134,8 @@ class PostgresDropExtensionStatement(DDLStatement):
     ):
         super().__init__(dialect)
         self.name = name
+        #: Whether ``name`` is written quoted, decided here where it arrives.
+        self.name_need_quote = _name_needs_quoting(name)
         self.schema = schema
         self.if_exists = if_exists
         self.cascade = cascade

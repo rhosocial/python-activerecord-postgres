@@ -2,7 +2,7 @@
 """Typed PostgreSQL COPY expressions."""
 
 from enum import Enum
-from typing import List, Optional, Sequence, Union, TYPE_CHECKING
+from typing import Any, List, Optional, Sequence, Union, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
 
@@ -59,6 +59,18 @@ CopyColumnSelection = Union[str, Sequence[str]]
 
 def _enum_value(value: Union[str, Enum]) -> str:
     return str(value.value if isinstance(value, Enum) else value)
+
+
+def _needs_e_prefix(value: Any) -> bool:
+    """Whether an option value's SQL literal needs PostgreSQL's ``E''`` prefix.
+
+    The prefix is what tells the server that a doubled backslash is an escape
+    rather than a literal, so it is needed exactly when the value carries a
+    backslash. That is a fact about the value, and it is read here -- where the
+    value arrives -- so the formatter spells what it is told instead of
+    inspecting the text it is about to write.
+    """
+    return isinstance(value, str) and "\\" in value
 
 
 def _copy_columns(value: Optional[Sequence[str]], name: str) -> Optional[List[str]]:
@@ -144,6 +156,13 @@ class PostgresCopyToStatement(BaseExpression):
         self.force_array_false = force_array_false
         self.partitioned = partitioned
         self.is_partitioned = partitioned
+        #: Whether each literal option is written with an ``E''`` prefix.
+        #: Decided here, where the value arrives, so the formatter spells what
+        #: it is told instead of inspecting the text.
+        self.null_needs_e_prefix = _needs_e_prefix(null)
+        self.delimiter_needs_e_prefix = _needs_e_prefix(delimiter)
+        self.quote_needs_e_prefix = _needs_e_prefix(quote)
+        self.escape_needs_e_prefix = _needs_e_prefix(escape)
 
     @property
     def format_method(self) -> str:
@@ -197,6 +216,15 @@ class PostgresCopyFromStatement(BaseExpression):
         self.reject_limit = reject_limit
         self.encoding = encoding
         self.log_verbosity = None if log_verbosity is None else _enum_value(log_verbosity)
+        #: Whether each literal option is written with an ``E''`` prefix.
+        #: Decided here, where the value arrives, so the formatter spells what
+        #: it is told instead of inspecting the text.
+        self.null_needs_e_prefix = _needs_e_prefix(null)
+        self.default_needs_e_prefix = _needs_e_prefix(default)
+        self.delimiter_needs_e_prefix = _needs_e_prefix(delimiter)
+        self.quote_needs_e_prefix = _needs_e_prefix(quote)
+        self.escape_needs_e_prefix = _needs_e_prefix(escape)
+        self.encoding_needs_e_prefix = _needs_e_prefix(encoding)
 
     @property
     def format_method(self) -> str:

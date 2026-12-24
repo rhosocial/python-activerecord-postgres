@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Any, List, Optional, Tuple, TYPE_CHECKING
+from typing import Any, List, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.dialect.mixins.ddl_domain import DomainMixin
@@ -70,13 +70,6 @@ class PostgresDomainMixin(DomainMixin):
         PostgresChangeDomainOwnerAction,
         PostgresSetDomainSchemaAction,
     )
-
-    def _format_domain_identifier(self, name: str, schema: Optional[str] = None) -> str:
-        value = f"{schema}.{name}" if schema is not None else name
-        parts = value.split(".")
-        if not parts or any(not part.strip() for part in parts):
-            raise ValueError("PostgreSQL identifiers must contain non-empty segments")
-        return ".".join(self.format_identifier(part) for part in parts)
 
     def _format_domain_behavior(self, cascade: bool, restrict: bool) -> str:
         if cascade and restrict:
@@ -163,10 +156,14 @@ class PostgresDomainMixin(DomainMixin):
             type_sql,
         ]
         params = list(type_params)
-        if expr.collation is not None:
+        if expr.collation_identifier is not None:
             if not self.supports_domain_collation():
                 raise UnsupportedFeatureError(self.name, "DOMAIN COLLATE")
-            parts.append(f"COLLATE {self._format_domain_identifier(expr.collation)}")
+            # The collation's schema/name were read where the value arrived
+            # (``CreateDomainStatement`` builds the carrier at construction);
+            # rendering only quotes what the carrier already holds.
+            collation_sql, _ = expr.collation_identifier.to_sql()
+            parts.append(f"COLLATE {collation_sql}")
         if expr.default is not None:
             if not self.supports_domain_default():
                 raise UnsupportedFeatureError(self.name, "DOMAIN DEFAULT")

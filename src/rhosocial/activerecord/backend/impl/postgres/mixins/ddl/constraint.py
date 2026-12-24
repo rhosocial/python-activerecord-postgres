@@ -884,10 +884,8 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
             if isinstance(expression, str):
                 if not expression.strip():
                     raise ValueError("EXCLUDE element expression must not be empty")
-                if "(" in expression or ")" in expression:
-                    raise ValueError(
-                        "parenthesized EXCLUDE elements must be supplied as SQL expressions"
-                    )
+                # A parenthesised expression is refused at construction of the
+                # branch; an identifier that reached here is one to quote.
                 expression_sql = self.format_identifier(expression)
             else:
                 if not isinstance(expression, BaseExpression):

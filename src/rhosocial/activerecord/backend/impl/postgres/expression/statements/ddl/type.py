@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, Mapping, Optional, Sequence, Union, TYPE_CHECKING
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple, Union, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
 from rhosocial.activerecord.backend.expression.objects import Type
@@ -57,10 +57,23 @@ def _validate_name(value: str, field_name: str) -> None:
         raise ValueError(f"{field_name} must be a non-empty string")
 
 
-def _validate_qualified_name(value: str, field_name: str) -> None:
+def _qualified_parts(value: str, field_name: str) -> Tuple[str, ...]:
+    """The identifier segments of *value*, read where the spelling arrives.
+
+    A PostgreSQL name may be written schema-qualified (``schema.name``), and
+    which segments a spelling has is a fact about that spelling, not about
+    assembled SQL. So the split happens here, at construction, and a formatter
+    only ever quotes the parts it is handed.
+
+    Raises:
+        ValueError: *value* is not a non-empty string, or one of its segments
+            is empty (``a..b``, ``.b``, ``a.``).
+    """
     _validate_name(value, field_name)
-    if any(not part.strip() for part in value.split(".")):
+    parts = tuple(value.split("."))
+    if any(not part.strip() for part in parts):
         raise ValueError(f"{field_name} must contain non-empty identifier segments")
+    return parts
 
 
 def _validate_label(value: str, field_name: str) -> None:
@@ -108,12 +121,18 @@ class PostgresCompositeTypeAttribute:
     name: str
     data_type: DataType
     collation: Optional[str] = None
+    #: ``collation``'s identifier segments, read in :meth:`__post_init__`.
+    #: Not a constructor field: the plain spelling is what travels in an
+    #: artifact (``as_params``), and the parts are derived from it on arrival.
+    collation_parts: Optional[Tuple[str, ...]] = field(
+        init=False, default=None, compare=False, repr=False
+    )
 
     def __post_init__(self) -> None:
         _validate_name(self.name, "name")
         _require_data_type(self.data_type, "data_type")
         if self.collation is not None:
-            _validate_qualified_name(self.collation, "collation")
+            self.collation_parts = _qualified_parts(self.collation, "collation")
 
     def as_params(self) -> Dict[str, Any]:
         """This attribute as the plain mapping an artifact carries."""
@@ -232,9 +251,13 @@ class PostgresRangeTypeDefinition(TypeDefinition):
             "subtype_diff_function": subtype_diff_function,
             "multirange_type_name": multirange_type_name,
         }
+        #: Each optional name's identifier segments, read here where the
+        #: spelling arrives so the formatter quotes parts instead of splitting.
+        self.name_parts: Dict[str, Optional[Tuple[str, ...]]] = {}
         for field_name, value in optional_names.items():
-            if value is not None:
-                _validate_qualified_name(value, field_name)
+            self.name_parts[field_name] = (
+                None if value is None else _qualified_parts(value, field_name)
+            )
         self.subtype = subtype
         self.subtype_operator_class = subtype_operator_class
         self.collation = collation
@@ -304,9 +327,13 @@ class PostgresBaseTypeDefinition(TypeDefinition):
             "analyze_function": analyze_function,
             "subscript_function": subscript_function,
         }
+        #: Each function's identifier segments, read here where the spelling
+        #: arrives so the formatter quotes parts instead of splitting.
+        self.function_parts: Dict[str, Optional[Tuple[str, ...]]] = {}
         for field_name, value in function_names.items():
-            if value is not None:
-                _validate_qualified_name(value, field_name)
+            self.function_parts[field_name] = (
+                None if value is None else _qualified_parts(value, field_name)
+            )
         if input_function is None or output_function is None:
             raise ValueError("input_function and output_function are required")
         if like_type is not None:
@@ -438,8 +465,10 @@ class PostgresAddTypeAttributeAction(TypeAlterAction):
         super().__init__(dialect)
         _validate_name(attribute_name, "attribute_name")
         _require_data_type(data_type, "data_type")
-        if collation is not None:
-            _validate_qualified_name(collation, "collation")
+        #: ``collation``'s identifier segments, read here where the spelling arrives.
+        self.collation_parts = (
+            None if collation is None else _qualified_parts(collation, "collation")
+        )
         self.attribute_name = attribute_name
         self.data_type = data_type
         self.collation = collation
@@ -484,8 +513,10 @@ class PostgresAlterTypeAttributeAction(TypeAlterAction):
         super().__init__(dialect)
         _validate_name(attribute_name, "attribute_name")
         _require_data_type(data_type, "data_type")
-        if collation is not None:
-            _validate_qualified_name(collation, "collation")
+        #: ``collation``'s identifier segments, read here where the spelling arrives.
+        self.collation_parts = (
+            None if collation is None else _qualified_parts(collation, "collation")
+        )
         self.attribute_name = attribute_name
         self.data_type = data_type
         self.collation = collation
@@ -558,6 +589,9 @@ class PostgresSetTypePropertiesAction(TypeAlterAction):
     ) -> None:
         super().__init__(dialect)
         normalized: Dict[str, Optional[str]] = {}
+        #: Each property value's identifier segments (``None`` for ``NONE``),
+        #: read here where the spelling arrives so the formatter quotes parts.
+        self.property_parts: Dict[str, Optional[Tuple[str, ...]]] = {}
         for raw_name, value in dict(properties or {}).items():
             if not isinstance(raw_name, str) or not raw_name.strip():
                 raise ValueError("property names must be non-empty strings")
@@ -567,13 +601,18 @@ class PostgresSetTypePropertiesAction(TypeAlterAction):
             if value is not None and not isinstance(value, str):
                 raise TypeError("property values must be strings or None")
             if value is not None:
-                _validate_qualified_name(value, name)
+                self.property_parts[name] = _qualified_parts(value, name)
+            else:
+                self.property_parts[name] = None
             if name == "STORAGE" and value is None:
                 raise ValueError("STORAGE property cannot be None")
             normalized[name] = value
         if not normalized:
             raise ValueError("properties must contain at least one property")
         self.properties = normalized
+        #: Whether a SUBSCRIPT property was declared: its version gate reads
+        #: this, never the property names themselves.
+        self.has_subscript = "SUBSCRIPT" in normalized
 
 
 class PostgresDropTypeExpression(DropTypeStatement):

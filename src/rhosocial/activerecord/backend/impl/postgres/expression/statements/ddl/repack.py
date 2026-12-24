@@ -36,6 +36,10 @@ class PostgresRepackStatement(BaseExpression):
             raise TypeError("columns must contain only string identifiers")
         if not isinstance(all_using_index, bool):
             raise TypeError("all_using_index must be a bool")
+        # A NUL cannot be written into a statement at all, so the value is
+        # refused where it arrives rather than where it would be quoted.
+        if isinstance(using_index, str) and "\x00" in using_index:
+            raise ValueError("using_index contains NUL")
         self.table_name = table_name
         self.schema = schema
         self.columns: Optional[List[str]] = normalized_columns

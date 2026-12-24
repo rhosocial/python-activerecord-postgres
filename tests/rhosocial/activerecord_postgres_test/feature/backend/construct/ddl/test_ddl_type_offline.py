@@ -147,21 +147,28 @@ class TestCapabilities:
 
 
 class TestFormattingHelpers:
+
     @pytest.mark.parametrize(
-        "name,schema,expected",
+        "parts,expected",
         [
-            ("name", None, '"name"'),
-            ("name", "public", '"public"."name"'),
-            ("MiXeD", "MySchema", '"MySchema"."MiXeD"'),
+            (("name",), '"name"'),
+            (("public", "name"), '"public"."name"'),
+            (("MySchema", "MiXeD"), '"MySchema"."MiXeD"'),
         ],
     )
-    def test_qualified_identifier(self, name, schema, expected):
-        assert _dialect()._format_qualified_identifier(name, schema) == expected
+    def test_qualified_identifier(self, parts, expected):
+        assert _dialect()._format_qualified_identifier(parts) == expected
 
-    @pytest.mark.parametrize("value", ["", "a..b", ".b", "a."])
-    def test_qualified_identifier_rejects_empty_segments(self, value):
-        with pytest.raises(ValueError, match="non-empty segments"):
-            _dialect()._format_qualified_identifier(value)
+    @pytest.mark.parametrize("value", ["a..b", ".b", "a."])
+    def test_qualified_parts_reject_empty_segments(self, value):
+        # The segments are read where the spelling arrives, so an empty one is
+        # refused at construction rather than at rendering.
+        with pytest.raises(ValueError, match="non-empty identifier segments"):
+            PostgresCompositeTypeAttribute("c", _data_type("TEXT"), collation=value)
+
+    def test_qualified_parts_reject_empty_name(self):
+        with pytest.raises(ValueError, match="non-empty string"):
+            PostgresCompositeTypeAttribute("c", _data_type("TEXT"), collation="")
 
     @pytest.mark.parametrize(
         "text",

@@ -272,10 +272,24 @@ class PostgresCopyMixin:
             raise ValueError(f"{name} must be one single-byte character")
         return character
 
-    def _format_copy_string(self, value: Any, name: str) -> str:
+    def _format_copy_string(self, value: Any, name: str, e_prefix: bool) -> str:
+        """Render *value* as the single-quoted literal a COPY option takes.
+
+        Args:
+            value: The option value; must be a string.
+            name: The option's name, for error messages.
+            e_prefix: Whether the literal needs PostgreSQL's ``E''`` prefix. The
+                statement decided this where it received the value -- a
+                backslash must be written as an escape, and the prefix is what
+                says so -- so this method only applies the escaping it is told
+                to apply.
+
+        Returns:
+            The literal text, prefix included when asked for.
+        """
         string = self._copy_string(value, name)
         escaped = string.replace("\\", "\\\\").replace("'", "''")
-        prefix = "E" if "\\" in string else ""
+        prefix = "E" if e_prefix else ""
         return f"{prefix}'{escaped}'"
 
     def _normalize_copy_format(self, value: Any, direction: str) -> str:
@@ -421,21 +435,30 @@ class PostgresCopyMixin:
         if expr.null is not None:
             if copy_format in {"binary", "json"}:
                 raise ValueError(f"NULL is not allowed with COPY TO {copy_format.upper()}")
-            options.append(f"NULL {self._format_copy_string(expr.null, 'null')}")
+            options.append(
+                f"NULL {self._format_copy_string(expr.null, 'null', expr.null_needs_e_prefix)}"
+            )
         if expr.delimiter is not None:
             if copy_format not in {"text", "csv"}:
                 raise ValueError(f"DELIMITER is not allowed with COPY TO {copy_format.upper()}")
             delimiter = self._copy_character(expr.delimiter, "delimiter")
-            options.append(f"DELIMITER {self._format_copy_string(delimiter, 'delimiter')}")
+            options.append(
+                f"DELIMITER "
+                f"{self._format_copy_string(delimiter, 'delimiter', expr.delimiter_needs_e_prefix)}"
+            )
         if expr.quote is not None or expr.escape is not None:
             if copy_format != "csv":
                 raise ValueError("QUOTE and ESCAPE require COPY TO CSV format")
         if expr.quote is not None:
             quote = self._copy_character(expr.quote, "quote")
-            options.append(f"QUOTE {self._format_copy_string(quote, 'quote')}")
+            options.append(
+                f"QUOTE {self._format_copy_string(quote, 'quote', expr.quote_needs_e_prefix)}"
+            )
         if expr.escape is not None:
             escape = self._copy_character(expr.escape, "escape")
-            options.append(f"ESCAPE {self._format_copy_string(escape, 'escape')}")
+            options.append(
+                f"ESCAPE {self._format_copy_string(escape, 'escape', expr.escape_needs_e_prefix)}"
+            )
         if expr.force_quote is not None:
             if copy_format != "csv":
                 raise ValueError("FORCE_QUOTE requires COPY TO CSV format")
@@ -509,25 +532,37 @@ class PostgresCopyMixin:
         if expr.null is not None:
             if copy_format == "binary":
                 raise ValueError("NULL is not allowed with COPY FROM BINARY")
-            options.append(f"NULL {self._format_copy_string(expr.null, 'null')}")
+            options.append(
+                f"NULL {self._format_copy_string(expr.null, 'null', expr.null_needs_e_prefix)}"
+            )
         if expr.default is not None:
             if copy_format == "binary":
                 raise ValueError("DEFAULT is not allowed with COPY FROM BINARY")
-            options.append(f"DEFAULT {self._format_copy_string(expr.default, 'default')}")
+            options.append(
+                f"DEFAULT "
+                f"{self._format_copy_string(expr.default, 'default', expr.default_needs_e_prefix)}"
+            )
         if expr.delimiter is not None:
             if copy_format not in {"text", "csv"}:
                 raise ValueError(f"DELIMITER is not allowed with COPY FROM {copy_format.upper()}")
             delimiter = self._copy_character(expr.delimiter, "delimiter")
-            options.append(f"DELIMITER {self._format_copy_string(delimiter, 'delimiter')}")
+            options.append(
+                f"DELIMITER "
+                f"{self._format_copy_string(delimiter, 'delimiter', expr.delimiter_needs_e_prefix)}"
+            )
         if expr.quote is not None or expr.escape is not None:
             if copy_format != "csv":
                 raise ValueError("QUOTE and ESCAPE require COPY FROM CSV format")
         if expr.quote is not None:
             quote = self._copy_character(expr.quote, "quote")
-            options.append(f"QUOTE {self._format_copy_string(quote, 'quote')}")
+            options.append(
+                f"QUOTE {self._format_copy_string(quote, 'quote', expr.quote_needs_e_prefix)}"
+            )
         if expr.escape is not None:
             escape = self._copy_character(expr.escape, "escape")
-            options.append(f"ESCAPE {self._format_copy_string(escape, 'escape')}")
+            options.append(
+                f"ESCAPE {self._format_copy_string(escape, 'escape', expr.escape_needs_e_prefix)}"
+            )
         force_not_null = self._normalize_force_columns(
             expr.force_not_null,
             "force_not_null",
@@ -616,7 +651,9 @@ class PostgresCopyMixin:
             encoding = self._copy_string(expr.encoding, "encoding", allow_empty=False)
             if not _is_encoding_name(encoding):
                 raise ValueError("encoding must be a PostgreSQL encoding name")
-            options.append(f"ENCODING {self._format_copy_string(encoding, 'encoding')}")
+            options.append(
+                f"ENCODING {self._format_copy_string(encoding, 'encoding', expr.encoding_needs_e_prefix)}"
+            )
         if expr.log_verbosity is not None:
             verbosity = str(
                 expr.log_verbosity.value

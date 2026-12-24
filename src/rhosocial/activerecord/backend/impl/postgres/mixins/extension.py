@@ -747,11 +747,8 @@ class PostgresExtensionMixin:
         if expr.if_not_exists:
             parts.append("IF NOT EXISTS")
 
-        # Quote extension name if it contains hyphen or other special chars
-        if "-" in expr.name or "_" in expr.name or any(c.isupper() for c in expr.name):
-            name = f'"{expr.name}"'
-        else:
-            name = expr.name
+        # The name's quoting was decided where the name arrived; render it.
+        name = f'"{expr.name}"' if expr.name_need_quote else expr.name
         parts.append(name)
 
         if expr.schema:
@@ -781,11 +778,8 @@ class PostgresExtensionMixin:
         if expr.if_exists:
             parts.append("IF EXISTS")
 
-        # Quote extension name if it contains hyphen or other special chars
-        if "-" in expr.name or "_" in expr.name or any(c.isupper() for c in expr.name):
-            name = f'"{expr.name}"'
-        else:
-            name = expr.name
+        # The name's quoting was decided where the name arrived; render it.
+        name = f'"{expr.name}"' if expr.name_need_quote else expr.name
         parts.append(name)
 
         if expr.cascade:

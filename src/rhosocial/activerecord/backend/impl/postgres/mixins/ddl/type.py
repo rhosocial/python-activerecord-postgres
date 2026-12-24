@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple, cast, TYPE_CHECKING
+from typing import List, Tuple, cast, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.dialect.mixins.user_defined_type import UserDefinedTypeMixin
@@ -86,18 +86,20 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
         PostgresAlterTypeAttributeAction,
     )
 
-    def _format_qualified_identifier(self, name: str, schema: Optional[str] = None) -> str:
-        """Render a dotted identifier, each part quoted.
+    def _format_qualified_identifier(self, parts: Tuple[str, ...]) -> str:
+        """Render a possibly schema-qualified identifier, each part quoted.
 
-        For the names that are types this is the type's own renderer; this
-        remains for the ones that are not types -- a COLLATE target, a SET
-        SCHEMA value -- which are bare schema-resident identifiers rather than
-        a catalogue kind the object tree models.
+        The segments were read where the name arrived -- the expression class's
+        constructor splits the spelling and keeps the parts -- so this joins
+        what the carrier already holds. It never reads a dotted spelling
+        itself: how many segments a name has is decided at construction.
+
+        Args:
+            parts: The identifier segments, outermost namespace first.
+
+        Returns:
+            The dotted, per-part-quoted spelling.
         """
-        value = f"{schema}.{name}" if schema is not None else name
-        parts = value.split(".")
-        if not parts or any(not part.strip() for part in parts):
-            raise ValueError("PostgreSQL identifiers must contain non-empty segments")
         return ".".join(self.format_identifier(part) for part in parts)
 
     def _format_type_data_type(self, data_type: DataType) -> str:
@@ -127,8 +129,8 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
             self.format_identifier(expr.name),
             self._format_type_data_type(expr.data_type),
         ]
-        if expr.collation is not None:
-            parts.append(f"COLLATE {self._format_qualified_identifier(expr.collation)}")
+        if expr.collation_parts is not None:
+            parts.append(f"COLLATE {self._format_qualified_identifier(expr.collation_parts)}")
         return " ".join(parts)
 
     def _format_postgres_enum_value(self, value: str) -> str:
@@ -147,19 +149,20 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
                 suggestion="requires PostgreSQL 14+",
             )
         clauses: List[str] = []
-        function_values = (
-            ("INPUT", expr.input_function),
-            ("OUTPUT", expr.output_function),
-            ("RECEIVE", expr.receive_function),
-            ("SEND", expr.send_function),
-            ("TYPMOD_IN", expr.type_modifier_input_function),
-            ("TYPMOD_OUT", expr.type_modifier_output_function),
-            ("ANALYZE", expr.analyze_function),
-            ("SUBSCRIPT", expr.subscript_function),
+        function_fields = (
+            ("INPUT", "input_function"),
+            ("OUTPUT", "output_function"),
+            ("RECEIVE", "receive_function"),
+            ("SEND", "send_function"),
+            ("TYPMOD_IN", "type_modifier_input_function"),
+            ("TYPMOD_OUT", "type_modifier_output_function"),
+            ("ANALYZE", "analyze_function"),
+            ("SUBSCRIPT", "subscript_function"),
         )
-        for keyword, function_name in function_values:
-            if function_name is not None:
-                clauses.append(f"{keyword} = {self._format_qualified_identifier(function_name)}")
+        for keyword, field_name in function_fields:
+            function_parts = expr.function_parts[field_name]
+            if function_parts is not None:
+                clauses.append(f"{keyword} = {self._format_qualified_identifier(function_parts)}")
         if expr.internallength is not None:
             value = "VARIABLE" if isinstance(expr.internallength, str) else str(expr.internallength)
             clauses.append(f"INTERNALLENGTH = {value}")
@@ -401,16 +404,17 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
                     suggestion="requires PostgreSQL 14+",
                 )
             clauses = [f"SUBTYPE = {self._format_type_data_type(expr.subtype)}"]
-            optional_values = (
-                ("SUBTYPE_OPCLASS", expr.subtype_operator_class),
-                ("COLLATION", expr.collation),
-                ("CANONICAL", expr.canonical_function),
-                ("SUBTYPE_DIFF", expr.subtype_diff_function),
-                ("MULTIRANGE_TYPE_NAME", expr.multirange_type_name),
+            optional_fields = (
+                ("SUBTYPE_OPCLASS", "subtype_operator_class"),
+                ("COLLATION", "collation"),
+                ("CANONICAL", "canonical_function"),
+                ("SUBTYPE_DIFF", "subtype_diff_function"),
+                ("MULTIRANGE_TYPE_NAME", "multirange_type_name"),
             )
-            for keyword, value in optional_values:
-                if value is not None:
-                    clauses.append(f"{keyword} = {self._format_qualified_identifier(value)}")
+            for keyword, field_name in optional_fields:
+                value_parts = expr.name_parts[field_name]
+                if value_parts is not None:
+                    clauses.append(f"{keyword} = {self._format_qualified_identifier(value_parts)}")
             return f"AS RANGE ({', '.join(clauses)})", ()
         if isinstance(expr, PostgresBaseTypeDefinition):
             return self._format_postgres_base_type_definition(expr), ()
@@ -450,8 +454,8 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
                 self.format_identifier(expr.attribute_name),
                 self._format_type_data_type(expr.data_type),
             ]
-            if expr.collation is not None:
-                parts.append(f"COLLATE {self._format_qualified_identifier(expr.collation)}")
+            if expr.collation_parts is not None:
+                parts.append(f"COLLATE {self._format_qualified_identifier(expr.collation_parts)}")
             behavior = self._format_type_behavior(expr.cascade, expr.restrict)
             if behavior:
                 parts.append(behavior)
@@ -473,8 +477,8 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
                 type_keyword,
                 self._format_type_data_type(expr.data_type),
             ]
-            if expr.collation is not None:
-                parts.append(f"COLLATE {self._format_qualified_identifier(expr.collation)}")
+            if expr.collation_parts is not None:
+                parts.append(f"COLLATE {self._format_qualified_identifier(expr.collation_parts)}")
             behavior = self._format_type_behavior(expr.cascade, expr.restrict)
             if behavior:
                 parts.append(behavior)
@@ -508,7 +512,7 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
                     "ALTER TYPE SET properties",
                     suggestion="requires PostgreSQL 13+",
                 )
-            if "SUBSCRIPT" in expr.properties and self.version < (14, 0, 0):
+            if expr.has_subscript and self.version < (14, 0, 0):
                 raise UnsupportedFeatureError(
                     self.name,
                     "ALTER TYPE SET SUBSCRIPT",
@@ -519,10 +523,14 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
                 if name == "STORAGE":
                     if value is None:
                         raise ValueError("STORAGE property cannot be None")
+                    # STORAGE is a bare property keyword, not a qualified name.
                     rendered_value = self.format_identifier(value)
                 else:
+                    value_parts = expr.property_parts[name]
                     rendered_value = (
-                        "NONE" if value is None else self._format_qualified_identifier(value)
+                        "NONE"
+                        if value_parts is None
+                        else self._format_qualified_identifier(value_parts)
                     )
                 clauses.append(f"{name} = {rendered_value}")
             return f"SET ({', '.join(clauses)})", ()

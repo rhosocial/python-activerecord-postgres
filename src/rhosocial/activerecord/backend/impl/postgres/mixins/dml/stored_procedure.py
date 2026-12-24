@@ -11,6 +11,11 @@ from ...expression.statements.ddl import (
     PostgresDropProcedureStatement,
 )
 
+#: Sentinel for "this parameter declared no DEFAULT", distinct from a declared
+#: one whose text happens to be ``None``. A parameter record is a mapping, so
+#: ``get`` with this value answers "declared?" without asking about its keys.
+_NO_DEFAULT = object()
+
 
 class PostgresStoredProcedureMixin:
     """PostgreSQL stored procedure implementation."""
@@ -53,8 +58,9 @@ class PostgresStoredProcedureMixin:
                 if mode and mode != "IN":
                     part += f"{mode} "
                 part += f"{param['name']} {param['type']}"
-                if "default" in param:
-                    part += f" = {param['default']}"
+                default = param.get("default", _NO_DEFAULT)
+                if default is not _NO_DEFAULT:
+                    part += f" = {default}"
                 param_strs.append(part)
             sql += f"({', '.join(param_strs)})"
         else:

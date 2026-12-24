@@ -47,6 +47,20 @@ class PostgresExcludeBranch(TableExcludeConstraint):
         where: Optional[SQLPredicate] = None,
     ):
         elements = list(elements or [])
+        for element in elements:
+            if not isinstance(element, (tuple, list)) or len(element) != 2:
+                raise ValueError("each EXCLUDE element must be an expression/operator pair")
+            expression = element[0]
+            if isinstance(expression, str):
+                if not expression.strip():
+                    raise ValueError("EXCLUDE element expression must not be empty")
+                # A parenthesis means the caller meant SQL text, not a column
+                # name. Which one it is is decided here, where the element
+                # arrives, rather than inside the formatter that quotes it.
+                if "(" in expression or ")" in expression:
+                    raise ValueError(
+                        "parenthesized EXCLUDE elements must be supplied as SQL expressions"
+                    )
         columns = [element[0] for element in elements if isinstance(element[0], str)]
         operator = elements[0][1] if elements else "="
         super().__init__(dialect, columns, operator, using or None)
