@@ -17,7 +17,7 @@ Supported versions: PostgreSQL 9 — SERIAL only.
 # SECTION: Setup (necessary for execution, reference only)
 # ============================================================
 import os
-from rhosocial.activerecord.base import IdentityAttribute
+from rhosocial.activerecord.backend.declaration import IdentityAttribute
 from rhosocial.activerecord.backend.impl.postgres.backend import PostgresBackend
 from rhosocial.activerecord.backend.impl.postgres.config import PostgresConnectionConfig
 from rhosocial.activerecord.backend.expression.objects import Table
