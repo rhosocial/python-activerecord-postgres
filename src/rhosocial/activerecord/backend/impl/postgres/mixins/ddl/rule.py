@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/postgres/mixins/ddl/rule.py
+# src/rhosocial/activerecord/backend/impl/postgres/mixins/ddl/rule.py
 """PostgreSQL RULE DDL implementation.
 
 Implements CREATE/DROP RULE DDL formatting for the postgres dialect.

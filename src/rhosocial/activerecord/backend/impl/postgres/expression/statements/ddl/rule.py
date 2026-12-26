@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/postgres/expression/statements/ddl/rule.py
+# src/rhosocial/activerecord/backend/impl/postgres/expression/statements/ddl/rule.py
 """
 PostgreSQL DDL expressions: RULE objects.
 

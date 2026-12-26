@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/postgres/mixins/ddl/text_search.py
+# src/rhosocial/activerecord/backend/impl/postgres/mixins/ddl/text_search.py
 """PostgreSQL TEXT SEARCH DICTIONARY DDL implementation."""
 
 from typing import List, Mapping, Optional, Tuple, TYPE_CHECKING

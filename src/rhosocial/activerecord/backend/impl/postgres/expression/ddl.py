@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/postgres/expression/ddl.py
+# src/rhosocial/activerecord/backend/impl/postgres/expression/ddl.py
 """PostgreSQL migration-facing DDL surface.
 
 Re-exports base DDL statements/actions and PostgreSQL-specific DDL statements.

@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/postgres/expression/statements/ddl/text_search.py
+# src/rhosocial/activerecord/backend/impl/postgres/expression/statements/ddl/text_search.py
 """
 PostgreSQL DDL expressions: TEXT SEARCH objects.
 
