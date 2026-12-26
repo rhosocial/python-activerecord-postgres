@@ -373,3 +373,6 @@ __all__ = [
     "PostgresXIDType",
     "PostgresCidrType",
 ]
+
+from . import ddl  # migration-facing DDL surface
+
