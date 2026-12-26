@@ -40,6 +40,7 @@ class PostgresCreateTextSearchDictionaryStatement(BaseExpression):
         super().__init__(dialect)
         self.name = name
         self.template = template
+        self.template_parts = tuple(template.split("."))
         self.schema = schema
         self.options = dict(options) if options is not None else None
 

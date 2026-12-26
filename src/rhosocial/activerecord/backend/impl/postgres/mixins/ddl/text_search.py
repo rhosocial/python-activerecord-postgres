@@ -28,9 +28,8 @@ class PostgresTextSearchMixin:
             SchemaObject(self, name, schema_name=schema)
         )
 
-    def _format_text_search_template(self, template: str) -> str:
-        parts = template.split('.')
-        return '.'.join(self.format_identifier(part) for part in parts)
+    def _format_text_search_template(self, template_parts: Tuple[str, ...]) -> str:
+        return ".".join(self.format_identifier(part) for part in template_parts)
 
     def _format_text_search_option_value(self, value: object) -> str:
         if isinstance(value, bool):
@@ -68,7 +67,9 @@ class PostgresTextSearchMixin:
             self._format_text_search_dictionary_ref(expr.schema, expr.name),
             "(",
         ]
-        option_parts = [f"TEMPLATE = {self._format_text_search_template(expr.template)}"]
+        option_parts = [
+            f"TEMPLATE = {self._format_text_search_template(expr.template_parts)}"
+        ]
         if expr.options:
             option_parts.append(self._format_text_search_options(expr.options))
         parts.append(", ".join(option_parts))
