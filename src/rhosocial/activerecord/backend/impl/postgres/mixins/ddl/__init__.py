@@ -19,6 +19,8 @@ from .domain import PostgresDomainMixin
 from .collation import PostgresCollationDDLMixin
 from .foreign_table import PostgresForeignTableMixin
 from .routine import PostgresRoutineMixin
+from .rule import PostgresRuleMixin
+from .text_search import PostgresTextSearchMixin
 from .publication import PostgresPublicationMixin
 
 __all__ = [
@@ -40,5 +42,7 @@ __all__ = [
     "PostgresCollationDDLMixin",
     "PostgresForeignTableMixin",
     "PostgresRoutineMixin",
+    "PostgresRuleMixin",
+    "PostgresTextSearchMixin",
     "PostgresPublicationMixin",
 ]

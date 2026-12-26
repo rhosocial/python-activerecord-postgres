@@ -162,6 +162,16 @@ from .statements.ddl import (
     PostgresDropForeignTableStatement,
     PostgresCreateProcedureStatement,
     PostgresDropProcedureStatement,
+    PostgresClusterStatement,
+)
+from .statements.ddl.rule import (
+    PostgresCreateRuleStatement,
+    PostgresDropRuleStatement,
+)
+from .statements.ddl.text_search import (
+    PostgresCreateTextSearchDictionaryStatement,
+    PostgresAlterTextSearchDictionaryStatement,
+    PostgresDropTextSearchDictionaryStatement,
 )
 from .statements.hinted_statements import PostgresCreateTableAsStatement
 
@@ -298,5 +308,11 @@ __all__ = [
     "PostgresDropForeignTableStatement",
     "PostgresCreateProcedureStatement",
     "PostgresDropProcedureStatement",
+    "PostgresClusterStatement",
+    "PostgresCreateRuleStatement",
+    "PostgresDropRuleStatement",
+    "PostgresCreateTextSearchDictionaryStatement",
+    "PostgresAlterTextSearchDictionaryStatement",
+    "PostgresDropTextSearchDictionaryStatement",
 ]
 

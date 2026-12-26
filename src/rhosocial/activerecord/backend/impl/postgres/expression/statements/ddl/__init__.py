@@ -21,6 +21,8 @@ Directory structure:
 - foreign_table.py - CREATE/DROP FOREIGN TABLE expressions
 - routine.py    - CREATE/DROP FUNCTION / AGGREGATE expressions
 - trigger.py    - CREATE [ OR REPLACE ] / DROP TRIGGER expressions
+- rule.py       - CREATE [ OR REPLACE ] / DROP RULE expressions
+- text_search.py - CREATE/ALTER/DROP TEXT SEARCH DICTIONARY expressions
 - publication.py - CREATE/DROP PUBLICATION / SUBSCRIPTION expressions
 
 PostgreSQL index expressions
@@ -64,8 +66,8 @@ import importlib
 _MODULES = (
     'alter_column', 'cluster', 'collation', 'column', 'comment', 'constraint', 'domain', 'exclude_constraint',
     'extension', 'extension_index', 'foreign_table', 'index', 'index_definition', 'index_type', 'multirange', 'mv',
-    'partition', 'pg_partman', 'policy', 'procedure', 'publication', 'repack', 'rls_config', 'routine',
-    'statistics', 'table_options', 'table_settings', 'trigger', 'type', 'vacuum', 'vector',
+    'partition', 'pg_partman', 'policy', 'procedure', 'publication', 'repack', 'rls_config', 'routine', 'rule',
+    'statistics', 'table_options', 'table_settings', 'text_search', 'trigger', 'type', 'vacuum', 'vector',
 )
 
 

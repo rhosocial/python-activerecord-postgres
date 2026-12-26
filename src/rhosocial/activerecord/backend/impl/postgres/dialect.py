@@ -180,6 +180,8 @@ from .mixins import (
     PostgresCollationDDLMixin,
     PostgresForeignTableMixin,
     PostgresRoutineMixin,
+    PostgresRuleMixin,
+    PostgresTextSearchMixin,
     PostgresPublicationMixin,
     # Type mixins
     EnumTypeMixin,
@@ -516,6 +518,8 @@ class PostgresDialect(
     PostgresCollationDDLMixin,
     PostgresForeignTableMixin,
     PostgresRoutineMixin,
+    PostgresRuleMixin,
+    PostgresTextSearchMixin,
     PostgresPublicationMixin,
     # Type mixins
     EnumTypeMixin,

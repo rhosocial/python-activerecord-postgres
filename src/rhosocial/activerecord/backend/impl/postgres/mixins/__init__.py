@@ -44,6 +44,8 @@ from .ddl.domain import PostgresDomainMixin
 from .ddl.collation import PostgresCollationDDLMixin
 from .ddl.foreign_table import PostgresForeignTableMixin
 from .ddl.routine import PostgresRoutineMixin
+from .ddl.rule import PostgresRuleMixin
+from .ddl.text_search import PostgresTextSearchMixin
 from .ddl.publication import PostgresPublicationMixin
 
 # DML mixins
@@ -180,6 +182,8 @@ __all__ = [
     "PostgresCollationDDLMixin",
     "PostgresForeignTableMixin",
     "PostgresRoutineMixin",
+    "PostgresRuleMixin",
+    "PostgresTextSearchMixin",
     "PostgresPublicationMixin",
     # DML mixins
     "PostgresVacuumMixin",
