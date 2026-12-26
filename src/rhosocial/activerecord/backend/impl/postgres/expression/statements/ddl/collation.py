@@ -19,7 +19,11 @@ if TYPE_CHECKING:
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
 
 
-__all__ = ["PostgresCreateCollationStatement", "PostgresDropCollationStatement"]
+__all__ = [
+    "PostgresCreateCollationStatement",
+    "PostgresDropCollationStatement",
+    "PostgresAlterCollationStatement",
+]
 
 
 class PostgresCreateCollationStatement(BaseExpression):
@@ -100,3 +104,43 @@ class PostgresDropCollationStatement(BaseExpression):
     def format_method(self) -> str:
         """The dialect formatting method that renders this expression."""
         return "format_drop_collation_statement"
+
+
+class PostgresAlterCollationStatement(BaseExpression):
+    """PostgreSQL ALTER COLLATION statement expression.
+
+    Exactly one action must be specified.
+
+    Attributes:
+        name: Name of the collation.
+        schema: Optional schema for the collation.
+        refresh_version: When True, emit ``REFRESH VERSION``.
+        new_name: When set, emit ``RENAME TO <new_name>``.
+        owner_to: When set, emit ``OWNER TO <owner_to>``.
+        set_schema: When set, emit ``SET SCHEMA <set_schema>``.
+
+    """
+
+    def __init__(
+        self,
+        dialect: "SQLDialectBase",
+        name: str,
+        schema: Optional[str] = None,
+        *,
+        refresh_version: bool = False,
+        new_name: Optional[str] = None,
+        owner_to: Optional[str] = None,
+        set_schema: Optional[str] = None,
+    ):
+        super().__init__(dialect)
+        self.name = name
+        self.schema = schema
+        self.refresh_version = refresh_version
+        self.new_name = new_name
+        self.owner_to = owner_to
+        self.set_schema = set_schema
+
+    @property
+    def format_method(self) -> str:
+        """The dialect formatting method that renders this expression."""
+        return "format_alter_collation_statement"

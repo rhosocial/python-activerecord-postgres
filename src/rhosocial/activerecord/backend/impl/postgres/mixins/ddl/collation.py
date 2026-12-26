@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from ...expression.statements.ddl.collation import (
         PostgresCreateCollationStatement,
         PostgresDropCollationStatement,
+        PostgresAlterCollationStatement,
     )
 
 
@@ -132,3 +133,60 @@ class PostgresCollationDDLMixin:
         elif expr.restrict:
             parts.append("RESTRICT")
         return " ".join(parts), ()
+
+    # ------------------------------------------------------------------ #
+    # ALTER COLLATION
+    # ------------------------------------------------------------------ #
+    def format_alter_collation_statement(
+        self, expr: "PostgresAlterCollationStatement"
+    ) -> Tuple[str, tuple]:
+        """Format an ALTER COLLATION statement (PostgreSQL-specific).
+
+        Args:
+            expr: :class:`PostgresAlterCollationStatement`.
+
+        Returns:
+            Tuple of (SQL string, empty params tuple).
+
+        Raises:
+            UnsupportedFeatureError: on a dialect predating PostgreSQL 9.6,
+                or for REFRESH VERSION on a dialect predating PostgreSQL 10.
+            ValueError: if the action selection is missing or ambiguous.
+
+        """
+        if not self.supports_collation_ddl():
+            raise UnsupportedFeatureError(
+                self.name,
+                "ALTER COLLATION",
+                suggestion="requires PostgreSQL 9.6+",
+            )
+
+        actions: List[str] = []
+        if expr.refresh_version:
+            actions.append("refresh_version")
+        if expr.new_name is not None:
+            actions.append("rename")
+        if expr.owner_to is not None:
+            actions.append("owner")
+        if expr.set_schema is not None:
+            actions.append("set_schema")
+        if len(actions) != 1:
+            raise ValueError(
+                "ALTER COLLATION requires exactly one action "
+                "(refresh_version, new_name, owner_to, or set_schema)"
+            )
+
+        prefix = f"ALTER COLLATION {self._format_collation_ref(expr.schema, expr.name)}"
+        if expr.refresh_version:
+            if not self.version_at_least((10, 0, 0)):
+                raise UnsupportedFeatureError(
+                    self.name,
+                    "ALTER COLLATION ... REFRESH VERSION",
+                    suggestion="requires PostgreSQL 10+",
+                )
+            return f"{prefix} REFRESH VERSION", ()
+        if expr.new_name is not None:
+            return f"{prefix} RENAME TO {self.format_identifier(expr.new_name)}", ()
+        if expr.owner_to is not None:
+            return f"{prefix} OWNER TO {self.format_identifier(expr.owner_to)}", ()
+        return f"{prefix} SET SCHEMA {self.format_identifier(expr.set_schema)}", ()

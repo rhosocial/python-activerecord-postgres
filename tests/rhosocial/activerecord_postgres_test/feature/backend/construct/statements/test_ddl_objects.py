@@ -64,6 +64,7 @@ from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl impo
     PostgresDropDomainExpression,
     PostgresCreateCollationStatement,
     PostgresDropCollationStatement,
+    PostgresAlterCollationStatement,
     PostgresCreateForeignTableStatement,
     PostgresDropForeignTableStatement,
     PostgresCreateFunctionDdlStatement,
@@ -624,6 +625,46 @@ class TestCollationDDLExpression:
             PostgresCreateCollationStatement(d, "c").to_sql()
         with pytest.raises(UnsupportedFeatureError):
             PostgresDropCollationStatement(d, "c").to_sql()
+        with pytest.raises(UnsupportedFeatureError):
+            PostgresAlterCollationStatement(d, "c", refresh_version=True).to_sql()
+
+    def test_alter_refresh_version(self, dialect):
+        sql, params = PostgresAlterCollationStatement(
+            dialect, "enloc", refresh_version=True
+        ).to_sql()
+        assert sql == 'ALTER COLLATION "enloc" REFRESH VERSION'
+        assert params == ()
+
+    def test_alter_rename_to(self, dialect):
+        sql, _ = PostgresAlterCollationStatement(
+            dialect, "enloc", schema="app", new_name="enloc_new"
+        ).to_sql()
+        assert sql == 'ALTER COLLATION "app"."enloc" RENAME TO "enloc_new"'
+
+    def test_alter_owner_to(self, dialect):
+        sql, _ = PostgresAlterCollationStatement(
+            dialect, "enloc", owner_to="alice"
+        ).to_sql()
+        assert sql == 'ALTER COLLATION "enloc" OWNER TO "alice"'
+
+    def test_alter_set_schema(self, dialect):
+        sql, _ = PostgresAlterCollationStatement(
+            dialect, "enloc", set_schema="archive"
+        ).to_sql()
+        assert sql == 'ALTER COLLATION "enloc" SET SCHEMA "archive"'
+
+    def test_alter_requires_exactly_one_action(self, dialect):
+        with pytest.raises(ValueError, match="exactly one action"):
+            PostgresAlterCollationStatement(dialect, "enloc").to_sql()
+        with pytest.raises(ValueError, match="exactly one action"):
+            PostgresAlterCollationStatement(
+                dialect, "enloc", refresh_version=True, new_name="x"
+            ).to_sql()
+
+    def test_alter_refresh_version_gate_10(self):
+        d = PostgresDialect(version=(9, 6, 0))
+        with pytest.raises(UnsupportedFeatureError, match="REFRESH VERSION"):
+            PostgresAlterCollationStatement(d, "enloc", refresh_version=True).to_sql()
 
 
 class TestPostgresForeignTableDDLExpression:
