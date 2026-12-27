@@ -121,6 +121,8 @@ def get_postgres_protocols():
         dialect_protocols.JSONSupport,
         dialect_protocols.UUIDSupport,
         dialect_protocols.ReturningSupport,
+        dialect_protocols.NamedArgumentSupport,
+        dialect_protocols.OperatorPredicateSupport,
     dialect_protocols.PartitionSelectionSupport,
     dialect_protocols.PartitionSelectionOptionsSupport,
     dialect_protocols.PartitionSelectionSelectSupport,

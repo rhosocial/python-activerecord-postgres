@@ -100,6 +100,27 @@ class PostgresPgroongaMixin:
     #: Each member answers for itself; the group declares no master gate.
     __capability_gate__ = False
 
+    def operator_symbol(self, operator: "Any") -> str:
+        """The symbol this dialect writes for a PGroonga operator member.
+
+        The set of operators is closed on the backend side
+        (:class:`~..functions.pgroonga.PgRoongaOperator`); this method is the
+        dialect's half of it -- which member this server spells, and with which
+        symbol. A member outside the set is passed on to the shared refusal
+        instead of being printed as whatever its value happens to be.
+
+        Args:
+            operator: The enum member the predicate carries.
+
+        Returns:
+            The PostgreSQL symbol for that member.
+        """
+        from ...functions.pgroonga import PgRoongaOperator
+
+        if isinstance(operator, PgRoongaOperator):
+            return operator.value
+        return super().operator_symbol(operator)  # type: ignore[misc]
+
     def supports_pgroonga_match(self) -> bool:
         """Whether the ``&@`` keyword match operator is available."""
         return self.check_extension_feature("pgroonga", "match")

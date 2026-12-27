@@ -423,6 +423,7 @@ from .procedure import create_procedure, drop_procedure, call_procedure
 
 # pgroonga functions
 from .pgroonga import (
+    PgRoongaOperator,
     pgroonga_match,
     pgroonga_query,
     pgroonga_match_in,
@@ -439,6 +440,7 @@ from .pgroonga import (
     pgroonga_match_positions_character,
     pgroonga_query_escape,
     pgroonga_query_extract_keywords,
+    pgroonga_condition,
     pgroonga_command,
 )
 
@@ -991,6 +993,8 @@ __all__ = [
     "pgroonga_match_positions_character",
     "pgroonga_query_escape",
     "pgroonga_query_extract_keywords",
+    "pgroonga_condition",
+    "PgRoongaOperator",
     "pgroonga_command",
     # pg_hint_plan functions
     "hint_seq_scan",

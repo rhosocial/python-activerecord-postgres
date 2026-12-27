@@ -1,7 +1,9 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/expression.py
 """PostgreSQL expression formatting mixin."""
 
-from typing import Tuple, TYPE_CHECKING, Union
+from typing import Optional, Tuple, TYPE_CHECKING, Union
+
+from rhosocial.activerecord.backend.expression.operators import BinaryExpression
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.expression.functions import FunctionCall
@@ -24,14 +26,21 @@ def _escape_psycopg_operator(operator: str) -> str:
     return operator.replace("%", "%%") if "%" in operator else operator
 
 
-from rhosocial.activerecord.backend.expression.operators import BinaryExpression
-
 
 class PostgresExpressionMixin:
     """PostgreSQL-specific expression formatting."""
 
     #: Each member answers for itself; the group declares no master gate.
     __capability_gate__ = False
+
+    def named_argument_operator(self) -> "Optional[str]":
+        """PostgreSQL named notation writes ``argname => value``.
+
+        The feature is opt-in per dialect (the shared default is ``None``); this
+        is PostgreSQL's answer, so a named argument renders here and a dialect
+        that does not answer refuses the node instead.
+        """
+        return "=>"
 
     def format_cast_expression(self, expr) -> Tuple[str, tuple]:
         """Format type cast expression using PostgreSQL :: syntax.
