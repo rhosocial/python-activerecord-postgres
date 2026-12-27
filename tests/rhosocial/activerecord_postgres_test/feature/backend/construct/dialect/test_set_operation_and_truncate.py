@@ -47,9 +47,102 @@ class TestSetOperationSupport:
         assert dialect.supports_set_operation_limit_offset() is True
 
     def test_supports_set_operation_for_update(self):
-        """Test FOR UPDATE support for set operations."""
+        """Locking clauses are refused on a compound query.
+
+        PostgreSQL forbids ``FOR UPDATE`` both for a ``UNION`` result and for
+        any of its inputs (the same for ``INTERSECT``/``EXCEPT``).
+        """
         dialect = PostgresDialect()
-        assert dialect.supports_set_operation_for_update() is True
+        assert dialect.supports_set_operation_for_update() is False
+
+    def test_supports_set_operation_parenthesized_arms(self):
+        """PostgreSQL parenthesises compound arms (each may carry its own clauses)."""
+        dialect = PostgresDialect()
+        assert dialect.supports_set_operation_parenthesized_arms() is True
+
+    def test_compound_arm_clauses_are_parenthesised(self):
+        """An arm carrying ORDER BY / LIMIT renders wrapped in parentheses."""
+        from rhosocial.activerecord.backend.expression import (
+            Column,
+            LimitOffsetClause,
+            OrderByClause,
+            QueryStatement,
+            SetOperationStatement,
+        )
+
+        dialect = PostgresDialect()
+        left = QueryStatement(
+            dialect,
+            select=[Column(dialect, "id")],
+            from_="a",
+            order_by=OrderByClause(dialect, [(Column(dialect, "id"), "DESC")]),
+        )
+        right = QueryStatement(
+            dialect,
+            select=[Column(dialect, "id")],
+            from_="b",
+            limit_offset=LimitOffsetClause(dialect, limit=5),
+        )
+        node = SetOperationStatement(dialect, op="union_all", parts=[left, right])
+
+        sql, params = node.to_sql()
+
+        assert sql == (
+            '(SELECT "id" FROM "a" ORDER BY "id" DESC) '
+            'UNION ALL (SELECT "id" FROM "b" LIMIT %s)'
+        )
+        assert params == (5,)
+
+    def test_compound_arm_for_update_is_refused(self):
+        """PostgreSQL refuses locking clauses inside a compound query."""
+        from rhosocial.activerecord.backend.expression import (
+            Column,
+            ForUpdateClause,
+            QueryStatement,
+            SetOperationStatement,
+        )
+
+        dialect = PostgresDialect()
+        left = QueryStatement(
+            dialect,
+            select=[Column(dialect, "id")],
+            from_="a",
+            for_update=ForUpdateClause(dialect),
+        )
+        right = QueryStatement(dialect, select=[Column(dialect, "id")], from_="b")
+        node = SetOperationStatement(dialect, op="union_all", parts=[left, right])
+
+        with pytest.raises(ValueError, match=r"arm 0.*FOR UPDATE"):
+            node.to_sql()
+
+    def test_trailing_order_by_and_limit_follow_the_compound(self):
+        """Statement-level clauses render after the whole compound result."""
+        from rhosocial.activerecord.backend.expression import (
+            Column,
+            LimitOffsetClause,
+            OrderByClause,
+            QueryStatement,
+            SetOperationStatement,
+        )
+
+        dialect = PostgresDialect()
+        left = QueryStatement(dialect, select=[Column(dialect, "id")], from_="a")
+        right = QueryStatement(dialect, select=[Column(dialect, "id")], from_="b")
+        node = SetOperationStatement(
+            dialect,
+            op="union_all",
+            parts=[left, right],
+            order_by=OrderByClause(dialect, [(Column(dialect, "id"), "DESC")]),
+            limit_offset=LimitOffsetClause(dialect, limit=5, offset=1),
+        )
+
+        sql, params = node.to_sql()
+
+        assert sql == (
+            'SELECT "id" FROM "a" UNION ALL SELECT "id" FROM "b" '
+            'ORDER BY "id" DESC LIMIT %s OFFSET %s'
+        )
+        assert params == (5, 1)
 
 
 class TestTruncateSupport:

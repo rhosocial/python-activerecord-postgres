@@ -30,4 +30,14 @@ class PostgresSetOperationMixin:
         return True
 
     def supports_set_operation_for_update(self) -> bool:
+        """Locking clauses are refused on a compound query.
+
+        PostgreSQL 17 ``SELECT``: locking clauses "cannot be specified either
+        for a ``UNION`` result or for any input of a ``UNION``" (the same
+        wording applies to ``INTERSECT`` and ``EXCEPT``).
+        """
+        return False
+
+    def supports_set_operation_parenthesized_arms(self) -> bool:
+        """``(SELECT ... ORDER BY ...) UNION (SELECT ... LIMIT ...)`` is legal."""
         return True
