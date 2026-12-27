@@ -487,6 +487,166 @@ class PostgresExtensionMixin:
             "features": {},
             "requires_dialect": False,
         },
+        # -- Extensions the project's PostgreSQL images carry alongside the
+        #    ones above (Debian/PGDG packages, PG12-19). They are registered so
+        #    ``detect_extensions`` reports a description and category for them
+        #    instead of only a name, and so an unknown name stays distinguishable
+        #    from a known-but-not-installed one. No formatter or feature gate is
+        #    attached: the expression layer does not model these types or
+        #    operators yet, and a gate with nothing behind it would be a claim
+        #    the dialect cannot keep. ``min_version`` is the first release that
+        #    shipped the packaged extension, not the version an image pins.
+        "wal2json": {
+            "min_version": "2.0",
+            "description": "Logical decoding output plugin emitting JSON",
+            "category": "replication",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "pg_stat_kcache": {
+            "min_version": "2.2",
+            "description": "Per-query kernel CPU and I/O statistics",
+            "category": "performance",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "pg_wait_sampling": {
+            "min_version": "1.1",
+            "description": "Sampled wait-event profiling",
+            "category": "performance",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "pg_squeeze": {
+            "min_version": "1.6",
+            "description": "Online table and index reorganization",
+            "category": "maintenance",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "pg_permissions": {
+            "min_version": "1.3",
+            "description": "Object permission audit views",
+            "category": "administration",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "pldebugger": {
+            "min_version": "1.0",
+            "description": "PL/pgSQL debugger (preloads plugin_debugger)",
+            "category": "administration",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "plproxy": {
+            "min_version": "2.9",
+            "description": "Database partitioning and proxy language",
+            "category": "sharding",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "pgl_ddl_deploy": {
+            "min_version": "2.0",
+            "description": "Transparent DDL delivery over logical replication",
+            "category": "replication",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "decoderbufs": {
+            "min_version": "3.0",
+            "description": "Protobuf logical decoding output plugin",
+            "category": "replication",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "hll": {
+            "min_version": "2.10",
+            "description": "HyperLogLog approximate distinct counting",
+            "category": "analytics",
+            "features": {},
+        },
+        "q3c": {
+            "min_version": "2.0",
+            "description": "Spherical sky-region indexing",
+            "category": "spatial",
+            "features": {},
+        },
+        "roaringbitmap": {
+            "min_version": "1.0",
+            "description": "Roaring bitmap type and aggregate functions",
+            "category": "analytics",
+            "features": {},
+        },
+        "pg_sphere": {
+            "min_version": "1.5",
+            "description": "Spherical geometry data type and operators",
+            "category": "spatial",
+            "features": {},
+        },
+        "ip4r": {
+            "min_version": "2.4",
+            "description": "IPv4/IPv6 address and range types",
+            "category": "network",
+            "features": {},
+        },
+        "h3": {
+            "min_version": "4.0",
+            "description": "Uber H3 hexagonal hierarchical indexing",
+            "category": "spatial",
+            "features": {},
+        },
+        "rum": {
+            "min_version": "1.3",
+            "description": "RUM index for full-text search with positions",
+            "category": "text",
+            "features": {},
+        },
+        "pg_textsearch": {
+            "min_version": "1.0",
+            "description": "BM25 full-text search index (PG17+)",
+            "category": "text",
+            "features": {},
+        },
+        "age": {
+            "min_version": "1.5",
+            "description": "Apache AGE graph database (cypher, agtype)",
+            "category": "graph",
+            "features": {},
+        },
+        "rdkit": {
+            "min_version": "202303",
+            "description": "RDKit cheminformatics types and functions",
+            "category": "cheminformatics",
+            "features": {},
+        },
+        "http": {
+            "min_version": "1.5",
+            "description": "HTTP client functions callable from SQL",
+            "category": "network",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "tds_fdw": {
+            "min_version": "2.0",
+            "description": "Foreign data wrapper for SQL Server (TDS)",
+            "category": "fdw",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "mysql_fdw": {
+            "min_version": "2.9",
+            "description": "Foreign data wrapper for MySQL/MariaDB",
+            "category": "fdw",
+            "features": {},
+            "requires_dialect": False,
+        },
+        "oracle_fdw": {
+            "min_version": "2.5",
+            "description": "Foreign data wrapper for Oracle (needs Instant Client)",
+            "category": "fdw",
+            "features": {},
+            "requires_dialect": False,
+        },
     }
 
     # SQL queries for extension detection (shared by sync/async backends)
