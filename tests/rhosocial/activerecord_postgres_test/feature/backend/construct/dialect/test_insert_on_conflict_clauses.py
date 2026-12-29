@@ -42,6 +42,13 @@ class TestOnConflictCapabilities:
     def test_supports_on_conflict_clause(self, dialect):
         assert dialect.supports_on_conflict_clause() is True
 
+    def test_supports_every_part_of_the_clause(self, dialect):
+        """PostgreSQL expresses the target and both actions, plus the guard."""
+        assert dialect.supports_on_conflict_target() is True
+        assert dialect.supports_on_conflict_do_nothing() is True
+        assert dialect.supports_on_conflict_do_update() is True
+        assert dialect.supports_on_conflict_update_where() is True
+
     def test_supports_on_conflict_clause_old_version(self):
         assert PostgresDialect((9, 4, 0)).supports_on_conflict_clause() is True
 

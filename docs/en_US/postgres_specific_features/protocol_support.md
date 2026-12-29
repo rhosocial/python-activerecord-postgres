@@ -214,8 +214,13 @@ INSERT ... ON CONFLICT support:
 
 | Feature | Support | Version | Description |
 |---------|---------|---------|-------------|
-| `supports_upsert()` | ✅ | ≥ 9.5 | UPSERT via ON CONFLICT |
-| `get_upsert_syntax_type()` | ✅ | ≥ 9.5 | Returns "ON CONFLICT" |
+| `supports_upsert()` | ✅ | ≥ 9.5 | UPSERT exists (via ON CONFLICT) |
+| `supports_on_conflict_clause()` | ✅ | ≥ 9.5 | INSERT can carry the clause form |
+| `supports_on_conflict_target()` | ✅ | ≥ 9.5 | The clause names the inference specification |
+| `supports_on_conflict_do_nothing()` | ✅ | ≥ 9.5 | `DO NOTHING` |
+| `supports_on_conflict_do_update()` | ✅ | ≥ 9.5 | `DO UPDATE`, writing the proposed value back |
+| `supports_on_conflict_update_where()` | ✅ | ≥ 9.5 | `WHERE` on the update branch |
+| `supports_multiple_on_conflict_clauses()` | ❌ | — | Only one clause per INSERT |
 
 ### LateralJoinSupport
 

@@ -32,6 +32,19 @@ class PostgresUpsertMixin:
     def supports_on_conflict_clause(self) -> bool:
         return True
 
+    def supports_on_conflict_target(self) -> bool:
+        """PostgreSQL's clause names the inference specification or constraint."""
+        return True
+
+    def supports_on_conflict_do_nothing(self) -> bool:
+        return True
+
+    def supports_on_conflict_do_update(self) -> bool:
+        return True
+
+    def supports_on_conflict_update_where(self) -> bool:
+        return True
+
     def supports_multiple_on_conflict_clauses(self) -> bool:
         """PostgreSQL grammar allows only a single ON CONFLICT clause per INSERT."""
         return False
@@ -56,6 +69,10 @@ class PostgresUpsertMixin:
 
         """
         self.validate_upsert_gate(expr)
+        self.validate_on_conflict_target(expr)
+        self.validate_on_conflict_do_nothing(expr)
+        self.validate_on_conflict_do_update(expr)
+        self.validate_on_conflict_update_where(expr)
 
         from rhosocial.activerecord.backend.expression.bases import BaseExpression
         from rhosocial.activerecord.backend.expression.column_types import ColumnBase
