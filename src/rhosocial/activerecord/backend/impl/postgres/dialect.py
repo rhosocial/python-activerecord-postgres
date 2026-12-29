@@ -250,6 +250,7 @@ from .suggestion import (
     PostgresTableConstraintChangeSuggestionMixin,
     PostgresTableIndexChangeSuggestionMixin,
     PostgresTableReshapeSuggestionMixin,
+    PostgresUpsertSuggestionMixin,
 )
 
 from .reserved_words import POSTGRESQL_RESERVED_WORDS
@@ -291,6 +292,7 @@ class PostgresDialect(
     PostgresPartitionRepairSuggestionMixin,
     PostgresCreateTableLayoutSuggestionMixin,
     PostgresDMLReturningSuggestionMixin,
+    PostgresUpsertSuggestionMixin,
     PostgresExplainFormatSuggestionMixin,
     PostgresIndexTypeSuggestionMixin,
     # Migration change points: the scheme answer delegates above where needed.
