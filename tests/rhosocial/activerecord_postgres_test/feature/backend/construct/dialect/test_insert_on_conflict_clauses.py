@@ -119,3 +119,40 @@ class TestOnConflictRendering:
             'WHERE "users"."qty" > "EXCLUDED"."qty"'
         )
         assert params == (1, 10)
+
+    def test_do_nothing_with_a_partial_index_predicate(self, dialect):
+        """A partial unique index is inferred through its predicate."""
+        source = ValuesSource(dialect, values_list=[[Parameter(dialect, 1)]])
+        clause = OnConflictClause(
+            dialect,
+            conflict_target=["id"],
+            do_nothing=True,
+            conflict_target_where=ComparisonPredicate(
+                dialect, ">", Column(dialect, "id"), Parameter(dialect, 0)
+            ),
+        )
+        expr = InsertStatement(
+            dialect, into=Table(dialect, 'users'), columns=["id"], source=source, on_conflict=clause
+        )
+        sql, params = expr.to_sql()
+        assert sql == (
+            'INSERT INTO "users" ("id") VALUES (%s) '
+            'ON CONFLICT ("id") WHERE "id" > %s DO NOTHING'
+        )
+        assert params == (1, 0)
+
+    def test_do_nothing_on_a_named_constraint(self, dialect):
+        """``ON CONFLICT ON CONSTRAINT`` replaces the column list."""
+        source = ValuesSource(dialect, values_list=[[Parameter(dialect, 1)]])
+        clause = OnConflictClause(
+            dialect, None, do_nothing=True, conflict_constraint="users_id_key"
+        )
+        expr = InsertStatement(
+            dialect, into=Table(dialect, 'users'), columns=["id"], source=source, on_conflict=clause
+        )
+        sql, params = expr.to_sql()
+        assert sql == (
+            'INSERT INTO "users" ("id") VALUES (%s) '
+            'ON CONFLICT ON CONSTRAINT "users_id_key" DO NOTHING'
+        )
+        assert params == (1,)

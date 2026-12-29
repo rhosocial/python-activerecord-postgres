@@ -45,6 +45,14 @@ class PostgresUpsertMixin:
     def supports_on_conflict_update_where(self) -> bool:
         return True
 
+    def supports_on_conflict_target_where(self) -> bool:
+        """A partial unique index is inferred through its predicate."""
+        return True
+
+    def supports_on_conflict_constraint(self) -> bool:
+        """PostgreSQL can name the target as ``ON CONFLICT ON CONSTRAINT``."""
+        return True
+
     def supports_multiple_on_conflict_clauses(self) -> bool:
         """PostgreSQL grammar allows only a single ON CONFLICT clause per INSERT."""
         return False
@@ -70,6 +78,8 @@ class PostgresUpsertMixin:
         """
         self.validate_upsert_gate(expr)
         self.validate_on_conflict_target(expr)
+        self.validate_on_conflict_constraint(expr)
+        self.validate_on_conflict_target_where(expr)
         self.validate_on_conflict_do_nothing(expr)
         self.validate_on_conflict_do_update(expr)
         self.validate_on_conflict_update_where(expr)
@@ -80,7 +90,9 @@ class PostgresUpsertMixin:
         all_params = []
         parts = ["ON CONFLICT"]
 
-        if expr.conflict_target:
+        if expr.conflict_constraint:
+            parts.append(f"ON CONSTRAINT {self.format_identifier(expr.conflict_constraint)}")
+        elif expr.conflict_target:
             target_parts = []
             for target in expr.conflict_target:
                 if isinstance(target, BaseExpression):
@@ -91,6 +103,11 @@ class PostgresUpsertMixin:
                     target_parts.append(self.format_identifier(str(target)))
             if target_parts:
                 parts.append(f"({', '.join(target_parts)})")
+
+            if expr.conflict_target_where:
+                predicate_sql, predicate_params = expr.conflict_target_where.to_sql()
+                parts.append(f"WHERE {predicate_sql}")
+                all_params.extend(predicate_params)
 
         if expr.do_nothing:
             parts.append("DO NOTHING")

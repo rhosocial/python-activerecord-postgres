@@ -51,9 +51,15 @@ class PostgresUpsertSuggestionMixin:
                 alternatives=(UpsertFallback.NEWER_VERSION,),
                 reason="PostgreSQL gained the ON CONFLICT clause in 9.5",
             )
-        if request.action is ConflictAction.DO_UPDATE and not request.target:
+        if request.action is ConflictAction.DO_UPDATE and not (
+            request.target or request.constraint
+        ):
             return _NO_TARGET_FOR_UPDATE
-        target_mode = UpsertTargetMode.EXPLICIT if request.target else UpsertTargetMode.IMPLICIT
+        target_mode = (
+            UpsertTargetMode.EXPLICIT
+            if request.target or request.constraint
+            else UpsertTargetMode.IMPLICIT
+        )
         return UpsertSuggestion(
             status=SuggestionAnswerStatus.SATISFIED,
             mechanism=UpsertMechanism.CONFLICT_CLAUSE,
