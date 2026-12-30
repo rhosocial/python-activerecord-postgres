@@ -322,7 +322,7 @@ def _jsonpath_arrow_chain(path: str) -> Tuple[Tuple[str, Union[str, int]], ...]:
 
     The arrow operators read a *key name*, not a jsonpath: ``data->>'$.name'``
     looks up a key literally named ``$.name`` and returns NULL on every server.
-    The standard ``build_json_path`` helper produces rooted jsonpaths, so ARROW
+    The standard ``create_json_path`` helper produces rooted jsonpaths, so ARROW
     mode has to split them into segments before rendering. Each segment is
     ``("key", name)`` or ``("index", n)``; the last one carries the node's
     ``->`` / ``->>`` operation and the earlier ones are always ``->``.
