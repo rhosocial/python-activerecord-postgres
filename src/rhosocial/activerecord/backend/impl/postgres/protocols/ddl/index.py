@@ -6,7 +6,7 @@ that extend beyond standard SQL.
 """
 
 from enum import Enum  # noqa: F401
-from typing import Protocol, runtime_checkable, Tuple, List, Any, TYPE_CHECKING
+from typing import Protocol, runtime_checkable, Tuple, List, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.protocols import (
     CreateIndexSupport,
@@ -16,6 +16,10 @@ from rhosocial.activerecord.backend.dialect.protocols import (
 )
 
 if TYPE_CHECKING:  # pragma: no cover
+    from rhosocial.activerecord.backend.expression.statements.ddl_alter import (
+        AddIndexAction,
+        DropIndexAction,
+    )
     from ...expression.statements.ddl import (
         PostgresAlterIndexStatement,
         PostgresAlterIndexActionType,  # noqa: F401
@@ -217,7 +221,7 @@ class PostgresIndexSupport(
         """
         ...  # pragma: no cover
 
-    def format_add_index_action(self, expr: Any) -> Tuple[str, tuple]:
+    def format_add_index_action(self, expr: "AddIndexAction") -> Tuple[str, tuple]:
         """Format ALTER TABLE ADD INDEX expr.
 
         PostgreSQL does not support ADD INDEX inside ALTER TABLE; this
@@ -232,7 +236,7 @@ class PostgresIndexSupport(
         """
         ...  # pragma: no cover
 
-    def format_drop_index_action(self, expr: Any) -> Tuple[str, tuple]:
+    def format_drop_index_action(self, expr: "DropIndexAction") -> Tuple[str, tuple]:
         """Format ALTER TABLE DROP INDEX expr.
 
         PostgreSQL does not support DROP INDEX inside ALTER TABLE; this

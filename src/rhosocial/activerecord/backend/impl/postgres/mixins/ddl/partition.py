@@ -136,7 +136,7 @@ class PostgresPartitionMixin:
         """
         return self.supports_table_partitioning()
 
-    def format_partition_clause(self, expr) -> Tuple[str, tuple]:
+    def format_partition_clause(self, expr: "PartitionClause") -> Tuple[str, tuple]:
         """Format a PostgreSQL PARTITION BY clause from PartitionClause."""
         if not self.supports_partitioned_table_creation():
             raise UnsupportedFeatureError(

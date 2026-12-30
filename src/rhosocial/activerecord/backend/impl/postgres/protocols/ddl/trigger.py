@@ -5,13 +5,17 @@ This module contains the PostgresTriggerSupport protocol which defines
 the interface for PostgreSQL's native trigger DDL features.
 """
 
-from typing import Protocol, runtime_checkable, Tuple
+from typing import TYPE_CHECKING, Protocol, runtime_checkable, Tuple
 
 from rhosocial.activerecord.backend.dialect.protocols import (
     CreateTriggerSupport,
     DropTriggerSupport,
     TriggerObjectSupport,
 )
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import CreateTriggerStatement, DropTriggerStatement
+    from ...expression.statements.ddl import PostgresCreateTriggerStatement, PostgresDropTriggerStatement
 
 
 @runtime_checkable
@@ -96,14 +100,14 @@ class PostgresTriggerSupport(
         """
         ...
 
-    def format_create_trigger_statement(self, expr) -> Tuple[str, tuple]:
+    def format_create_trigger_statement(self, expr: "CreateTriggerStatement") -> Tuple[str, tuple]:
         """Format CREATE TRIGGER statement.
 
         PostgreSQL uses 'EXECUTE FUNCTION func_name()' syntax.
         """
         ...
 
-    def format_postgres_create_trigger_statement(self, expr) -> Tuple[str, tuple]:
+    def format_postgres_create_trigger_statement(self, expr: "PostgresCreateTriggerStatement") -> Tuple[str, tuple]:
         """Format ``CREATE [ OR REPLACE ] TRIGGER ... EXECUTE FUNCTION fn(args)``.
 
         Renders the two clauses core's node cannot carry: ``OR REPLACE``
@@ -111,10 +115,10 @@ class PostgresTriggerSupport(
         """
         ...
 
-    def format_drop_trigger_statement(self, expr) -> Tuple[str, tuple]:
+    def format_drop_trigger_statement(self, expr: "DropTriggerStatement") -> Tuple[str, tuple]:
         """Format DROP TRIGGER statement."""
         ...
 
-    def format_postgres_drop_trigger_statement(self, expr) -> Tuple[str, tuple]:
+    def format_postgres_drop_trigger_statement(self, expr: "PostgresDropTriggerStatement") -> Tuple[str, tuple]:
         """Format ``DROP TRIGGER [ IF EXISTS ] name ON table [ CASCADE | RESTRICT ]``."""
         ...

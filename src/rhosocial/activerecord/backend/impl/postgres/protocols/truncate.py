@@ -1,7 +1,10 @@
 # src/rhosocial/activerecord/backend/impl/postgres/protocols/truncate.py
 """PostgreSQL truncate feature support protocol."""
 
-from typing import Any, Protocol, runtime_checkable, Tuple
+from typing import TYPE_CHECKING, Protocol, runtime_checkable, Tuple
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import TruncateStatement
 
 
 @runtime_checkable
@@ -16,4 +19,4 @@ class PostgresTruncateSupport(Protocol):
 
     def supports_truncate_restrict(self)-> bool: ...
 
-    def format_truncate_statement(self, expr: Any) -> Tuple[str, tuple]: ...
+    def format_truncate_statement(self, expr: "TruncateStatement") -> Tuple[str, tuple]: ...

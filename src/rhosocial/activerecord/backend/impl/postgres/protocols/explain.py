@@ -1,7 +1,10 @@
 # src/rhosocial/activerecord/backend/impl/postgres/protocols/explain.py
 """PostgreSQL explain feature support protocol."""
 
-from typing import Any, Protocol, runtime_checkable, Tuple
+from typing import TYPE_CHECKING, Protocol, runtime_checkable, Tuple
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import ExplainStatement
 
 
 @runtime_checkable
@@ -40,4 +43,4 @@ class PostgresExplainSupport(Protocol):
 
     def supports_explain_format_traditional(self) -> bool: ...
 
-    def format_explain_statement(self, expr: Any) -> Tuple[str, tuple]: ...
+    def format_explain_statement(self, expr: "ExplainStatement") -> Tuple[str, tuple]: ...

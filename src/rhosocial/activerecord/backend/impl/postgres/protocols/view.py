@@ -1,7 +1,10 @@
 # src/rhosocial/activerecord/backend/impl/postgres/protocols/view.py
 """PostgreSQL view feature support protocol."""
 
-from typing import Any, Protocol, runtime_checkable, Tuple
+from typing import TYPE_CHECKING, Protocol, runtime_checkable, Tuple
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import CreateViewStatement
 
 
 @runtime_checkable
@@ -27,7 +30,7 @@ class PostgresViewSupport(Protocol):
     def supports_cascade_view(self) -> bool: ...
     def supports_restrict_view(self) -> bool: ...
 
-    def format_create_view_statement(self, expr: Any) -> Tuple[str, tuple]:
+    def format_create_view_statement(self, expr: "CreateViewStatement") -> Tuple[str, tuple]:
         """Format CREATE VIEW statement for PostgreSQL.
 
         Supports TEMPORARY, OR REPLACE, column aliases, and

@@ -8,7 +8,10 @@ For SQL expression generation, use the function factories in
 ``functions/citext.py`` instead of the removed format_* methods.
 """
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    from ...expression.statements.ddl import PostgresCitextColumnExpression
 
 
 @runtime_checkable
@@ -32,5 +35,5 @@ class PostgresCitextSupport(Protocol):
         """Whether citext type is supported."""
         ...
 
-    def format_postgres_citext_column_expression(self, expr) -> tuple: ...
+    def format_postgres_citext_column_expression(self, expr: "PostgresCitextColumnExpression") -> tuple: ...
 

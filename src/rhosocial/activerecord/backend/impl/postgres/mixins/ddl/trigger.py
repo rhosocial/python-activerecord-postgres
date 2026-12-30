@@ -1,8 +1,12 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/ddl/trigger.py
-from typing import Tuple
+from typing import TYPE_CHECKING, Tuple
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.objects import Function, Table, Trigger
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import CreateTriggerStatement, DropTriggerStatement
+    from ...expression.statements.ddl import PostgresCreateTriggerStatement, PostgresDropTriggerStatement
 
 
 class PostgresTriggerMixin:
@@ -162,7 +166,7 @@ class PostgresTriggerMixin:
             )
         return True
 
-    def format_create_trigger_statement(self, expr) -> Tuple[str, tuple]:
+    def format_create_trigger_statement(self, expr: "CreateTriggerStatement") -> Tuple[str, tuple]:
         """Format CREATE TRIGGER statement (PostgreSQL syntax).
 
         PostgreSQL uses ``EXECUTE FUNCTION func_name()`` instead of standard ``EXECUTE func_name``.
@@ -248,7 +252,7 @@ class PostgresTriggerMixin:
 
         return " ".join(parts), tuple(all_params)
 
-    def format_drop_trigger_statement(self, expr) -> Tuple[str, tuple]:
+    def format_drop_trigger_statement(self, expr: "DropTriggerStatement") -> Tuple[str, tuple]:
         """Format DROP TRIGGER statement (PostgreSQL syntax).
 
         - ``expr.if_exists`` — add ``IF EXISTS``.
@@ -311,7 +315,7 @@ class PostgresTriggerMixin:
 
         return " ".join(parts), ()
 
-    def format_postgres_create_trigger_statement(self, expr) -> Tuple[str, tuple]:
+    def format_postgres_create_trigger_statement(self, expr: "PostgresCreateTriggerStatement") -> Tuple[str, tuple]:
         """Format PostgreSQL's ``CREATE [ OR REPLACE ] TRIGGER``.
 
         Renders the clauses core's node cannot spell: ``OR REPLACE`` (gated on
@@ -405,7 +409,7 @@ class PostgresTriggerMixin:
 
         return " ".join(parts), tuple(all_params)
 
-    def format_postgres_drop_trigger_statement(self, expr) -> Tuple[str, tuple]:
+    def format_postgres_drop_trigger_statement(self, expr: "PostgresDropTriggerStatement") -> Tuple[str, tuple]:
         """Format PostgreSQL's ``DROP TRIGGER`` in its complete form.
 
         Renders ``DROP TRIGGER [ IF EXISTS ] name ON table_name

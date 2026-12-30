@@ -5,9 +5,15 @@ This module defines protocols for PostgreSQL-specific materialized view features
 that extend beyond the SQL standard.
 """
 
-from typing import Any, Protocol, runtime_checkable, Tuple, TYPE_CHECKING
+from typing import Protocol, runtime_checkable, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import (
+        CreateMaterializedViewStatement,
+        DropMaterializedViewStatement,
+        RefreshMaterializedViewStatement,
+    )
+    from ..expression.statements.ddl import PostgresMaterializedViewAlterAction
     from ..expression.statements.ddl import (
         PostgresAlterMaterializedViewStatement,
         PostgresRefreshMaterializedViewStatement,
@@ -103,7 +109,7 @@ class PostgresMaterializedViewSupport(Protocol):
         """
         ...
 
-    def format_create_materialized_view_statement(self, expr: Any) -> Tuple[str, tuple]:
+    def format_create_materialized_view_statement(self, expr: "CreateMaterializedViewStatement") -> Tuple[str, tuple]:
         """Format CREATE MATERIALIZED VIEW statement for PostgreSQL.
 
         Supports column aliases, schema qualification, IF NOT EXISTS,
@@ -117,7 +123,7 @@ class PostgresMaterializedViewSupport(Protocol):
         """
         ...
 
-    def format_drop_materialized_view_statement(self, expr: Any) -> Tuple[str, tuple]:
+    def format_drop_materialized_view_statement(self, expr: "DropMaterializedViewStatement") -> Tuple[str, tuple]:
         """Format DROP MATERIALIZED VIEW statement for PostgreSQL.
 
         Supports schema qualification, IF EXISTS and CASCADE.
@@ -130,7 +136,7 @@ class PostgresMaterializedViewSupport(Protocol):
         """
         ...
 
-    def format_refresh_materialized_view_statement(self, expr: Any) -> Tuple[str, tuple]:
+    def format_refresh_materialized_view_statement(self, expr: "RefreshMaterializedViewStatement") -> Tuple[str, tuple]:
         """Format REFRESH MATERIALIZED VIEW statement, gating CONCURRENTLY on PG 9.4+.
 
         Args:
@@ -170,7 +176,9 @@ class PostgresMaterializedViewSupport(Protocol):
         """
         ...
 
-    def format_postgres_materialized_view_alter_action(self, expr: Any) -> Tuple[str, tuple]:
+    def format_postgres_materialized_view_alter_action(
+        self, expr: "PostgresMaterializedViewAlterAction"
+    ) -> Tuple[str, tuple]:
         """Render one ALTER MATERIALIZED VIEW action body.
 
         Storage parameter names must come from

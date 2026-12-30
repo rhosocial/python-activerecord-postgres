@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/ddl_table.py
-from typing import Any, Dict, List, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Tuple
 
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import (
@@ -11,6 +11,9 @@ from rhosocial.activerecord.backend.expression.types import (
     IntegerType,
     SmallIntType,
 )
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import CreateTableStatement, CreateTableLikeStatement
 
 #: An auto-increment column is a SERIAL pseudo-type, not a clause.
 #:
@@ -151,7 +154,7 @@ class PostgresTableMixin:
             parts.append("UNLOGGED")
         return " ".join(parts), params
 
-    def format_create_table_statement(self, expr) -> Tuple[str, tuple]:
+    def format_create_table_statement(self, expr: "CreateTableStatement") -> Tuple[str, tuple]:
         """Render CREATE TABLE for PostgreSQL.
 
         Handles PostgreSQL-specific CREATE TABLE behavior:
@@ -192,7 +195,7 @@ class PostgresTableMixin:
         # Delegate to base implementation (TableMixin)
         return super().format_create_table_statement(expr)
 
-    def format_create_table_like_statement(self, expr) -> Tuple[str, tuple]:
+    def format_create_table_like_statement(self, expr: "CreateTableLikeStatement") -> Tuple[str, tuple]:
         """Format CREATE TABLE (LIKE ...) for PostgreSQL.
 
         PostgreSQL uses a column-list clause rather than the generic

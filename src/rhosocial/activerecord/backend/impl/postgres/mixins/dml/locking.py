@@ -5,7 +5,10 @@ This module provides the PostgresLockingMixin class for generating
 PostgreSQL-specific FOR UPDATE clauses with lock strength support.
 """
 
-from typing import Tuple
+from typing import TYPE_CHECKING, Tuple
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.query_parts import ForUpdateClause
 
 
 class PostgresLockingMixin:
@@ -65,7 +68,7 @@ class PostgresLockingMixin:
         """
         return False
 
-    def format_for_update_clause(self, expr) -> Tuple[str, tuple]:
+    def format_for_update_clause(self, expr: "ForUpdateClause") -> Tuple[str, tuple]:
         """Format PostgreSQL-specific FOR UPDATE expr.
 
         Handles PostgreSQL-specific lock strengths (FOR NO KEY UPDATE,

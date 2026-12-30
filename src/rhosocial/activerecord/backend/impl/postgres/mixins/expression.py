@@ -6,7 +6,11 @@ from typing import Optional, Tuple, TYPE_CHECKING, Union
 from rhosocial.activerecord.backend.expression.operators import BinaryExpression
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.functions import FunctionCall
+    from rhosocial.activerecord.backend.expression.functions import (
+        CastExpression,
+        FunctionCall,
+        TruncateFunction,
+    )
     from rhosocial.activerecord.backend.expression.value_types import RowCountWildcard
     from ..expression.value_types.values import (
         PostgresHstoreValue,
@@ -42,7 +46,7 @@ class PostgresExpressionMixin:
         """
         return "=>"
 
-    def format_cast_expression(self, expr) -> Tuple[str, tuple]:
+    def format_cast_expression(self, expr: "CastExpression") -> Tuple[str, tuple]:
         """Format type cast expression using PostgreSQL :: syntax.
 
         PostgreSQL supports both standard CAST(expr AS type) syntax and the
@@ -84,7 +88,7 @@ class PostgresExpressionMixin:
             sql = f"{sql} AS {self.format_identifier(expr.alias)}"
         return sql, params
 
-    def format_binary_expression(self, expr) -> Tuple[str, tuple]:
+    def format_binary_expression(self, expr: "BinaryExpression") -> Tuple[str, tuple]:
         """Format binary operator with psycopg placeholder escaping.
 
         psycopg uses %s as parameter placeholder. When the SQL operator itself
@@ -154,7 +158,7 @@ class PostgresExpressionMixin:
             qualifier, _ = relation.relation.to_sql()
         return f"{qualifier}.*", ()
 
-    def format_truncate_function(self, expr) -> Tuple[str, tuple]:
+    def format_truncate_function(self, expr: "TruncateFunction") -> Tuple[str, tuple]:
         """Format ``TRUNC`` -- PostgreSQL's spelling of the core's TRUNCATE node.
 
         The core's :class:`~...expression.functions.math.TruncateFunction`

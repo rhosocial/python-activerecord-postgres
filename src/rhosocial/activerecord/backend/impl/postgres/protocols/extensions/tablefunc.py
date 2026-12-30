@@ -1,7 +1,13 @@
 # src/rhosocial/activerecord/backend/impl/postgres/protocols/extensions/tablefunc.py
 """tablefunc protocol — probes and typed-query renderers."""
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    from ...expression.statements.tablefunc import (
+        PostgresCrosstabWithDefinitionStatement,
+        PostgresConnectbyFullStatement,
+    )
 
 
 @runtime_checkable
@@ -14,6 +20,8 @@ class PostgresTablefuncSupport(Protocol):
 
     def supports_tablefunc_normal_rand(self) -> bool: ...
 
-    def format_postgres_crosstab_with_definition_statement(self, expr) -> tuple: ...
+    def format_postgres_crosstab_with_definition_statement(
+        self, expr: "PostgresCrosstabWithDefinitionStatement"
+    ) -> tuple: ...
 
-    def format_postgres_connectby_full_statement(self, expr) -> tuple: ...
+    def format_postgres_connectby_full_statement(self, expr: "PostgresConnectbyFullStatement") -> tuple: ...

@@ -1,7 +1,10 @@
 # src/rhosocial/activerecord/backend/impl/postgres/protocols/upsert.py
 """PostgreSQL upsert feature support protocol."""
 
-from typing import Any, Protocol, runtime_checkable, Tuple
+from typing import TYPE_CHECKING, Protocol, runtime_checkable, Tuple
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import OnConflictClause
 
 
 @runtime_checkable
@@ -26,7 +29,7 @@ class PostgresUpsertSupport(Protocol):
 
     def supports_multiple_on_conflict_clauses(self) -> bool: ...
 
-    def format_on_conflict_clause(self, expr: Any) -> Tuple[str, tuple]:
+    def format_on_conflict_clause(self, expr: "OnConflictClause") -> Tuple[str, tuple]:
         """Format ON CONFLICT clause for PostgreSQL.
 
         Handles the EXCLUDED pseudo-table without quoting its name.

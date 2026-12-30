@@ -4,7 +4,11 @@
 This module defines the protocol for PostgreSQL-specific ENUM type management.
 """
 
-from typing import Any, Protocol, runtime_checkable, List, Optional, Tuple
+from typing import TYPE_CHECKING, Protocol, runtime_checkable, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from ...expression.statements.enum_ import PostgresEnumType
+    from ...expression.statements.ddl.type import PostgresEnumTypeNameExpression, PostgresEnumValuesExpression
 
 
 @runtime_checkable
@@ -95,7 +99,7 @@ class PostgresEnumTypeSupport(Protocol):
         """
         ...
 
-    def format_enum_type_expression(self, expr: Any) -> Tuple[str, tuple]:
+    def format_enum_type_expression(self, expr: "PostgresEnumType") -> Tuple[str, tuple]:
         """Format a PostgresEnumType type reference expression.
 
         Args:
@@ -106,10 +110,10 @@ class PostgresEnumTypeSupport(Protocol):
         """
         ...
 
-    def format_postgres_enum_type_name_expression(self, expr: Any) -> Tuple[str, tuple]:
+    def format_postgres_enum_type_name_expression(self, expr: "PostgresEnumTypeNameExpression") -> Tuple[str, tuple]:
         """Format enum type name from expression object."""
         ...
 
-    def format_postgres_enum_values_expression(self, expr: Any) -> Tuple[str, tuple]:
+    def format_postgres_enum_values_expression(self, expr: "PostgresEnumValuesExpression") -> Tuple[str, tuple]:
         """Format enum values from expression object."""
         ...

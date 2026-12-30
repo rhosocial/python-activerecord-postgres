@@ -10,6 +10,7 @@ from typing import Optional, Tuple, Union, TYPE_CHECKING
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
 if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.sources import JSONTableExpression
     from rhosocial.activerecord.backend.expression import (
         JSONDocumentValue,
         JSONTextValue,
@@ -743,7 +744,7 @@ class PostgresJSONBEnhancedMixin:
         """
         return False
 
-    def format_json_table_expression(self, expr) -> Tuple[str, tuple]:
+    def format_json_table_expression(self, expr: "JSONTableExpression") -> Tuple[str, tuple]:
         """Always refuse, naming the construct that actually works here.
 
         Args:

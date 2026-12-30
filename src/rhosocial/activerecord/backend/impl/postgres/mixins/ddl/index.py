@@ -14,6 +14,11 @@ from rhosocial.activerecord.backend.expression.objects import Index, Table
 from ...expression.statements.ddl import PostgresCreateIndexExpression, PostgresIndexType
 
 if TYPE_CHECKING:  # pragma: no cover
+    from rhosocial.activerecord.backend.expression.statements import (
+        CreateFulltextIndexStatement,
+        DropFulltextIndexStatement,
+    )
+    from rhosocial.activerecord.backend.expression.statements.ddl_alter import AddIndexAction, DropIndexAction
     from ...expression.statements.ddl import (
         PostgresAlterIndexStatement,
         PostgresReindexStatement,
@@ -316,7 +321,7 @@ class PostgresIndexMixin:
 
         return f"{tsvector_expr} @@ {tsquery_expr}", (search_term,)
 
-    def format_create_fulltext_index_statement(self, expr) -> Tuple[str, tuple]:
+    def format_create_fulltext_index_statement(self, expr: "CreateFulltextIndexStatement") -> Tuple[str, tuple]:
         """Format CREATE INDEX ... USING GIN for PostgreSQL full-text search.
 
         Converts a MySQL-style CREATE FULLTEXT INDEX expression into a
@@ -365,7 +370,7 @@ class PostgresIndexMixin:
 
         return " ".join(parts), ()
 
-    def format_drop_fulltext_index_statement(self, expr) -> Tuple[str, tuple]:
+    def format_drop_fulltext_index_statement(self, expr: "DropFulltextIndexStatement") -> Tuple[str, tuple]:
         """Format DROP INDEX statement for PostgreSQL.
 
         PostgreSQL uses DROP INDEX (without ON table) for all index types,
@@ -736,7 +741,7 @@ class PostgresIndexMixin:
 
         return (" ".join(parts), ())
 
-    def format_add_index_action(self, expr) -> Tuple[str, tuple]:
+    def format_add_index_action(self, expr: "AddIndexAction") -> Tuple[str, tuple]:
         """PostgreSQL does not support ALTER TABLE ADD INDEX.
 
         Raises UnsupportedFeatureError — use CREATE INDEX instead.
@@ -751,7 +756,7 @@ class PostgresIndexMixin:
             suggestion="Use CREATE INDEX to create an index on the table.",
         )
 
-    def format_drop_index_action(self, expr) -> Tuple[str, tuple]:
+    def format_drop_index_action(self, expr: "DropIndexAction") -> Tuple[str, tuple]:
         """PostgreSQL does not support ALTER TABLE DROP INDEX.
 
         Raises UnsupportedFeatureError — use DROP INDEX statement instead.

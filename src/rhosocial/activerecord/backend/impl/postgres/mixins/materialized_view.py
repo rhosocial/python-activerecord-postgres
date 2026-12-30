@@ -49,6 +49,7 @@ class _HintedQuery(Protocol):
     hints: Tuple[Any, ...]
 
 if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import RefreshMaterializedViewStatement
     from ....expression.statements.ddl_view import (
         CreateMaterializedViewStatement,
         DropMaterializedViewStatement,
@@ -340,7 +341,7 @@ class PostgresMaterializedViewMixin(ViewMixin):
             parts.append("RESTRICT")
         return " ".join(parts), ()
 
-    def format_refresh_materialized_view_statement(self, expr: Any) -> Tuple[str, tuple]:
+    def format_refresh_materialized_view_statement(self, expr: "RefreshMaterializedViewStatement") -> Tuple[str, tuple]:
         """Format REFRESH MATERIALIZED VIEW, gating CONCURRENTLY on PG 9.4+.
 
         The generic ``RefreshMaterializedViewStatement`` routes here, so the

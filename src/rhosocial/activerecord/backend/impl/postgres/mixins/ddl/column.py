@@ -15,6 +15,7 @@ from rhosocial.activerecord.backend.expression.statements.ddl_alter import (
 from ...expression.statements.ddl.alter_column import PostgresAlterColumnAction
 
 if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.column_types import Column
     from rhosocial.activerecord.backend.expression.statements import (
         AddColumnAction,
         AlterColumnAction,
@@ -140,7 +141,7 @@ class PostgresAlterColumnModifierMixin:
             clause += " CASCADE"
         return clause, tuple(using_params)
 
-    def format_column(self, expr) -> Tuple[str, tuple]:
+    def format_column(self, expr: "Column") -> Tuple[str, tuple]:
         """Format column reference for PostgreSQL.
 
         PostgreSQL rules for column references:

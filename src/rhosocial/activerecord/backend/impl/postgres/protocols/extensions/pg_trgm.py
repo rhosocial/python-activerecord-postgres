@@ -5,7 +5,10 @@ Index DDL is an expression: ``functions.pg_trgm.trgm_index`` returns a
 ``PostgresCreateIndexExpression`` rendered by ``format_create_index_statement``.
 """
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    from ...expression.statements.ddl import PostgresTrgmIndexExpression
 
 
 @runtime_checkable
@@ -16,4 +19,4 @@ class PostgresPgTrgmSupport(Protocol):
 
     def supports_pg_trgm_index(self) -> bool: ...
 
-    def format_postgres_trgm_index_expression(self, expr) -> tuple: ...
+    def format_postgres_trgm_index_expression(self, expr: "PostgresTrgmIndexExpression") -> tuple: ...

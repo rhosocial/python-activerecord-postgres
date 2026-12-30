@@ -5,9 +5,12 @@ This module defines the protocol for PostgreSQL-specific row-level locking
 features that are not part of the SQL standard.
 """
 
-from typing import Any, Protocol, runtime_checkable, Tuple
+from typing import TYPE_CHECKING, Protocol, runtime_checkable, Tuple
 
 from rhosocial.activerecord.backend.dialect.protocols import LockingSupport
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.query_parts import ForUpdateClause
 
 
 @runtime_checkable
@@ -48,7 +51,7 @@ class PostgresLockingSupport(LockingSupport, Protocol):
         """Whether FOR UPDATE SKIP LOCKED is supported (PostgreSQL 9.5+)."""
         ...
 
-    def format_for_update_clause(self, expr: Any) -> Tuple[str, tuple]:
+    def format_for_update_clause(self, expr: "ForUpdateClause") -> Tuple[str, tuple]:
         """Format PostgreSQL-specific FOR UPDATE expr.
 
         Args:

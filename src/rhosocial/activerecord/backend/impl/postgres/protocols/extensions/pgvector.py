@@ -5,7 +5,14 @@ Distance operators come from ``functions/pgvector.py`` and index DDL from
 ``functions.vector_search.create_vector_index``; both return expression nodes.
 """
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    from ...expression.statements.ddl import (
+        PostgresVectorDistanceExpression,
+        PostgresVectorIndexExpression,
+        PostgresVectorSearchExpression,
+    )
 
 
 @runtime_checkable
@@ -54,8 +61,8 @@ class PostgresPgvectorSupport(Protocol):
 
     def supports_pgvector_vacuum_progress(self) -> bool: ...
 
-    def format_postgres_vector_distance_expression(self, expr) -> tuple: ...
+    def format_postgres_vector_distance_expression(self, expr: "PostgresVectorDistanceExpression") -> tuple: ...
 
-    def format_postgres_vector_index_expression(self, expr) -> tuple: ...
+    def format_postgres_vector_index_expression(self, expr: "PostgresVectorIndexExpression") -> tuple: ...
 
-    def format_postgres_vector_search_expression(self, expr) -> tuple: ...
+    def format_postgres_vector_search_expression(self, expr: "PostgresVectorSearchExpression") -> tuple: ...

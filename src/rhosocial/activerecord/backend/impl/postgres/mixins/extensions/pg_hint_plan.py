@@ -20,6 +20,7 @@ from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeature
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.expression.statements import (
         CreateTableAsStatement,
+        CreateViewStatement,
     )
     from rhosocial.activerecord.backend.expression.statements import (
         CreateMaterializedViewStatement,
@@ -340,7 +341,7 @@ class PostgresHintedStatementsMixin:
         self._require_hint_plan()
         return self._hint_comment(expr.hints) + sql, params
 
-    def format_create_view_statement(self, expr) -> Tuple[str, tuple]:
+    def format_create_view_statement(self, expr: "CreateViewStatement") -> Tuple[str, tuple]:
         """Refuse a hinted query inside ``CREATE VIEW``.
 
         A view is not planned when it is created, so pg_hint_plan ignores the

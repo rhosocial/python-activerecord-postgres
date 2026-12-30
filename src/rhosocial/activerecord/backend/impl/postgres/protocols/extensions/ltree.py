@@ -8,7 +8,10 @@ For SQL expression generation, use the function factories in
 ``functions/ltree.py`` instead of the removed format_* methods.
 """
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    from ...expression.statements.ddl import PostgresLtreeIndexExpression
 
 
 @runtime_checkable
@@ -47,6 +50,6 @@ class PostgresLtreeSupport(Protocol):
         """Whether ltree indexes are supported."""
         ...
 
-    def format_postgres_ltree_index_expression(self, expr) -> tuple: ...
+    def format_postgres_ltree_index_expression(self, expr: "PostgresLtreeIndexExpression") -> tuple: ...
 
 

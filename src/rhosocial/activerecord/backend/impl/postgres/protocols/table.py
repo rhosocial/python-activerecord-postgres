@@ -15,6 +15,7 @@ from rhosocial.activerecord.backend.dialect.protocols import (
 )
 
 if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import ColumnDefinition
     from rhosocial.activerecord.backend.expression.statements import (
         CreateTableLikeStatement,
     )
@@ -83,6 +84,6 @@ class PostgresTableSupport(
     def format_create_table_like_statement(self, expr: "CreateTableLikeStatement") -> tuple:
         """Format CREATE TABLE (LIKE ...) statement."""
 
-    def format_column_definition(self, expr) -> tuple:
+    def format_column_definition(self, expr: "ColumnDefinition") -> tuple:
         """Format a column definition for PostgreSQL, allowing array types."""
         ...

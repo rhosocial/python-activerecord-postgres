@@ -5,7 +5,10 @@ Index DDL is an expression: ``functions.postgis.spatial_index`` returns a
 ``PostgresCreateIndexExpression`` rendered by ``format_create_index_statement``.
 """
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    from ...expression.statements.ddl import PostgresSpatialIndexExpression
 
 
 @runtime_checkable
@@ -20,4 +23,4 @@ class PostgresPostGISSupport(Protocol):
 
     def supports_postgis_spatial_functions(self) -> bool: ...
 
-    def format_postgres_spatial_index_expression(self, expr) -> tuple: ...
+    def format_postgres_spatial_index_expression(self, expr: "PostgresSpatialIndexExpression") -> tuple: ...
