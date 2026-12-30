@@ -280,8 +280,8 @@ def social_data(postgres_backend):
         EdgeTableObject(dialect, "follows"),
         ["follower_id"],
         ["followed_id"],
-        references_source=("people", ["id"]),
-        references_destination=("people", ["id"]),
+        references_source=(Table(dialect, "people"), ["id"]),
+        references_destination=(Table(dialect, "people"), ["id"]),
         labels=["follows"],
     )
     et_posts = EdgeTableDefinition(
@@ -289,8 +289,8 @@ def social_data(postgres_backend):
         EdgeTableObject(dialect, "posts"),
         ["author_id"],
         ["id"],
-        references_source=("people", ["id"]),
-        references_destination=("posts", ["id"]),
+        references_source=(Table(dialect, "people"), ["id"]),
+        references_destination=(Table(dialect, "posts"), ["id"]),
         labels=["authored"],
         alias="authored",
     )
@@ -299,8 +299,8 @@ def social_data(postgres_backend):
         EdgeTableObject(dialect, "likes"),
         ["user_id"],
         ["post_id"],
-        references_source=("people", ["id"]),
-        references_destination=("posts", ["id"]),
+        references_source=(Table(dialect, "people"), ["id"]),
+        references_destination=(Table(dialect, "posts"), ["id"]),
         labels=["likes"],
     )
     create_expr = CreatePropertyGraphStatement(
@@ -617,8 +617,8 @@ class TestAsyncSocialGraph:
             EdgeTableObject(dialect, "follows"),
             ["follower_id"],
             ["followed_id"],
-            references_source=("people", ["id"]),
-            references_destination=("people", ["id"]),
+            references_source=(Table(dialect, "people"), ["id"]),
+            references_destination=(Table(dialect, "people"), ["id"]),
             labels=["follows"],
         )
         create_expr = CreatePropertyGraphStatement(dialect, GRAPH_NAME, [vt], [et])

@@ -107,9 +107,9 @@ class TestTableDDLDeclarations:
     def test_table_inherits_is_carried_and_rendered(self):
         dialect = PostgresDialect(version=(16, 0, 0))
         expression = self._expression(
-            dialect, inherits=["parent_a", "parent_b"]
+            dialect, inherits=[Table(dialect, "parent_a"), Table(dialect, "parent_b")]
         )
-        assert expression.inherits == ["parent_a", "parent_b"]
+        assert [parent.name for parent in expression.inherits] == ["parent_a", "parent_b"]
         sql, _ = expression.to_sql()
         assert 'INHERITS ("parent_a", "parent_b")' in sql
 
@@ -125,7 +125,7 @@ class TestTableDDLDeclarations:
         with patch.object(dialect, "supports_table_inheritance", return_value=False):
             with pytest.raises(UnsupportedFeatureError, match="INHERITS"):
                 self._expression(
-                    dialect, inherits=["parent_a", "parent_b"]
+                    dialect, inherits=[Table(dialect, "parent_a"), Table(dialect, "parent_b")]
                 ).to_sql()
 
     def test_table_tablespace_fails_fast_when_capability_disabled(self):

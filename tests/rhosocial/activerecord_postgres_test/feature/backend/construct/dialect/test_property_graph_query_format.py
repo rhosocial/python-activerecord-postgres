@@ -28,6 +28,7 @@ from rhosocial.activerecord.backend.expression import (
     VertexTable,
 )
 from rhosocial.activerecord.backend.expression.column_types.column import Column
+from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.expression.predicates import ComparisonPredicate
 from rhosocial.activerecord.backend.expression.query_parts import WhereClause
@@ -302,8 +303,8 @@ class TestPGQDDLFormat:
                          key_columns=["id"],
                          properties=TablePropertiesClause(pg19_dialect, columns=["id", "name"]))
         et = EdgeTableDefinition(pg19_dialect, EdgeTableObject(pg19_dialect, 'knows'), ["person_a"], ["person_b"],
-                       references_source=("people", ["id"]),
-                       references_destination=("people", ["id"]),
+                       references_source=(Table(pg19_dialect, "people"), ["id"]),
+                       references_destination=(Table(pg19_dialect, "people"), ["id"]),
                        labels=["knows"],
                        properties=TablePropertiesClause(pg19_dialect, columns=["since"]))
         expr = CreatePropertyGraphStatement(pg19_dialect, PropertyGraph(pg19_dialect, 'test_graph'), [vt], [et])
@@ -379,8 +380,8 @@ class TestPGQDDLFormat:
     def test_edge_table_with_key_columns(self, pg19_dialect: PostgresDialect):
         et = EdgeTableDefinition(pg19_dialect, EdgeTableObject(pg19_dialect, 'knows'), ["pid"], ["fid"],
                        key_columns=["id"],
-                       references_source=("people", ["id"]),
-                       references_destination=("people", ["id"]))
+                       references_source=(Table(pg19_dialect, "people"), ["id"]),
+                       references_destination=(Table(pg19_dialect, "people"), ["id"]))
         sql, params = et.to_sql()
         assert 'KEY ("id")' in sql
 
@@ -430,10 +431,8 @@ class TestPGQDDLFormat:
     def test_alter_rejects_non_whitelisted_keywords(
         self, pg19_dialect, action, target, message
     ):
-        expr = AlterPropertyGraphStatement(pg19_dialect, PropertyGraph(pg19_dialect, 'g'), action, target)
-
         with pytest.raises(ValueError, match=f"Invalid ALTER PROPERTY GRAPH {message}"):
-            expr.to_sql()
+            AlterPropertyGraphStatement(pg19_dialect, PropertyGraph(pg19_dialect, 'g'), action, target)
 
 
 class TestPGQUnsupportedFormat:
