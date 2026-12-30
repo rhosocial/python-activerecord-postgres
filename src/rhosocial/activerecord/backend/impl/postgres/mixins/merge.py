@@ -25,3 +25,11 @@ class PostgresMergeMixin:
 
     def supports_merge_statement(self) -> bool:
         return self.version_at_least((15, 0, 0))
+
+    def supports_merge_do_nothing(self) -> bool:
+        """PostgreSQL's MERGE carries DO NOTHING in every branch (15+)."""
+        return self.supports_merge_statement()
+
+    def supports_merge_when_not_matched_by_source(self) -> bool:
+        """``WHEN NOT MATCHED BY SOURCE`` arrived with PostgreSQL 17."""
+        return self.version_at_least((17, 0, 0))
