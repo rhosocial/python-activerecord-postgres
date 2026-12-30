@@ -14,7 +14,7 @@ class PostgresSchemaDiffer(SchemaDiffer):
     One consequence worth knowing: because PostgreSQL normalises every
     array declaration to a single dimension on storage, an introspected
     array column always reports ``dimensions=1``. A snapshot compared
-    against one built with ``dimensions=2`` therefore reports a type
+    against one created with ``dimensions=2`` therefore reports a type
     difference that the database does not itself consider one.
     """
     pass

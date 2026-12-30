@@ -49,7 +49,7 @@ class PostgresViewMixin:
         The synopsis is ``DROP VIEW [ IF EXISTS ] name [, ...]
         [ CASCADE | RESTRICT ]`` in the PostgreSQL 9.6 documentation (this
         backend's baseline) and in the current documentation. The
-        ``DropViewMixin`` formatter renders the clause through this probe.
+        ``DropViewMixin`` formatter formats the clause through this probe.
         """
         return True
 
@@ -74,7 +74,7 @@ class PostgresViewMixin:
         - ``expr.temporary`` — add ``TEMPORARY``.
         - ``expr.replace`` — add ``OR REPLACE``.
         - ``expr.if_not_exists`` — refused: PostgreSQL has no such clause.
-        - ``expr.view`` — the view being created, which renders its own name.
+        - ``expr.view`` — the view being created, which formats its own name.
         - ``expr.column_aliases`` — optional list of column aliases.
         - ``expr.query`` — source SELECT expression.
         - ``expr.options.check_option`` — ``WITH {LOCAL|CASCADED} CHECK OPTION``.
@@ -87,7 +87,7 @@ class PostgresViewMixin:
 
         Raises:
             TypeError: ``expr.view`` is not a :class:`~...expression.objects.View`.
-                Another object kind would have had its own name rendered as the
+                Another object kind would have had its own name formatted as the
                 view's, because ``to_sql`` dispatches on the object's own
                 ``format_method``.
             UnsupportedFeatureError: ``expr.if_not_exists`` is set. PostgreSQL

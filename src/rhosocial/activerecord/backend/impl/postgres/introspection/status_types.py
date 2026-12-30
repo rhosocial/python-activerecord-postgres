@@ -162,7 +162,7 @@ class PostgreSQLServerOverview(ServerOverview):
       and ``security`` serialize without being re-declared here, exactly as
       the fields inherited from core do.
 
-    Every slot defaults to ``None``, so an overview built by a query that could
+    Every slot defaults to ``None``, so an overview created by a query that could
     not answer one of the four families still describes the server honestly
     instead of asserting a fact it does not have.
     """

@@ -39,7 +39,7 @@ class PostgresILIKEMixin:
         """Format an ILIKE expression for PostgreSQL.
 
         Args:
-            expr: The :class:`ILikePredicate` node to render. The node stores
+            expr: The :class:`ILikePredicate` node to format. The node stores
                 its own ``column``, ``pattern`` and ``negate`` data; the
                 formatter takes no extra arguments so it can be dispatched
                 uniformly as ``formatter(expr)``.

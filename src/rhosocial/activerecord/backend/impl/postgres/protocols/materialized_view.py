@@ -56,7 +56,7 @@ class PostgresMaterializedViewSupport(Protocol):
         """Whether materialized views can be read back from ``pg_matviews``.
 
         The ``introspect materialized-views`` family, declared beside the
-        statements that render the REFRESH path.
+        statements that format the REFRESH path.
         """
         ...  # pragma: no cover
 
@@ -179,7 +179,7 @@ class PostgresMaterializedViewSupport(Protocol):
     def format_postgres_materialized_view_alter_action(
         self, expr: "PostgresMaterializedViewAlterAction"
     ) -> Tuple[str, tuple]:
-        """Render one ALTER MATERIALIZED VIEW action body.
+        """Format one ALTER MATERIALIZED VIEW action body.
 
         Storage parameter names must come from
         :class:`~....storage_parameters.PostgresStorageParameter`.

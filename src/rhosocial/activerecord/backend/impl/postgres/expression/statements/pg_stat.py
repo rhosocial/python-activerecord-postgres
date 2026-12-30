@@ -25,7 +25,8 @@ class PostgresPgStatStatement(BaseExpression):
     ):
         super().__init__(dialect)
         # Collect only; the closed QUERY_KINDS vocabulary is checked when SQL
-        # is asked for, so a statement read back from an artifact always builds.
+        # is asked for, so reading a statement back from an artifact never fails
+        # to construct -- formatting is where the vocabulary is judged.
         self.query_kind = query_kind
         self.limit = limit
         self.sort_by = sort_by

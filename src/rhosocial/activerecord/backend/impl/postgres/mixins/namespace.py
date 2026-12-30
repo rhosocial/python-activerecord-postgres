@@ -48,7 +48,7 @@ class PostgresNamespaceMixin(NamespaceMixin):
         """PostgreSQL sits on a database above the schema.
 
         The slot a PostgreSQL schema object carries as ``catalog_name`` is the
-        database. It is rendered when supplied -- ``db.schema.table`` is legal
+        database. It is formatted when supplied -- ``db.schema.table`` is legal
         PostgreSQL -- but callers normally leave it unset, which is why this is
         not a version switch: there is no version below which a database name
         stops being legal.
@@ -56,7 +56,7 @@ class PostgresNamespaceMixin(NamespaceMixin):
         return True
 
     def supports_catalog_qualification(self) -> bool:
-        """A database-qualified name renders when the caller supplies one."""
+        """A database-qualified name formats when the caller supplies one."""
         return True
 
     def supports_schema_qualification(self) -> bool:
@@ -79,11 +79,11 @@ class PostgresNamespaceMixin(NamespaceMixin):
         return True
 
     def format_qualified_name(self, expr: "SchemaObject") -> Tuple[str, tuple]:
-        """Build ``[database.][schema.]name``, each level quoted separately.
+        """Create ``[database.][schema.]name``, each level quoted separately.
 
         PostgreSQL is two-level with the database outside, so the spelling is
         written out rather than left to core's default. ``db`` is the database, so
-        it is rendered only when the caller set ``catalog_name``; PostgreSQL
+        it is formatted only when the caller set ``catalog_name``; PostgreSQL
         resolves a name against the connection's database otherwise, and dropping
         the level silently would name a different object than the caller asked
         for -- which is why :meth:`validate_namespace` raises instead of

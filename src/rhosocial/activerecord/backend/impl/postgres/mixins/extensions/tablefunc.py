@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/extensions/tablefunc.py
-"""tablefunc capability probes and typed-query renderers."""
+"""tablefunc capability probes and typed-query formatters."""
 
 from typing import Tuple
 

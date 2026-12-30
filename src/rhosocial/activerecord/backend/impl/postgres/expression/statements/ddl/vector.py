@@ -14,7 +14,7 @@ class PostgresVectorIndexExpression(BaseExpression):
     ``subvector(embedding, 1, 3)::vector(3)``, ``embedding::halfvec(3)``).
     ``kind`` names the family the operator class comes from and ``opclass``
     overrides that choice; ``where`` / ``concurrent`` carry the partial-index
-    and concurrent-build options the generic statement already accepts.
+    and concurrent-create options the generic statement already accepts.
     """
 
     def __init__(
@@ -91,7 +91,7 @@ class PostgresVectorSearchExpression(BaseExpression):
 
 
 class PostgresVectorDistanceExpression(BaseExpression):
-    """A distance operator chosen at render time from the raw metric name."""
+    """A distance operator chosen at format time from the raw metric name."""
 
     def __init__(
         self,

@@ -218,7 +218,7 @@ class PostgresPartitionSupport(PartitionSupport, Protocol):
     ) -> Tuple[str, tuple]:
         """Format partition metadata introspection query from expression.
 
-        Builds a parameterised query against pg_catalog to inspect a partitioned
+        Creates a parameterised query against pg_catalog to inspect a partitioned
         table's partition key, child partitions, and their bounds.
 
         When schema is None, the query omits the namespace filter to search

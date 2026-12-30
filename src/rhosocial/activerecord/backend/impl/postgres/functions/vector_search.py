@@ -100,7 +100,7 @@ def create_vector_index(
         lists: IVFFlat number of lists.
         if_not_exists: Add IF NOT EXISTS.
         where: Partial-index predicate.
-        concurrent: Build with CONCURRENTLY (PostgreSQL 11+).
+        concurrent: Create with CONCURRENTLY (PostgreSQL 11+).
 
     Note:
         IVFFlat requires the table to contain data before the index can be

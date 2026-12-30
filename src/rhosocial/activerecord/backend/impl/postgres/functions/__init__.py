@@ -25,7 +25,7 @@ Function modules and their corresponding PostgreSQL documentation:
 - ltree: Label tree functions - https://www.postgresql.org/docs/current/ltree.html
 - pg_trgm: Trigram similarity functions - https://www.postgresql.org/docs/current/pgtrgm.html
 - pgroonga: Multilingual full text search (v2 operators, scoring, snippets) - https://pgroonga.github.io/reference/
-- pg_hint_plan: Optimizer hint phrase builders - https://github.com/ossc-db/pg_hint_plan
+- pg_hint_plan: Optimizer hint phrase creators - https://github.com/ossc-db/pg_hint_plan
 - unaccent: Accent-insensitive text normalization - https://www.postgresql.org/docs/current/unaccent.html
 - amcheck: Index integrity checking - https://www.postgresql.org/docs/current/amcheck.html
 - pageinspect: Low-level page inspection - https://www.postgresql.org/docs/current/pageinspect.html

@@ -40,7 +40,7 @@ class PostgresCollationDDLMixin:
     # Helpers
     # ------------------------------------------------------------------ #
     def _format_collation_ref(self, schema: Optional[str], name: str) -> str:
-        """Render a collation name, optionally schema-qualified.
+        """Format a collation name, optionally schema-qualified.
 
         A collation has no dedicated kind in the schema-object tree, so it is
         carried by the base :class:`SchemaObject`; what the dialect needs

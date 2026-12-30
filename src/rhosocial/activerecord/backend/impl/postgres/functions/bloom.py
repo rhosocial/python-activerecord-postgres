@@ -15,7 +15,7 @@ def bloom_index(
     fill_factor: int = None,
     schema: str = None,
 ) -> PostgresCreateIndexExpression:
-    """Build a bloom index expression (extension access method)."""
+    """Create a bloom index expression (extension access method)."""
     return PostgresCreateIndexExpression(
         dialect,
         index=Index(dialect, index_name, schema_name=schema),

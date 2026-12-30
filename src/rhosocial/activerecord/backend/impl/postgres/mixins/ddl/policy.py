@@ -93,9 +93,9 @@ class PostgresPolicyMixin:
     # Shared helpers
     # ------------------------------------------------------------------ #
     def _format_table_ref(self, schema: Optional[str], table_name: str) -> str:
-        """Render the table a POLICY is attached to.
+        """Format the table a POLICY is attached to.
 
-        The name is a :class:`Table` schema object rendered by the dialect, so
+        The name is a :class:`Table` schema object formatted by the dialect, so
         the policy statements quote and qualify it exactly as every other
         table reference does.
         """

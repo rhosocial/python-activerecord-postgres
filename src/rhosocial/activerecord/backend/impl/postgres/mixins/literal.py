@@ -23,7 +23,7 @@ more:
   form with one leading minus, ``INTERVAL '-2 days 03:04:05.000006'``, parses
   as *minus two days plus 03:04:05* -- the sign does not carry into the time
   part -- so signing every component is the only spelling that says what a
-  negative ``timedelta`` means. A zero span renders ``INTERVAL '0 seconds'``.
+  negative ``timedelta`` means. A zero span formats ``INTERVAL '0 seconds'``.
 
 Everything else falls through to the base implementation, which is where the
 portable forms and the protocol live. Nothing here is PostgreSQL-specific
@@ -63,7 +63,7 @@ class PostgresLiteralValueMixin:
     __capability_kind__ = "container"
 
     def format_literal(self, expr: Any) -> str:
-        """Render *expr* as inline SQL text, PostgreSQL's spelling where it has one.
+        """Format *expr* as inline SQL text, PostgreSQL's spelling where it has one.
 
         Args:
             expr: The host expr to write into the statement.

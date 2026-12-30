@@ -5,7 +5,7 @@ pg_hint_plan + unaccent: optimizer hints and accent-insensitive text.
 Demonstrates:
 1. Detect both extensions and enable them with expression objects
 2. LOAD pg_hint_plan in the session (needed without shared_preload_libraries)
-3. Build a query carrying a hint payload on the statement itself
+3. Create a query carrying a hint payload on the statement itself
 4. Normalize text with unaccent() in a query
 """
 

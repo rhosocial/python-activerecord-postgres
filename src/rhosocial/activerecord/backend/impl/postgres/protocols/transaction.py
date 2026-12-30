@@ -65,7 +65,7 @@ class PostgresTransactionSupport(Protocol):
     ) -> Tuple[str, tuple]:
         """Format ``SET CONSTRAINTS <name> DEFERRED``.
 
-        The constraint name is an identifier and is rendered through the
+        The constraint name is an identifier and is formatted through the
         dialect's identifier quoting.
 
         Args:

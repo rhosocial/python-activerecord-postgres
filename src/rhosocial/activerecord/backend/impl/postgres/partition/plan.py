@@ -20,7 +20,7 @@ caller.
 
 Policies describe the partitions *below* their parent. ``RangePolicy``,
 ``ListPolicy`` and ``HashPolicy`` each generate concrete boundaries and
-labels; naming and DDL rendering are the maintenance executor's job.
+labels; naming and DDL formatting are the maintenance executor's job.
 """
 
 from dataclasses import dataclass

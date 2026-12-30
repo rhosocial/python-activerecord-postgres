@@ -54,7 +54,7 @@ class PostgresPgPartmanSupport(Protocol):
     ) -> tuple:
         """Format pg_partman create_parent() expression.
 
-        Builds a SELECT statement that calls pg_partman's create_parent
+        Creates a SELECT statement that calls pg_partman's create_parent
         function with named parameters. Core parameters (parent_table,
         control, interval, type, premake) are always included; optional
         parameters (start_partition, primary_key, default_table,

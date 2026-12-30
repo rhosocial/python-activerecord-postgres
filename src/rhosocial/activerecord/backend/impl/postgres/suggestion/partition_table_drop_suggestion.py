@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/postgres/suggestion/partition_table_drop_suggestion.py
 """PostgreSQL's whole-partitioned-table drop suggestion.
 
-The partition operation has its own request and value class, so it builds its
+The partition operation has its own request and value class, so it creates its
 own ``DROP TABLE`` statement instead of borrowing the table-lifecycle method:
 one operation, one protocol, one method.
 """

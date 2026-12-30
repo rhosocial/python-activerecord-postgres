@@ -107,12 +107,12 @@ class PostgresDatabaseMixin:
     def format_create_database_statement(
         self, expr: CreateDatabaseStatement
     ) -> Tuple[str, tuple]:
-        """Render ``CREATE DATABASE``, with the PostgreSQL-only options.
+        """Format ``CREATE DATABASE``, with the PostgreSQL-only options.
 
         Overrides core's version to add ENCODING / LC_COLLATE / TEMPLATE /
         OWNER / CONNECTION LIMIT / TABLESPACE. Overriding means overriding the
         kind check too: this body is the one that runs, so the check core's body
-        carries is not reached. Without it, a statement handed a ``Table`` renders
+        carries is not reached. Without it, a statement handed a ``Table`` formats
         ``CREATE DATABASE users`` -- well-formed, and naming a table.
 
         Raises:
@@ -151,7 +151,7 @@ class PostgresDatabaseMixin:
     def format_drop_database_statement(
         self, expr: DropDatabaseStatement
     ) -> Tuple[str, tuple]:
-        """Render ``DROP DATABASE``, with the PostgreSQL-only options.
+        """Format ``DROP DATABASE``, with the PostgreSQL-only options.
 
         Raises:
             TypeError: ``expr.database`` is not a :class:`Database`.
@@ -188,7 +188,7 @@ class PostgresDatabaseMixin:
     def format_alter_database_statement(
         self, expr: AlterDatabaseStatement
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER DATABASE``.
+        """Format ``ALTER DATABASE``.
 
         PostgreSQL has two actions core's vocabulary does not name:
         ``CONNECTION LIMIT`` and ``SET TABLESPACE``. They are recognised by the
@@ -196,7 +196,7 @@ class PostgresDatabaseMixin:
         the override used to compare against ``AlterDatabaseAction.CONNECTION_LIMIT``
         and ``.TABLESPACE``, neither of which core declares, so every ALTER
         DATABASE that was not a rename or an owner change died with
-        ``AttributeError`` before rendering anything.
+        ``AttributeError`` before formatting anything.
 
         Everything else is core's: RENAME TO, OWNER TO, SET, UNSET, CHARACTER
         SET, COLLATION, SWAP WITH and the replication/failover switches all have
@@ -205,7 +205,7 @@ class PostgresDatabaseMixin:
         Raises:
             TypeError: ``expr.database`` is not a :class:`Database`.
             UnsupportedFeatureError: the action is one neither core nor this
-                backend knows how to spell. Rendering ``ALTER DATABASE db`` with
+                backend knows how to spell. Formatting ``ALTER DATABASE db`` with
                 nothing after it would be a statement the server rejects while
                 looking like success.
         """
@@ -247,7 +247,7 @@ class PostgresDatabaseMixin:
             )
         # Named explicitly rather than through ``super()``: the next class in
         # this dialect's MRO is the ``AlterDatabaseSupport`` protocol, whose
-        # ``...`` body would answer ``None`` and turn a real render into
+        # ``...`` body would answer ``None`` and turn a real format into
         # ``ProtocolNotImplementedError``.
         from rhosocial.activerecord.backend.dialect.mixins.ddl_database import (
             DatabaseMixin,

@@ -2,7 +2,7 @@
 """pg_trgm extension protocol — capability probes only.
 
 Index DDL is an expression: ``functions.pg_trgm.trgm_index`` returns a
-``PostgresCreateIndexExpression`` rendered by ``format_create_index_statement``.
+``PostgresCreateIndexExpression`` formatted by ``format_create_index_statement``.
 """
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable

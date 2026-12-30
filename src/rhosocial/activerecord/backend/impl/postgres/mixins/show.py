@@ -3,7 +3,7 @@
 
 ``SHOW`` is not a query: it names one run-time parameter and answers with its
 current value. That is why it lives apart from the catalog introspection
-formatters, which all build a SELECT over ``pg_catalog`` -- the same split the
+formatters, which all create a SELECT over ``pg_catalog`` -- the same split the
 MySQL and MariaDB backends make between ``show/dialect.py`` and their
 introspection mixins.
 
@@ -20,7 +20,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class PostgresShowMixin:
-    """Renders ``SHOW <parameter>``."""
+    """Formats ``SHOW <parameter>``."""
 
     #: Each member answers for itself; the group declares no master gate.
     __capability_gate__ = False
@@ -28,7 +28,7 @@ class PostgresShowMixin:
     def format_postgres_show_statement(
         self, expr: "PostgresShowStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``SHOW`` for a run-time parameter.
+        """Format ``SHOW`` for a run-time parameter.
 
         The node validated the name, so what reaches the statement is a
         configuration identifier and nothing else.

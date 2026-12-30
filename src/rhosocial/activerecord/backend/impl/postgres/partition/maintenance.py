@@ -9,7 +9,7 @@ table a partition belongs to.
 PostgreSQL's DDL is transactional, and the executor uses that: each create/drop
 *unit* runs inside one transaction. A unit is one branch together with its
 leaves, or all leaves of a flat (single-level) plan. A failed unit leaves no
-partially-built branch behind; sibling branches are independent, as the plan
+partially-created branch behind; sibling branches are independent, as the plan
 asks for heterogeneous branches.
 
 Public surface is mirrored sync/async:
@@ -62,7 +62,7 @@ __all__ = [
 _METHOD_WORDS = ("RANGE", "LIST", "HASH")
 
 #: Catalogue spellings the scanners below read. Each is the literal text a
-#: ``relpartbound`` rendering carries; matching is case-insensitive throughout.
+#: ``relpartbound`` formatting carries; matching is case-insensitive throughout.
 _RANGE_PREFIX = "FOR VALUES FROM ("
 _RANGE_JOINT = ") TO ("
 _LIST_PREFIX = "FOR VALUES IN ("
@@ -418,8 +418,8 @@ def _parse_partition_bound(text: Optional[str]) -> Optional[Dict[str, Any]]:
 def _same_bound(actual: Any, expected: Any) -> bool:
     """Compare parsed catalog bounds with plan bounds.
 
-    The server may render a date where the plan holds a midnight datetime, or
-    render a timestamp without an offset where the plan holds an aware one, so
+    The server may format a date where the plan holds a midnight datetime, or
+    format a timestamp without an offset where the plan holds an aware one, so
     the comparison normalises those representational differences.
     """
     if isinstance(actual, datetime) and isinstance(expected, datetime):
@@ -452,7 +452,7 @@ def _normalise_bound_text(text: Optional[str]) -> Optional[str]:
 
 
 def _key_value(value: Any) -> str:
-    """Render one bucket component in a stable, comparable form.
+    """Format one bucket component in a stable, comparable form.
 
     A midnight timestamp and a date are the same boundary in the plan's
     half-open grammar, so they share one key even when the catalog spells them
@@ -579,7 +579,7 @@ class _PartitionMaintenanceBase:
 
     Subclasses implement only the three I/O seams: ``_fetch_rows``, ``_execute``
     and ``_run_units``. Everything else -- expected specs, missing/orphan
-    comparison, continuity checks, DDL rendering and unit grouping -- lives
+    comparison, continuity checks, DDL formatting and unit grouping -- lives
     here once, so the two executors cannot drift apart.
     """
 
@@ -791,7 +791,7 @@ class _PartitionMaintenanceBase:
             sorted(name for name in actual if name not in expected_names)
         )
 
-    # -------------------------------------------------------------- rendering
+    # -------------------------------------------------------------- formatting
     def _create_statement(
         self,
         plan: PostgresPartitionPlan,
@@ -853,7 +853,7 @@ class _PartitionMaintenanceBase:
     ) -> Tuple[Tuple[str, str, Tuple[Any, ...]], ...]:
         """Return the ``(action, sql, params)`` sequence for one dropped leaf.
 
-        ``DETACH PARTITION CONCURRENTLY`` is only rendered when the caller asks
+        ``DETACH PARTITION CONCURRENTLY`` is only formatted when the caller asks
         for it *and* the server supports it; every other case keeps the single
         transactional ``DROP TABLE`` path.
         """
@@ -1083,7 +1083,7 @@ class _PartitionMaintenanceBase:
         through: Optional[Any],
         if_not_exists: bool,
     ):
-        """Return specs, rendered operations and create statements for a plan."""
+        """Return specs, formatted operations and create statements for a plan."""
         if not plan.is_fully_bounded(through=through):
             raise ValueError("plan has no finite horizon")
         if not infos:
@@ -1110,7 +1110,7 @@ class _PartitionMaintenanceBase:
         through: Optional[Any],
         concurrent_detach: bool,
     ):
-        """Return specs, candidates, rendered operations and drop statements."""
+        """Return specs, candidates, formatted operations and drop statements."""
         specs = self._expected(plan, through=through if through is not None else cutoff)
         candidates = self._drop_candidates(plan, cutoff, infos, through)
         operations: List[PartitionOperation] = []
@@ -1381,7 +1381,7 @@ class PostgresPartitionMaintenance(_PartitionMaintenanceBase):
         Args:
             plan: Tree description.
             cutoff: Exclusive retention boundary (date or datetime).
-            dry_run: When true (the default), render the drops without
+            dry_run: When true (the default), format the drops without
                 executing them.
             through: Optional wider horizon for expected-spec expansion.
             concurrent_detach: On PostgreSQL 14+, detach each leaf with
@@ -1451,7 +1451,7 @@ class PostgresPartitionMaintenance(_PartitionMaintenanceBase):
             pairs: ``(pair_name, left_plan, right_plan)`` triples to retain and
                 compare.
             cutoff: Exclusive retention boundary (date or datetime).
-            dry_run: When true (the default), render drops without executing.
+            dry_run: When true (the default), format drops without executing.
             through: Optional wider horizon for expected-spec expansion.
             concurrent_detach: Request detach-then-drop on PostgreSQL 14+.
 
@@ -1512,14 +1512,14 @@ class PostgresPartitionMaintenance(_PartitionMaintenanceBase):
     ) -> PartitionReport:
         """Drop a whole first-level branch and its subpartitions (destructive by default).
 
-        Pass ``dry_run=True`` to render the drop without executing it. This is
+        Pass ``dry_run=True`` to format the drop without executing it. This is
         the explicit operation reserved for removing a branch; ``drop_before``
         never removes a whole branch implicitly.
 
         Args:
             plan: Tree description.
             branch: The first-level branch instance declared by the plan.
-            dry_run: When true, render the drop without executing it; defaults
+            dry_run: When true, format the drop without executing it; defaults
                 to False, which executes the drop.
 
         Returns:
@@ -1793,14 +1793,14 @@ class AsyncPostgresPartitionMaintenance(_PartitionMaintenanceBase):
         """Drop a whole first-level branch asynchronously (destructive by default).
 
         The dropped branch takes its subpartitions with it. Pass
-        ``dry_run=True`` to render the drop without executing it. This is
+        ``dry_run=True`` to format the drop without executing it. This is
         the explicit operation reserved for removing a branch; ``drop_before``
         never removes a whole branch implicitly.
 
         Args:
             plan: Tree description.
             branch: The first-level branch instance declared by the plan.
-            dry_run: When true, render the drop without executing it; defaults
+            dry_run: When true, format the drop without executing it; defaults
                 to False, which executes the drop.
 
         Returns:

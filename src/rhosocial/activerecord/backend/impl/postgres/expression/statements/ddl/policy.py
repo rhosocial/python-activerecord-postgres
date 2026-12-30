@@ -139,7 +139,7 @@ class PostgresCreatePolicyStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_create_policy_statement"
 
 
@@ -201,7 +201,7 @@ class PostgresAlterPolicyStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_alter_policy_statement"
 
 
@@ -244,5 +244,5 @@ class PostgresDropPolicyStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_drop_policy_statement"

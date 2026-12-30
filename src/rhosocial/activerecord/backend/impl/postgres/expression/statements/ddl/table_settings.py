@@ -84,5 +84,5 @@ class PostgresAlterTableSettingsStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_alter_table_settings_statement"

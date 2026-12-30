@@ -74,7 +74,7 @@ class PostgresCreateRuleStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_create_rule_statement"
 
 
@@ -111,5 +111,5 @@ class PostgresDropRuleStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_drop_rule_statement"

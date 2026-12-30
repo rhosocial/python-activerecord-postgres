@@ -43,7 +43,7 @@ def declaration_params(value: Any) -> Optional[Dict[str, Any]]:
 
 
 def projection(value: Any) -> Any:
-    """Comparable projection of a declaration value, without rendering SQL.
+    """Comparable projection of a declaration value, without formatting SQL.
 
     This mirrors core's ``_freeze`` so an old/new pair can be compared by the
     same facts the change planner used to decide that the point exists.
@@ -70,5 +70,5 @@ def projection(value: Any) -> Any:
 
 
 def reusable_expression(value: Any) -> bool:
-    """Whether ``value`` is a live node a statement can render directly."""
+    """Whether ``value`` is a live node a statement can format directly."""
     return isinstance(value, BaseExpression)

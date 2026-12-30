@@ -59,7 +59,7 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
             (PartitionProperty.TABLE,) if isinstance(table, Table) else ()
         ) + supplied_properties(request)
         if partition is not None and partition.state is not SuggestionValueState.VALUED:
-            # A refused/absent build answer is not an honoured partition declaration.
+            # A refused or absent answer is not an honoured partition declaration.
             honoured = tuple(name for name in honoured if str(name) != "partition")
         reports = partition_property_reports(
             request.requested,
@@ -135,7 +135,7 @@ class PostgresCreateTableSuggestionMixin(PostgresPartitionSuggestionBase):
     # -- partition -------------------------------------------------------
 
     def _partition_answer(self, partition: Any) -> Any:
-        """The build answer for a carried partition declaration, when one exists."""
+        """The answer for a carried partition declaration, when one exists."""
         if not isinstance(partition, PartitionBuildRequest):
             return None
         if not isinstance(self, PartitionBuildSuggestionSupport):

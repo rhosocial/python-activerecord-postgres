@@ -56,7 +56,7 @@ class PostgresTransactionMixin:
 
         The pair has no spelling on this dialect, so a request must fail
         closed -- the same shape as every other probe-gated clause -- instead
-        of being silently dropped from the rendered statement.
+        of being silently dropped from the formatted statement.
         """
         wait = params.get("wait")
         no_wait = params.get("no_wait")
@@ -80,7 +80,7 @@ class PostgresTransactionMixin:
               [ { NOT DEFERRABLE | DEFERRABLE } ]
 
         ``[NOT] DEFERRABLE`` is an independent transaction mode in the
-        grammar; it is rendered whenever requested, not only alongside
+        grammar; it is formatted whenever requested, not only alongside
         SERIALIZABLE (``BEGIN DEFERRABLE`` without an isolation level is
         accepted by the server -- measured on PostgreSQL 16).
 
@@ -171,7 +171,7 @@ class PostgresTransactionMixin:
 
             SET CONSTRAINTS { ALL | name [, ...] } { DEFERRED | IMMEDIATE }
 
-        The constraint name is an identifier, so it is rendered through this
+        The constraint name is an identifier, so it is formatted through this
         dialect's identifier quoting: the server parses it as a name, a bind
         parameter cannot stand in for it, and a name written into the text as it
         stood either broke the statement or escaped it.

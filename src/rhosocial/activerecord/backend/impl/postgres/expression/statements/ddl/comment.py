@@ -34,7 +34,7 @@ class PostgresCommentOnStatement(BaseExpression):
         object_type: Object type: 'TABLE', 'COLUMN', 'INDEX', 'VIEW',
                     'SCHEMA', 'FUNCTION', 'TRIGGER', etc.
         object: The schema object being commented on. Its own namespace is
-                   rendered by the dialect, so a qualified name needs no
+                   formatted by the dialect, so a qualified name needs no
                    assembly here.
         comment: Comment text (None to remove existing comment).
         column: Name of the column, when the target is a column of ``object``.
@@ -95,5 +95,5 @@ class PostgresCommentOnStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_comment_on_statement"

@@ -62,7 +62,7 @@ class PostgresLockingMixin:
         The framework API passes a column list, which PostgreSQL's
         ``FOR UPDATE OF`` cannot express: the clause names the table (or its
         alias) whose rows are locked, and a column name there is rejected by
-        the server. Answering ``False`` keeps the shared renderer and
+        the server. Answering ``False`` keeps the shared formatter and
         ``for_update()`` from emitting ``OF "column"``; use a table/alias
         when locking a specific relation.
         """
@@ -112,12 +112,12 @@ class PostgresLockingMixin:
 
         # The strength's *word* travels in the artifact; the expr it writes
         # is a spelling, and ``phrase`` is where core keeps it (``FOR UPDATE``
-        # &c.). Interpolating the word instead rendered a bare ``update``,
+        # &c.). Interpolating the word instead formatted a bare ``update``,
         # which the server rejects (#14 C).
         sql_parts = [strength.phrase]
 
         # The OF clause takes table/alias names in PostgreSQL, while this API
-        # passes a column list. Rendering it as ``OF "column"`` produces SQL the
+        # passes a column list. Formatting it as ``OF "column"`` produces SQL the
         # server rejects, so refuse here rather than send it.
         if expr.of_columns:
             raise UnsupportedFeatureError(self.name, "FOR UPDATE OF")

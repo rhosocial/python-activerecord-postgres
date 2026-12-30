@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/extensions/postgis.py
-"""PostGIS capability probes and spatial-index renderer.
+"""PostGIS capability probes and spatial-index formatter.
 
 Validation belongs to the formatter; the node is a plain argument bag.
 """

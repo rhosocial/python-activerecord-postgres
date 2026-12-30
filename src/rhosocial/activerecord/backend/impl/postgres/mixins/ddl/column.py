@@ -95,14 +95,14 @@ class PostgresAlterColumnModifierMixin:
     def format_alter_column_action(self, expr: "AlterColumnAction") -> Tuple[str, tuple]:
         """Format an ``ALTER COLUMN`` expr, adding ``USING`` conversion.
 
-        The core ``DDLColumnMixin.format_alter_column_action`` renders the
+        The core ``DDLColumnMixin.format_alter_column_action`` formats the
         standard subclauses (SET/DROP DEFAULT, SET/DROP NOT NULL, and
         ``SET DATA TYPE``). PostgreSQL additionally supports an optional
         ``USING (conversion_expression)`` on ``SET DATA TYPE`` — an
         extension the core dialect does not emit. A PostgreSQL action that
         carries one is assembled here in the grammar's order
         (``... SET DATA TYPE <type> USING (<expr> [CASCADE])``); every other
-        action, including a core one, renders through the inherited
+        action, including a core one, formats through the inherited
         implementation unchanged.
 
         Args:
@@ -126,7 +126,7 @@ class PostgresAlterColumnModifierMixin:
         if operation != "SET DATA TYPE":
             raise ValueError("USING conversion is only valid for ALTER COLUMN SET DATA TYPE")
 
-        # The same gate and the same type rendering core applies; only the
+        # The same gate and the same type formatting core applies; only the
         # ``USING`` clause is added, and it sits where the grammar puts it.
         self.validate_alter_column_type(expr)
         type_sql = ""

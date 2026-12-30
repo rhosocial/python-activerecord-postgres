@@ -54,7 +54,7 @@ def parse_address(
 
     Takes a single-line address string and returns a normalized_address
     record containing the individual components of the address (e.g.,
-    building number, street name, city, state, zip).
+    street number, street name, city, state, zip).
 
     The actual PostgreSQL function signature is:
         parse_address(text)

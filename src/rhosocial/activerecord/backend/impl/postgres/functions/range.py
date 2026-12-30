@@ -959,7 +959,7 @@ def _range_constructor_args(
     upper: Any,
     bounds: Any,
 ) -> list:
-    """Build the argument list for a range constructor function call.
+    """Create the argument list for a range constructor function call.
 
     Handles the complex argument logic for range constructors:
     - No args: range()
@@ -1007,7 +1007,7 @@ def _range_constructor_args(
 
 
 def create_multirange_type(dialect, name: str, range_type: str, schema: str = None):
-    """Build an explicit multirange DDL node (it fails fast when rendered)."""
+    """Create an explicit multirange DDL node (it fails fast when formatted)."""
     from ..expression.statements.ddl.multirange import PostgresCreateMultirangeTypeExpression
 
     return PostgresCreateMultirangeTypeExpression(dialect, name, range_type, schema=schema)
@@ -1020,7 +1020,7 @@ def multirange_agg(
     where_clause: str = None,
     schema: str = None,
 ):
-    """Build a ``SELECT multirange_agg(...)`` expression node."""
+    """Create a ``SELECT multirange_agg(...)`` expression node."""
     from ..expression.statements.ddl.multirange import PostgresMultirangeAggFunctionExpression
 
     return PostgresMultirangeAggFunctionExpression(

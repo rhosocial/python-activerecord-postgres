@@ -2,9 +2,9 @@
 """pg_hint_plan hint payloads.
 
 A hint is *text carried inside a comment*, not a statement.  So the payload is
-a plain dictionary: the builders return a ``dict`` with every key present (the
+a plain dictionary: the creators return a ``dict`` with every key present (the
 ``HintPayload`` ``TypedDict`` states that shape to a type checker), and only the
-dialect formatter renders it into the ``/*+ ... */`` comment.  There is no
+dialect formatter formats it into the ``/*+ ... */`` comment.  There is no
 payload class: a hint declares no ``format_method`` and is never a node.
 
 A hint *target* is a relation reference, not a free string: the caller passes
@@ -12,7 +12,7 @@ the :class:`~...objects.Table` (or a
 :class:`~...sources.NamedRelationRef`), and :func:`hint_target` turns it into
 the one spelling pg_hint_plan matches -- the alias when there is one, else the
 bare, unqualified relation name.  Resolution happens here, when the payload is
-built; a payload read back from an artifact is already resolved and is never
+created; a payload read back from an artifact is already resolved and is never
 resolved again.
 
 Values are validated with Python's identifier contract -- no regex, no
@@ -182,7 +182,7 @@ def hint_target(target: HintTarget) -> str:
 
 
 def _assert_identifier(value: str, field: str) -> None:
-    """The render-time form of :func:`_is_hint_name`."""
+    """The format-time form of :func:`_is_hint_name`."""
     if not isinstance(value, str) or not _is_hint_name(value):
         raise TypeError(f"Invalid pg_hint_plan {field}: {value!r}")
 
@@ -246,7 +246,7 @@ def _normalise_sequence_item(value: object) -> object:
     A ``HintGroup`` is the caller's convenience object, and an array is what the
     codec reads back (JSON and XML draw no tuple/array distinction); both become
     the tuple the payload stores.  Anything else is left for
-    :func:`assert_hint_payload` to refuse at render time.
+    :func:`assert_hint_payload` to refuse at format time.
     """
     if isinstance(value, HintGroup):
         return tuple(value.tables)
@@ -256,7 +256,7 @@ def _normalise_sequence_item(value: object) -> object:
 
 
 #: One hint phrase as its wire/storage shape. A ``TypedDict`` because the
-#: payload is never instantiated as a class: the builders return a plain
+#: payload is never instantiated as a class: the creators return a plain
 #: ``dict`` with every key present, and every reader (the formatter, the
 #: artifact codec) receives a mapping.
 class HintPayload(TypedDict):
@@ -289,7 +289,7 @@ def make_hint_payload(
 
     This only *collects* -- an absent field is ``None`` (or ``()``), and the
     values are stored as given.  Whether the phrase is renderable is
-    :func:`assert_hint_payload`'s answer, at render time.
+    :func:`assert_hint_payload`'s answer, at format time.
 
     ``HintKind``/``CorrectionKind`` members are written as the words they
     carry, and a :class:`HintGroup` becomes the tuple of the names it holds:
@@ -349,7 +349,7 @@ def normalise_hints(hints: Sequence[object]) -> Tuple[dict, ...]:
 
     An artifact decodes the payload arrays as lists; canonicalising here keeps
     a rebuilt statement's ``get_params()`` equal to the encoded one, and gives
-    the renderer the tuple shape it reads.
+    the formatter the tuple shape it reads.
     """
     return tuple(hint_payload(hint) for hint in hints)
 

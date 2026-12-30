@@ -59,7 +59,7 @@ class PostgresDatabaseSizeFunction(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_database_size_function"
 
 
@@ -104,7 +104,7 @@ class PostgresRelationSizeFunction(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_relation_size_function"
 
 
@@ -147,5 +147,5 @@ class PostgresIndexesSizeFunction(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_indexes_size_function"

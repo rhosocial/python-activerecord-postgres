@@ -45,11 +45,11 @@ class PostgresPartitionMixin:
     __capability_gate__ = False
 
     def _format_partition_table_ref(self, schema: Optional[str], table_name: str) -> str:
-        """Render a partition or its parent table.
+        """Format a partition or its parent table.
 
         Both sides of every partition statement -- CREATE ... PARTITION OF,
         ATTACH/DETACH PARTITION -- are ordinary tables living in a schema, so
-        both go through the shared schema-object renderer and cannot drift
+        both go through the shared schema-object formatter and cannot drift
         apart from each other or from the rest of the dialect.
         """
         sql, _ = self.format_table_object(Table(self, table_name, schema_name=schema))
@@ -259,7 +259,7 @@ class PostgresPartitionMixin:
                     "partition bound expressions",
                     "Partition bound expressions require PostgreSQL 12+.",
                 )
-            # The tree renders as the caller composed it; a literal inside a
+            # The tree formats as the caller composed it; a literal inside a
             # DDL position is the caller's to mark ``inline=True``, and one
             # that still binds is refused by name here.
             value_sql, value_params = value.to_sql()
@@ -334,7 +334,7 @@ class PostgresPartitionMixin:
     ) -> Tuple[str, tuple]:
         """Format CREATE TABLE ... PARTITION OF for PostgreSQL.
 
-        A DEFAULT partition renders as ``PARTITION OF <parent> DEFAULT`` with no
+        A DEFAULT partition formats as ``PARTITION OF <parent> DEFAULT`` with no
         ``FOR VALUES`` clause: ``expr.is_default`` names it directly, and the
         older ``partition_values["default"]`` spelling is still honoured. Both
         spellings cannot be present -- the node refuses that at construction --
@@ -678,7 +678,7 @@ class PostgresPartitionMixin:
     ) -> Tuple[str, tuple]:
         """Format pg_catalog query for partition metadata introspection.
 
-        Builds a parameterised query against pg_catalog to inspect a partitioned
+        Creates a parameterised query against pg_catalog to inspect a partitioned
         table's partition key, child partitions, and their bounds.
 
         - ``expr.parent_table`` — name of the parent partitioned table.

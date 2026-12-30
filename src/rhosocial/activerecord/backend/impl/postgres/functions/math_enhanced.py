@@ -3,13 +3,13 @@
 
 The factories whose semantics the core has classed (commit a3978e10 for the
 math set, 9b559030 for the aggregate set) now delegate to those classed
-entry points instead of building a generic ``FunctionCall`` -- the generic
+entry points instead of constructing a generic ``FunctionCall`` -- the generic
 node is reserved for user-defined functions, and a classed concept wearing
 the generic node is exactly what that reservation forbids:
 
 * ``round_`` -> :class:`~...functions.math.RoundFunction` (integer-column
   aware, via ``for_operand``; the precision is normalised here so both an
-  ``int`` and an already-built expression render as the second operand)
+  ``int`` and an expression instance format as the second operand)
 * ``power``  -> core ``power`` (``PowerFunction``)
 * ``sqrt``   -> core ``sqrt`` (``SquareRootFunction``)
 * ``mod``    -> core ``mod`` (``ModuloFunction``)
@@ -31,7 +31,7 @@ answer ``1024``).
 
 ``max_`` and ``min_`` stay on ``FunctionCall`` on purpose: they spell the
 scalar ``GREATEST`` / ``LEAST``, which the core has not classed -- its own
-``greatest`` / ``least`` factories also build the generic node -- and the
+``greatest`` / ``least`` factories also create the generic node -- and the
 core aggregate ``MinFunction`` / ``MaxFunction`` are different concepts (a
 group reduction, not a row-wise comparison of operands).
 """
@@ -68,9 +68,9 @@ def round_(
         - round_(dialect, Column("price")) -> ROUND("price", ?)
         - round_(dialect, Column("price"), 2) -> ROUND("price", ?)
 
-    Delegates to the core ``round_`` factory, which builds
+    Delegates to the core ``round_`` factory, which creates
     :class:`~...functions.math.RoundFunction` (or the integer-preserving
-    variant for an integer operand). The precision always renders, as
+    variant for an integer operand). The precision always formats, as
     before: the default 0 is a real request for a whole number.
 
     Args:
@@ -137,7 +137,7 @@ def power(
         - power(dialect, 2, 3) -> POWER(?, ?)
         - power(dialect, Column("x"), 2) -> POWER("x", ?)
 
-    Delegates to the core ``power`` factory, which builds
+    Delegates to the core ``power`` factory, which creates
     :class:`~...functions.math.PowerFunction`.
 
     Args:
@@ -165,7 +165,7 @@ def sqrt(
         - sqrt(dialect, 16) -> SQRT(?)
         - sqrt(dialect, Column("value")) -> SQRT("value")
 
-    Delegates to the core ``sqrt`` factory, which builds
+    Delegates to the core ``sqrt`` factory, which creates
     :class:`~...functions.math.SquareRootFunction`.
 
     Args:
@@ -193,7 +193,7 @@ def mod(
         - mod(dialect, 10, 3) -> MOD(?, ?)
         - mod(dialect, Column("total"), Column("count")) -> MOD("total", "count")
 
-    Delegates to the core ``mod`` factory, which builds
+    Delegates to the core ``mod`` factory, which creates
     :class:`~...functions.math.ModuloFunction`.
 
     Args:
@@ -221,7 +221,7 @@ def ceil(
         - ceil(dialect, 3.14) -> CEIL(?)
         - ceil(dialect, Column("value")) -> CEIL("value")
 
-    Delegates to the core ``ceil`` factory, which builds
+    Delegates to the core ``ceil`` factory, which creates
     :class:`~...functions.math.CeilFunction` (or the integer-preserving
     variant for an integer operand).
 
@@ -249,7 +249,7 @@ def floor(
         - floor(dialect, 3.14) -> FLOOR(?)
         - floor(dialect, Column("value")) -> FLOOR("value")
 
-    Delegates to the core ``floor`` factory, which builds
+    Delegates to the core ``floor`` factory, which creates
     :class:`~...functions.math.FloorFunction` (or the integer-preserving
     variant for an integer operand).
 
@@ -279,11 +279,11 @@ def trunc(
         - trunc(dialect, 3.14, 2) -> TRUNC(?, ?)
         - trunc(dialect, Column("price"), 2) -> TRUNC("price", ?)
 
-    Delegates to the core ``truncate`` factory, which builds
-    :class:`~...functions.math.TruncateFunction`; the dialect renders that
+    Delegates to the core ``truncate`` factory, which creates
+    :class:`~...functions.math.TruncateFunction`; the dialect formats that
     node as PostgreSQL's ``TRUNC`` (see ``mixins/expression.py`` -- the
     SQL-standard ``TRUNCATE`` spelling is a table statement here, measured
-    live as rejected for numerics). The precision always renders, as
+    live as rejected for numerics). The precision always formats, as
     before: the default 0 is a real request for a whole number.
 
     Args:
@@ -293,7 +293,7 @@ def trunc(
             as a bind literal, an existing expression is passed through
 
     Returns:
-        A ``TruncateFunction`` node rendering as the TRUNC function
+        A ``TruncateFunction`` node formatting as the TRUNC function
 
     Version: All PostgreSQL versions
     """
@@ -324,7 +324,7 @@ def max_(
     Note:
         PostgreSQL's GREATEST and LEAST are scalar functions, and the core
         has not classed them -- its own ``greatest`` / ``least`` factories
-        also build the generic node, and the aggregate ``MaxFunction`` is a
+        also create the generic node, and the aggregate ``MaxFunction`` is a
         different concept (a group reduction). The generic ``FunctionCall``
         is therefore still the right node here.
         For aggregate MAX, use the core ``MaxFunction``.
@@ -393,7 +393,7 @@ def avg(
     Usage:
         - avg(dialect, Column("price")) -> AVG("price")
 
-    Delegates to the core ``avg`` factory, which builds
+    Delegates to the core ``avg`` factory, which creates
     :class:`~...functions.aggregate.AvgFunction`.
 
     Args:

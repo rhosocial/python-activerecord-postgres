@@ -36,10 +36,10 @@ class PostgresRoutineMixin:
     same thing. ``PostgresCreateFunctionDdlStatement`` and
     ``PostgresDropFunctionDdlStatement`` are the PostgreSQL-owned ones, with the
     richer option set (``VOLATILITY``, ``STRICT`` / ``CALLED ON NULL INPUT``,
-    ``SECURITY``, ``PARALLEL``, ``COST``, ``ROWS``, ``SET search_path``) rendered
+    ``SECURITY``, ``PARALLEL``, ``COST``, ``ROWS``, ``SET search_path``) formatted
     by :meth:`format_create_function_ddl_statement` below. Core's own
     ``CreateFunctionStatement`` / ``DropFunctionStatement`` carry the portable
-    SQL/PSM subset, and are rendered by delegating to core's ``FunctionMixin``.
+    SQL/PSM subset, and are formatted by delegating to core's ``FunctionMixin``.
 
     Both are needed: :class:`PostgresDialect` declares ``CreateRoutineSupport``
     and ``DropRoutineSupport`` in its base list, and a ``runtime_checkable``
@@ -79,7 +79,7 @@ class PostgresRoutineMixin:
         """Whether CREATE FUNCTION is supported.
 
         Tied to :meth:`supports_function_ddl` so the two cannot disagree: the
-        core renderer asks this before emitting anything.
+        core formatter asks this before emitting anything.
         """
         return self.supports_function_ddl()
 
@@ -181,9 +181,9 @@ class PostgresRoutineMixin:
     def format_create_function_statement(
         self, expr: "CreateFunctionStatement"
     ) -> Tuple[str, tuple]:
-        """Render core's ``CreateFunctionStatement``.
+        """Format core's ``CreateFunctionStatement``.
 
-        Delegates to core's renderer instead of restating it, so the object-kind
+        Delegates to core's formatter instead of restating it, so the object-kind
         check and the parameter validation stay in one place -- core is where
         that logic lives, and a second copy here would be free to drift.
 
@@ -210,9 +210,9 @@ class PostgresRoutineMixin:
     def format_drop_function_statement(
         self, expr: "DropFunctionStatement"
     ) -> Tuple[str, tuple]:
-        """Render core's ``DropFunctionStatement``.
+        """Format core's ``DropFunctionStatement``.
 
-        Delegates to core's renderer for the reason given on
+        Delegates to core's formatter for the reason given on
         :meth:`format_create_function_statement`.
 
         Raises:
@@ -235,7 +235,7 @@ class PostgresRoutineMixin:
         schema: Optional[str],
         name: str,
     ) -> str:
-        """Render the routine a CREATE/DROP statement names.
+        """Format the routine a CREATE/DROP statement names.
 
         Args:
             schema: The routine's schema, or ``None`` for the default one.
@@ -257,7 +257,7 @@ class PostgresRoutineMixin:
     ) -> Tuple[str, tuple]:
         """Format a CREATE FUNCTION statement (PostgreSQL-specific).
 
-        Renders the optional attributes after ``RETURNS`` in the order the
+        Formats the optional attributes after ``RETURNS`` in the order the
         PostgreSQL synopsis lists them: volatility, null-input behaviour,
         security, parallel safety, cost, rows, ``SET search_path``. ``LANGUAGE``
         and the dollar-quoted ``AS`` body follow, as before.

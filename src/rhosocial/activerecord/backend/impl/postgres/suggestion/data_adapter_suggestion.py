@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/postgres/suggestion/data_adapter_suggestion.py
 """PostgreSQL's default type-adapter suggestions.
 
-The method builds the portable baseline through this backend's adapter
+The method creates the portable baseline through this backend's adapter
 registry, then layers the curated PostgreSQL mappings on top. Value classes and
 the merge helper are imported inside the method: the module itself answers one
 question and should not pull the type-value tree in at import time.
@@ -49,7 +49,7 @@ class PostgresDataAdapterSuggestionMixin:
             specify adapters for these types when needed.
         """
         # Core no longer supplies a default table through ``suggest_data_adapters``
-        # (the base hook raises); build the portable baseline the same way the
+        # (the base hook raises); create the portable baseline the same way the
         # other backends do, resolved through this backend's adapter registry.
         from rhosocial.activerecord.backend.adapters.portable import PORTABLE_TYPE_MAPPINGS
         from rhosocial.activerecord.backend.base.type_adaption import (

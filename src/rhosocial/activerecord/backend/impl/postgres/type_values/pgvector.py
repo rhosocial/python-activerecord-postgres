@@ -22,7 +22,7 @@ from typing import Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
 
 def _format_values(values: Iterable[float]) -> str:
-    """Render a dense component list in pgvector's text form."""
+    """Format a dense component list in pgvector's text form."""
     return "[{}]".format(", ".join(str(v) for v in values))
 
 
@@ -237,7 +237,7 @@ class PostgresSparseVector:
 
     @classmethod
     def from_dict(cls, entries: Mapping[int, float], dimensions: int) -> "PostgresSparseVector":
-        """Build from a mapping of ``index -> value``."""
+        """Create from a mapping of ``index -> value``."""
         return cls(entries=entries, dimensions=dimensions)
 
     @classmethod

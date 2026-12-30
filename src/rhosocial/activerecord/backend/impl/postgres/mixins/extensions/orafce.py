@@ -39,7 +39,7 @@ class PostgresOrafceMixin:
     def orafce_function_name(
         self, name: str, schema: Optional[str] = None
     ) -> str:
-        """Render one orafce routine's name as a callable reference.
+        """Format one orafce routine's name as a callable reference.
 
         orafce installs into its own schema, and the factories in
         ``functions/orafce.py`` must name it explicitly so the call resolves
@@ -47,7 +47,7 @@ class PostgresOrafceMixin:
         the dialect, from a :class:`Function` schema object -- the factory
         passes the routine's own name and never assembles a dotted string.
 
-        Both slots are rendered unquoted. A call target is not a table
+        Both slots are formatted unquoted. A call target is not a table
         reference: the function-name path that consumes this text is
         case-normalised, and a quoted mixed-case identifier would not match the
         lower-case names the extension actually installs.

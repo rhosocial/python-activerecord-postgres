@@ -26,7 +26,7 @@ def geometry_expr(
     dialect: "SQLDialectBase",
     value: Union[PostgresGeometry, str],
 ) -> "BaseExpression":
-    """Build the expression for a geometry given as domain data.
+    """Create the expression for a geometry given as domain data.
 
     A :class:`PostgresGeometry` carries a geometry type, a WKT body and an SRID,
     and which function constructs it from those depends on the first: geography

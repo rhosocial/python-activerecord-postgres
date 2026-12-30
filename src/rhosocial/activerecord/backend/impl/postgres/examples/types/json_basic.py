@@ -90,7 +90,7 @@ if __name__ == "__main__":
         json_path_key,
     )
 
-    # Note: json_path_root and json_path_key build PostgresJsonPath objects,
+    # Note: json_path_root and json_path_key create PostgresJsonPath objects,
     # while jsonb_path_query generates SQL string fragments.
     path = json_path_key(json_path_root(), 'name')
     print(f"JSON path for $.name: {path}")

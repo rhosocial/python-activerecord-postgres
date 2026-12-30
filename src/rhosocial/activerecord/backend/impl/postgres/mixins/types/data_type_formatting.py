@@ -45,7 +45,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
     """PostgreSQL DataType formatting.
 
     Satisfies ``DataTypeSupport`` structurally, through the formatters below,
-    so the dialect can render ``DataType`` expressions to SQL strings. It is
+    so the dialect can format ``DataType`` expressions to SQL strings. It is
     not a base class here: a ``runtime_checkable`` Protocol only checks for the
     members, and inheriting it would add ellipsis stubs that answer for a
     method this class does not implement. Parsing a server-reported type
@@ -67,7 +67,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
     # --- PostgreSQL-specific formatters ---
 
     def format_data_type_postgres_enum(self, expr) -> Tuple[str, tuple]:
-        """Render a PostgresEnumType reference for DDL column definitions.
+        """Format a PostgresEnumType reference for DDL column definitions.
 
         PostgreSQL ENUM types are referenced by name in column definitions;
         the CREATE TYPE ... AS ENUM is a separate DDL operation.
@@ -280,13 +280,13 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
         statement that this column holds no negative value, and that belongs in
         a ``CHECK`` constraint.
 
-        The shape of ``unsigned`` is checked here, at the rendering end, rather
+        The shape of ``unsigned`` is checked here, at the formatting end, rather
         than in the expression's constructor: an expression collects its
         parameters without judging them, because only the formatter knows which
         backend will have to honour this flag.  A non-boolean therefore arrives
         here instead of being turned away at construction, and is named here --
         testing its truth instead would let ``unsigned="yes"`` through the same
-        branch as ``True``, render a signed ``INTEGER``, and report success,
+        branch as ``True``, format a signed ``INTEGER``, and report success,
         which is the failure this whole refusal exists to prevent.
         """
         if not isinstance(expr.unsigned, bool):
@@ -366,7 +366,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
         expression classes are the protocol, so whether ``unsigned`` exists is
         statically settled -- ``DecimalType``, ``FloatType``, ``RealType`` and
         ``DoubleType`` all declare it in ``PARAMETERS`` -- and a probe would
-        turn "the caller passed the wrong class" into a silent signed rendering.
+        turn "the caller passed the wrong class" into a silent signed formatting.
         """
         if not isinstance(expr.unsigned, bool):
             raise TypeError(
@@ -394,7 +394,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
     def format_data_type_tinyint(self, expr: TinyIntType) -> Tuple[str, tuple]:
         """PostgreSQL has neither ``TINYINT`` nor ``INT1`` — no 1-byte integer
         exists — so the concept is *widened* to the next size that does, and
-        the rendered column is a ``SMALLINT``. Both spellings are accepted
+        the formatted column is a ``SMALLINT``. Both spellings are accepted
         because the caller asked for one concept, and refusing would leave
         ``TinyIntType`` unusable on this backend without telling them anything
         a widened column does not already say.
@@ -408,7 +408,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
 
     def format_data_type_smallint(self, expr: SmallIntType) -> Tuple[str, tuple]:
         """Both ``SMALLINT`` and ``INT2`` are PostgreSQL spellings of this
-        concept, so both render as written.
+        concept, so both format as written.
 
         ``unsigned`` is refused rather than ignored; see
         :meth:`_refuse_unsigned_integer`."""
@@ -439,7 +439,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
 
     def format_data_type_bigint(self, expr: BigIntType) -> Tuple[str, tuple]:
         """``BIGINT`` and ``INT8`` are both PostgreSQL spellings of this
-        concept, so both render as written.
+        concept, so both format as written.
 
         ``unsigned`` is refused rather than ignored; see
         :meth:`_refuse_unsigned_integer`."""
@@ -489,7 +489,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
 
     def format_data_type_double(self, expr: DoubleType) -> Tuple[str, tuple]:
         """``double`` and ``double precision`` are both PostgreSQL spellings,
-        and PostgreSQL writes the long one itself — so both render as
+        and PostgreSQL writes the long one itself — so both format as
         ``DOUBLE PRECISION`` rather than the bare ``DOUBLE``, which is valid
         but not what the server reports back.
 
@@ -502,7 +502,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
     def format_data_type_decimal(self, expr: DecimalType) -> Tuple[str, tuple]:
         """``DECIMAL``, ``NUMERIC`` and ``DEC`` are interchangeable in
         PostgreSQL — the manual states they are synonyms, not variants — so all
-        three are accepted and the declared one is rendered verbatim.
+        three are accepted and the declared one is formatted verbatim.
 
         ``unsigned`` is refused rather than ignored; see
         :meth:`_refuse_unsigned_numeric`, which is where the reason is written
@@ -561,7 +561,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
         return "DECIMAL", ()
 
     def format_data_type_char(self, expr: CharType) -> Tuple[str, tuple]:
-        """``CHARACTER`` is PostgreSQL's own long form and is rendered as
+        """``CHARACTER`` is PostgreSQL's own long form and is formatted as
         written, since PostgreSQL emits it back from the catalog."""
         self._check_spelling(expr, CharType)
         width = f"({expr.length})" if expr.length is not None else ""
@@ -583,19 +583,19 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
         ``CLOB`` is in the concept's spelling list but is not PostgreSQL's word
         for unbounded text — PostgreSQL has no CLOB type at all — so asking for
         that spelling here is an error rather than a quiet rewrite into
-        something else. The default spelling must always render, or the concept
+        something else. The default spelling must always format, or the concept
         would be unusable on this backend.
         """
         self._check_spelling(expr, ("text",))
         return "TEXT", ()
 
     def format_data_type_boolean(self, expr: BooleanType) -> Tuple[str, tuple]:
-        """``BOOL`` is a PostgreSQL alias, so it is accepted and rendered."""
+        """``BOOL`` is a PostgreSQL alias, so it is accepted and formatted."""
         self._check_spelling(expr, BooleanType)
         return expr.spelling.upper(), ()
 
     def format_data_type_blob(self, expr: BlobType) -> Tuple[str, tuple]:
-        """Both spellings are accepted and both render ``BYTEA``.
+        """Both spellings are accepted and both format ``BYTEA``.
 
         ``BYTEA`` is PostgreSQL's name for this concept and ``BLOB`` is not a
         PostgreSQL type — but refusing ``BLOB`` would refuse the concept's own
@@ -632,7 +632,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
     def format_data_type_datetime(self, expr: DateTimeType) -> Tuple[str, tuple]:
         """``TIMESTAMP`` without a fraction-seconds precision, which is what
         PostgreSQL reports for every such column -- so the bare form is what a
-        default declaration renders.
+        default declaration formats.
 
         A declared precision is honoured rather than dropped: PostgreSQL's
         datetime chapter documents ``timestamp(p)`` with 0 to 6 fractional
@@ -975,7 +975,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
         return True
 
     def format_data_type_postgres_enum(self, expr) -> Tuple[str, tuple]:
-        """Render the reference to a created enum type.
+        """Format the reference to a created enum type.
 
         A column of an enum type states the type's name, not its labels — the
         labels belong to the CREATE TYPE that made it.
@@ -993,7 +993,7 @@ class PostgresTypeFormatSupportMixin(PostgresSubstituteTypeSuggestionMixin, Data
         return "UUID", ()
 
     def supports_data_type_xml(self) -> bool:
-        """PostgreSQL has a native ``xml`` type, so it renders the XML concept
+        """PostgreSQL has a native ``xml`` type, so it formats the XML concept
         rather than substituting text for it."""
         return True
 

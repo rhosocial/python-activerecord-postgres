@@ -1,12 +1,12 @@
 # src/rhosocial/activerecord/backend/impl/postgres/suggestion/table_reshape_suggestion.py
 """PostgreSQL's table-reshape, table-swap and data-copy answers.
 
-PostgreSQL reshapes a table by building a staging table, copying the rows in
+PostgreSQL reshapes a table by constructing a staging table, copying the rows in
 chunks and swapping the names inside one transaction.  The swap is two
 ``ALTER TABLE ... RENAME TO`` statements; PostgreSQL commits DDL with the
 surrounding transaction, so the window between the two renames is zero.
 Rows move with ``INSERT ... SELECT``, whose batches the ActiveRecord layer
-builds from the chunk key and batch size this answer names.  A partition
+creates from the chunk key and batch size this answer names.  A partition
 target is attached with ``ALTER TABLE ... ATTACH PARTITION``; PostgreSQL has
 no ``EXCHANGE PARTITION`` form, so the copy reports an attach, never an
 exchange.

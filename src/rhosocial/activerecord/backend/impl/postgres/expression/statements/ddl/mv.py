@@ -236,7 +236,7 @@ class PostgresRefreshMaterializedViewStatement(RefreshMaterializedViewStatement)
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_refresh_materialized_view_pg_statement"
 
 
@@ -354,8 +354,8 @@ class PostgresChangeMaterializedViewOwnerAction(PostgresMaterializedViewAlterAct
 class PostgresAlterMaterializedViewStatement(BaseExpression):
     """One ``ALTER MATERIALIZED VIEW`` statement carrying exactly one action.
 
-    One expression renders one statement, and that statement carries one action;
-    a caller with several changes builds one statement per action and orders
+    One expression formats one statement, and that statement carries one action;
+    a caller with several changes creates one statement per action and orders
     them itself. PostgreSQL's grammar allows one action per statement anyway, so
     the earlier ``";\\n"``-joined form was several statements in one expression.
 

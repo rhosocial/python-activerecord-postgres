@@ -4,7 +4,7 @@
 The tables themselves live in :mod:`..mixins.column_type`; this module holds
 only the protocol methods that report the framework-modelled entries. The extra
 entries are answered by :class:`PostgresSpecificColumnTypeSuggestionMixin`,
-which this class inherits so the composed mixin keeps both. Each call builds a
+which this class inherits so the composed mixin keeps both. Each call creates a
 fresh ``dict`` of typed entries so the frozen suggestion value never shares a
 mutable table with the caller or a later call.
 """

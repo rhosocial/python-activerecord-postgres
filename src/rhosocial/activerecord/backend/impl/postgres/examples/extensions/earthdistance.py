@@ -220,7 +220,7 @@ if __name__ == "__main__":
             ny_point, Parameter(dialect, 500000),
         )
 
-        # Build distance_km expression: earth_distance(...) / 1000.0
+        # Create distance_km expression: earth_distance(...) / 1000.0
         # BinaryExpression lacks AliasableMixin, so wrap with Subquery to add alias
         distance_km_expr = BinaryExpression(
             dialect, "/", distance_func, Parameter(dialect, 1000.0),

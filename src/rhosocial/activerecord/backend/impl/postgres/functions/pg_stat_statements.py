@@ -74,7 +74,7 @@ def pg_stat_statements_reset(
 def query_stats_statement(
     dialect, limit=None, sort_by: str = "total_exec_time", descending: bool = True
 ):
-    """Build a general pg_stat_statements query node."""
+    """Create a general pg_stat_statements query node."""
     from ..expression.statements.pg_stat import PostgresPgStatStatement
 
     return PostgresPgStatStatement(
@@ -83,7 +83,7 @@ def query_stats_statement(
 
 
 def query_by_id_statement(dialect, queryid: int):
-    """Build a query-by-queryid node."""
+    """Create a query-by-queryid node."""
     from ..expression.statements.pg_stat import PostgresPgStatStatement
 
     return PostgresPgStatStatement(dialect, "by_id", queryid=queryid)

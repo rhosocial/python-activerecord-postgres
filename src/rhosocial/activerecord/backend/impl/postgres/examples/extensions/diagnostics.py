@@ -2,7 +2,7 @@
 """
 Diagnostics extensions: amcheck, pageinspect and pgstattuple.
 
-All SQL is built with expression objects; no SQL strings are assembled here.
+All SQL is formatted from expression objects; no SQL strings are assembled here.
 """
 
 import os

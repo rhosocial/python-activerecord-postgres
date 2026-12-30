@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/protocols/extensions/tablefunc.py
-"""tablefunc protocol — probes and typed-query renderers."""
+"""tablefunc protocol — probes and typed-query formatters."""
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 

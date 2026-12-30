@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/extensions/pg_stat_statements.py
-"""pg_stat_statements capability probes and the single query renderer."""
+"""pg_stat_statements capability probes and the single query formatter."""
 
 from typing import Tuple
 
@@ -21,7 +21,7 @@ class PostgresPgStatStatementsMixin:
     def format_postgres_pg_stat_statement(
         self, expr: PostgresPgStatStatement
     ) -> Tuple[str, tuple]:
-        """Render one of the standard pg_stat_statements queries."""
+        """Format one of the standard pg_stat_statements queries."""
         kind = expr.query_kind
         if kind == "by_id":
             placeholder = self.get_parameter_placeholder()

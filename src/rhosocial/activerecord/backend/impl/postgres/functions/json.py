@@ -6,7 +6,7 @@ This module provides two categories of functions:
 
 1. **JSON path factory functions** - Return PostgresJsonPath objects for
    composing jsonpath expressions. These do not take a dialect parameter
-   since they build path objects, not SQL strings.
+   since they create path objects, not SQL strings.
 
 2. **JSONB query functions** - Return FunctionCall Expression objects
    that integrate with the Expression/Dialect architecture. These accept
@@ -54,7 +54,7 @@ def _convert_jsonpath(
         return Parameter(dialect, str(path))
 
 
-# ============== Path Builder Functions ==============
+# ============== Path Creator Functions ==============
 
 
 def json_path_root() -> "PostgresJsonPath":
@@ -361,7 +361,7 @@ def create_jsonb_index(
     as_text: bool = False,
     if_not_exists: bool = False,
 ):
-    """Build a ``CREATE INDEX`` on a key inside a ``jsonb`` column.
+    """Create a ``CREATE INDEX`` on a key inside a ``jsonb`` column.
 
     Two shapes are common and both need the path inlined: a server rejects a
     bind parameter inside an index expression before it can infer its type.
@@ -379,7 +379,7 @@ def create_jsonb_index(
         column_name: Name of the jsonb column (default ``"data"``).
         index_name: Index name; generated from table and column when omitted.
         opclass: Operator class for the GIN form. Pass ``None`` for default.
-        as_text: Build a text (btree) expression index instead of GIN.
+        as_text: Create a text (btree) expression index instead of GIN.
         if_not_exists: Add ``IF NOT EXISTS``.
 
     Returns:

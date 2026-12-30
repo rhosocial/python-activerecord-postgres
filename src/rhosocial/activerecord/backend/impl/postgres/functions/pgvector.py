@@ -162,7 +162,7 @@ def _typed_literal(
     ``Parameter`` is the value node: it carries the value and the
     bind-or-inline flag, and the casting operation is not part of it
     (expression-dialect §4.3 -- a value node declares no result type).
-    The cast is therefore its own node, built here once instead of being
+    The cast is therefore its own node, created here once instead of being
     chained onto the literal at each call site.
     """
     return CastExpression(dialect, Parameter(dialect, text), _value_type(dialect, kind, dimensions))
@@ -396,7 +396,7 @@ def vector_cosine_similarity(
     )
     # ``ArithmeticOperation`` only parenthesizes an ``ArithmeticOperation``
     # operand; a ``BinaryExpression`` carrying ``<=>`` is not one, so without
-    # this wrapper it renders ``1 - col <=> x`` and the server reads that as
+    # this wrapper it formats ``1 - col <=> x`` and the server reads that as
     # ``(1 - col) <=> x``. ``Subquery`` supplies the parentheses as a typed
     # node and keeps the bind parameters unchanged.
     grouped_dist = Subquery(dialect, cosine_dist)
@@ -539,7 +539,7 @@ def l2_normalize(
 
 
 def _distance_function(dialect, name, left, right, kind, dimensions=None):
-    """Build ``name(left, right)`` with both arguments of one family."""
+    """Create ``name(left, right)`` with both arguments of one family."""
     return FunctionCall(
         dialect,
         name,

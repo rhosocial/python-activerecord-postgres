@@ -86,7 +86,7 @@ class PostgresMaterializedViewMixin(ViewMixin):
         """PostgreSQL answers for its materialized views from ``pg_matviews``.
 
         The capability for the ``introspect materialized-views`` family,
-        declared beside the statements that render the REFRESH path.
+        declared beside the statements that format the REFRESH path.
         """
         return True
 
@@ -161,7 +161,7 @@ class PostgresMaterializedViewMixin(ViewMixin):
         The core formatter this mixin overrides applies the same gate, so the
         refusal vocabulary stays identical across the three consumers. The
         gate runs before any SQL is assembled: a clause the dialect declines
-        is refused, never dropped and never rendered.
+        is refused, never dropped and never formatted.
         """
         if (expr.with_data or expr.no_data) and not self.supports_with_data_clause():
             feature = "WITH DATA" if expr.with_data else "WITH NO DATA"
@@ -172,11 +172,11 @@ class PostgresMaterializedViewMixin(ViewMixin):
             )
 
     def _format_materialized_view_name(self, expr: Any) -> str:
-        """Render a materialized view name, schema-qualified when available.
+        """Format a materialized view name, schema-qualified when available.
 
         Args:
             expr: An MV expression carrying the ``MaterializedView`` object it
-                names. The object renders itself, so the schema it carries is
+                names. The object formats itself, so the schema it carries is
                 the one that appears.
 
         Returns:
@@ -185,7 +185,7 @@ class PostgresMaterializedViewMixin(ViewMixin):
         return expr.view.to_sql()[0]
 
     def _format_storage_parameters(self, properties: Dict[Any, Any]) -> str:
-        """Render a ``KEY = value, ...`` storage parameter list.
+        """Format a ``KEY = value, ...`` storage parameter list.
 
         Names come from :class:`PostgresStorageParameter` (already lower case) and
         are emitted bare: PostgreSQL folds unquoted identifiers to lower case, so
@@ -200,7 +200,7 @@ class PostgresMaterializedViewMixin(ViewMixin):
         return ", ".join(formatted)
 
     def _format_storage_parameter_names(self, parameters: Any) -> str:
-        """Render a ``key, ...`` storage parameter name list (for ``RESET``)."""
+        """Format a ``key, ...`` storage parameter name list (for ``RESET``)."""
         formatted = []
         for key in parameters:
             parameter = resolve_storage_parameter(key)
@@ -221,7 +221,7 @@ class PostgresMaterializedViewMixin(ViewMixin):
         [WITH (storage_parameter = value, ...)] [TABLESPACE name] AS query
         [WITH [NO] DATA]``.
 
-        - ``expr.view`` — the ``MaterializedView`` being created; it renders
+        - ``expr.view`` — the ``MaterializedView`` being created; it formats
           itself, so a qualified name comes out of the namespace machinery.
         - ``expr.column_aliases`` — optional list of column aliases.
         - ``expr.if_not_exists`` — ``IF NOT EXISTS`` (PostgreSQL 9.4+).
@@ -229,7 +229,7 @@ class PostgresMaterializedViewMixin(ViewMixin):
         - ``expr.tablespace`` — optional tablespace.
         - ``expr.query`` — source SELECT expression.
         - ``expr.with_data`` / ``expr.no_data`` — ``WITH DATA`` / ``WITH NO
-          DATA``; neither set renders no tail (both set is refused at
+          DATA``; neither set formats no tail (both set is refused at
           construction).
 
         Args:
@@ -241,7 +241,7 @@ class PostgresMaterializedViewMixin(ViewMixin):
         Raises:
             TypeError: ``expr.view`` is not a :class:`MaterializedView`. A plain
                 :class:`View` is the wrong kind here and would have had its own
-                name rendered as the materialized view's.
+                name formatted as the materialized view's.
             UnsupportedFeatureError: If the dialect or the target server version
                 does not support the requested materialized view feature, or if
                 the ``WITH [NO] DATA`` clause is requested and the clause probe
@@ -395,8 +395,8 @@ class PostgresMaterializedViewMixin(ViewMixin):
     ) -> Tuple[str, tuple]:
         """Format an ALTER MATERIALIZED VIEW statement carrying one action.
 
-        One expression renders one statement, and that statement carries one
-        action; the caller builds one statement per action and orders them.
+        One expression formats one statement, and that statement carries one
+        action; the caller creates one statement per action and orders them.
 
         Args:
             expr: PostgresAlterMaterializedViewStatement with the action to apply
@@ -426,7 +426,7 @@ class PostgresMaterializedViewMixin(ViewMixin):
     def format_postgres_materialized_view_alter_action(
         self, expr: "PostgresMaterializedViewAlterAction"
     ) -> Tuple[str, tuple]:
-        """Render one ALTER MATERIALIZED VIEW action body.
+        """Format one ALTER MATERIALIZED VIEW action body.
 
         Returns the ``(sql, params)`` tuple every ``format_*`` method returns.
         The action SQL is a fragment -- it has no ``ALTER MATERIALIZED VIEW

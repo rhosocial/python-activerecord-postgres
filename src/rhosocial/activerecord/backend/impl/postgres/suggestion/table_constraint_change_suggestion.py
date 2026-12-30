@@ -6,7 +6,7 @@ PostgreSQL statements, and the core expression system already has the matching
 ``AddTableConstraintAction`` / ``DropTableConstraintAction`` nodes plus a
 PostgreSQL formatter for the ``IF EXISTS`` qualifier (measured on PG 19beta4;
 ``IF EXISTS`` since 9.6). Both verbs are therefore answerable when the request
-states enough to build those nodes.
+states enough to create those nodes.
 
 A frozen projection states a constraint's *name* but not its branch class:
 ``PRIMARY KEY (a)`` and ``UNIQUE (a)`` freeze to the same ``("params", ...)``

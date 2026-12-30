@@ -21,7 +21,7 @@ Two measured formatting rules that are **not** support switches, because
     ALTER TABLE t ADD CONSTRAINT u UNIQUE (a) NULLS NOT DISTINCT
     -> 42601: syntax error at or near "NULLS"
 
-So a renderer that appends the qualifier after the column list emits
+So a formatter that appends the qualifier after the column list emits
 invalid SQL for a feature the server does support.
 
 ``MATCH PARTIAL`` parses but is not implemented, so it is not the "accepted
@@ -172,7 +172,7 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
 
         Core already defaults this to ``True``; the declaration pins it to the
         measurement so a move of the shared default cannot change what
-        PostgreSQL renders.
+        PostgreSQL formats.
         """
         return True
 
@@ -190,7 +190,7 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         table in ``python-activerecord/.claude/plan/2026-10-11/
         alter-table-live-findings.md`` lists PostgreSQL among the backends
         that do have it.  Left on a shared core default, a change made for a
-        backend without the clause would silently start rendering it here.
+        backend without the clause would silently start formatting it here.
 
         The clause name is unaffected by core's two-level constraint nodes:
         ``supports_foreign_key_on_update`` is about the REFERENCES clause, not
@@ -220,7 +220,7 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         So the switch is ``True``: ``MATCH FULL`` and ``MATCH SIMPLE`` are
         genuinely supported, and turning the switch off would refuse clauses
         the server honours.  What ``supports_*`` cannot express is "PARTIAL is
-        accepted by the parser and then refused" -- recorded here so a renderer
+        accepted by the parser and then refused" -- recorded here so a formatter
         does not treat a ``True`` as "all three match types work".
         """
         return True
@@ -612,7 +612,7 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         return True
 
     # ALTER TABLE constraint lifecycle (SQL:92).  Core consults
-    # supports_add_constraint and supports_drop_constraint before it renders
+    # supports_add_constraint and supports_drop_constraint before it formats
     # (DDLColumnMixin raises UnsupportedFeatureError when they are False), so
     # these two are load-bearing rather than merely informational; RENAME is
     # declared next to them because it is the third lifecycle verb of the same
@@ -720,7 +720,7 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         return True
 
     def format_column_constraint(self, expr: "ColumnConstraint") -> Tuple[str, Tuple]:
-        """Refuse the enforcement trait outright, then render as core does.
+        """Refuse the enforcement trait outright, then format as core does.
 
         PostgreSQL has no column-level ``[NOT] ENFORCED`` at all: the clause is
         a parse error for every kind on every version measured::
@@ -738,7 +738,7 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
 
         Why the public ``format_column_constraint`` and not the private
         ``_format_constraint_enforcement``: that hook takes the production and
-        is shared by the column-level trait renderer and the table-level one,
+        is shared by the column-level trait formatter and the table-level one,
         so an override there would have to tell the two families apart by
         hand.  Overriding the column-level seam makes the family the override's
         own business and leaves the shared hook alone.
@@ -758,7 +758,7 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         return cast(Tuple[str, tuple], super().format_column_constraint(expr))
 
     def format_table_constraint(self, expr: "TableConstraint") -> Tuple[str, tuple]:
-        """Narrow the enforcement trait to CHECK and FOREIGN KEY, then render.
+        """Narrow the enforcement trait to CHECK and FOREIGN KEY, then format.
 
         The trait is expressible on a PRIMARY KEY and a UNIQUE at the
         expression layer, so this is where PostgreSQL's narrower accept
@@ -829,18 +829,18 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         self,
         expr: TableExcludeConstraint,
     ) -> Tuple[str, tuple]:
-        """Render PostgreSQL's EXCLUDE body.
+        """Format PostgreSQL's EXCLUDE body.
 
         The body only: ``EXCLUDE USING <method> (<expr> WITH <op>, ...) [WHERE
         (<predicate>)]``.  The ``CONSTRAINT <name>`` prefix and the trailing
-        traits belong to the production and are rendered by
+        traits belong to the production and are formatted by
         :meth:`format_table_constraint`, which is where the grammar puts them.
 
         Core's branch carries one operator over a column list; PostgreSQL's
         :class:`PostgresExcludeBranch` carries a pair per element and an
         optional partial predicate.  Both are read here, so a caller who
-        builds the core branch gets ``EXCLUDE USING <method> (a WITH <op>)``
-        and one who builds the PostgreSQL branch gets the richer spelling.
+        passes the core branch gets ``EXCLUDE USING <method> (a WITH <op>)``
+        and one who creates the PostgreSQL branch gets the richer spelling.
 
         The index access method and the operator are validated here rather
         than trusted from the caller, and every free-form fragment (an element

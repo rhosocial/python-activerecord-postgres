@@ -1,9 +1,9 @@
 # src/rhosocial/activerecord/backend/impl/postgres/functions/pg_hint_plan.py
 """
-pg_hint_plan hint builders.
+pg_hint_plan hint creators.
 
-Builders return plain dictionary payloads (``HintPayload``), not expression
-nodes: a hint is a comment carried by a statement, so the phrase is rendered by
+Creators return plain dictionary payloads (``HintPayload``), not expression
+nodes: a hint is a comment carried by a statement, so the phrase is formatted by
 the dialect formatter and never assembled here. Every payload carries every key
 (``None``/``()`` where a field does not apply), which is what makes it
 self-describing on the artifact wire.
@@ -219,7 +219,7 @@ def hint_set(dialect: "SQLDialectBase", guc: str, value: object) -> "HintPayload
 
 
 def load_pg_hint_plan(dialect: "SQLDialectBase") -> PostgresLoadLibraryExpression:
-    """Build ``LOAD 'pg_hint_plan'`` for the current session.
+    """Create ``LOAD 'pg_hint_plan'`` for the current session.
 
     ``CREATE EXTENSION pg_hint_plan`` alone does not install the planner hook;
     the library must be loaded per session (or listed in

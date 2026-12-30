@@ -249,7 +249,7 @@ POSTGRES_SPECIFIC_DATA_TYPE_SUGGESTIONS: Dict[Any, Optional[Any]] = {
     # `PostgresRange` / `PostgresMultirange` are deliberately absent: their
     # adapters are registered only in the CUSTOM/BOTH range modes, so a default
     # backend has no adapter for those value classes. A suggestion without an
-    # adapter builds a column nothing can write.
+    # adapter creates a column nothing can write.
 }
 
 

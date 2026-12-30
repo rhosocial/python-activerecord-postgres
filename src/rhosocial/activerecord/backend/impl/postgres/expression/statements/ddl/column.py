@@ -9,7 +9,7 @@ attributes that have no generic equivalent:
 * ``STATISTICS <n>`` — per-column statistics target (0..10000).
 
 These live on ``PostgresColumnDefinition`` (deriving the generic
-``ColumnDefinition``) and are rendered by the PostgreSQL
+``ColumnDefinition``) and are formatted by the PostgreSQL
 ``format_column_definition`` override. They are declared through
 ``PostgresColumnOptions`` (deriving the generic ``ColumnOptions``).
 """
@@ -117,7 +117,7 @@ class PostgresColumnOptions(ColumnOptions):
         self.statistics = statistics
 
     def column_definition_class(self):
-        """Build a ``PostgresColumnDefinition`` for these options."""
+        """Create a ``PostgresColumnDefinition`` for these options."""
         return PostgresColumnDefinition
 
     def apply_to(self, column) -> None:

@@ -2,7 +2,7 @@
 """PostgreSQL's suggested data types, as a suggestion mixin.
 
 The table lives in :mod:`data_type_suggestions`; this module holds only the
-protocol method that reports it. Each call builds a fresh ``dict`` of typed
+protocol method that reports it. Each call creates a fresh ``dict`` of typed
 entries so the frozen suggestion value never shares a mutable table with the
 caller or a later call.
 """

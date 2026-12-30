@@ -45,7 +45,7 @@ class PostgresIndexSupport(
     - GiST INCLUDE (PG 12+)
     - SP-GiST INCLUDE (PG 14+)
     - Hash index WAL logging (PG 10+)
-    - Parallel index build (PG 11+)
+    - Parallel index creation (PG 11+)
     - REINDEX CONCURRENTLY (PG 12+)
 
     Official Documentation:
@@ -76,7 +76,7 @@ class PostgresIndexSupport(
         ...  # pragma: no cover
 
     def supports_parallel_create_index(self) -> bool:
-        """Whether parallel B-tree index build is supported.
+        """Whether parallel B-tree index creation is supported.
 
         Native feature, PostgreSQL 11+.
         Enables parallel workers for B-tree index creation.
@@ -145,10 +145,10 @@ class PostgresIndexSupport(
         ...  # pragma: no cover
 
     def supports_streaming_btree_index_build(self) -> bool:
-        """Whether streaming B-tree index build is supported.
+        """Whether streaming B-tree index creation is supported.
 
         Native feature, PostgreSQL 18+.
-        Allows concurrent index builds with less memory usage.
+        Allows concurrent index creation with less memory usage.
         """
         ...  # pragma: no cover
 

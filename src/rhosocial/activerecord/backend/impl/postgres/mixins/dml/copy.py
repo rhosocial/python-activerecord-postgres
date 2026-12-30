@@ -273,7 +273,7 @@ class PostgresCopyMixin:
         return character
 
     def _format_copy_string(self, value: Any, name: str, e_prefix: bool) -> str:
-        """Render *value* as the single-quoted literal a COPY option takes.
+        """Format *value* as the single-quoted literal a COPY option takes.
 
         Args:
             value: The option value; must be a string.

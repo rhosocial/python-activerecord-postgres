@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/extensions/pg_trgm.py
-"""pg_trgm capability probes and index renderer.
+"""pg_trgm capability probes and index formatter.
 
 The node carries raw arguments; the formatter decides which access methods and
 operator classes are legal.

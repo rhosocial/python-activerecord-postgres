@@ -5,7 +5,7 @@ PGroonga extension - multilingual full text search (including Chinese).
 This example demonstrates:
 1. Detect the extension and its version-aware capabilities
 2. CREATE EXTENSION pgroonga via an expression object
-3. Build a ``USING pgroonga`` index with the typed index expression
+3. Create a ``USING pgroonga`` index with the typed index expression
 4. Search with the v2 operators (``&@``, ``&@~``) and rank with ``pgroonga_score``
 5. Highlight matched keywords in HTML
 """

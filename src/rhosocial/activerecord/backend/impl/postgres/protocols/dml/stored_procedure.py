@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/protocols/dml/stored_procedure.py
-"""Stored-procedure protocol — capability probes and node renderers."""
+"""Stored-procedure protocol — capability probes and node formatters."""
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 

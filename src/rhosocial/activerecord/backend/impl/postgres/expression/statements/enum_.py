@@ -107,7 +107,7 @@ class PostgresEnumType(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_enum_type_expression"
 
     def validate_value(self, value: str) -> bool:

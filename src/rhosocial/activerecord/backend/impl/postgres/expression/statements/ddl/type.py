@@ -109,7 +109,7 @@ def _coerce_legacy_data_type(
 class PostgresCompositeTypeAttribute:
     """One attribute in a PostgreSQL composite TYPE definition.
 
-    Not a node: it is a record the caller builds, and a node would have to
+    Not a node: it is a record the caller creates, and a node would have to
     declare a kind and a formatter for a shape ``CREATE TYPE`` only ever
     reads. What it has instead is a plain spelling -- :meth:`as_params` and
     :meth:`from_params` -- because a constructor parameter has to be able to

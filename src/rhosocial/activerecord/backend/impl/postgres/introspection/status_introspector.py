@@ -244,7 +244,7 @@ class PostgreSQLStatusIntrospectorMixin:
         security: Optional[SecurityInfo] = None,
         extensions: Optional[List[ExtensionInfo]] = None,
     ) -> PostgreSQLServerOverview:
-        """Build the PostgreSQL overview from collected data.
+        """Create the PostgreSQL overview from collected data.
 
         The overview is a ``PostgreSQLServerOverview``: the four engine-level
         families this server answers are typed fields on it, and ``get_overview``
@@ -410,7 +410,7 @@ class PostgreSQLStatusIntrospector(
         db_name = self._backend.config.database
 
         # Get database size: the node carries the database name and the
-        # dialect renders the statement, so no SQL text is assembled here.
+        # dialect formats the statement, so no SQL text is assembled here.
         from ..expression.introspection import PostgresDatabaseSizeQueryStatement
 
         sql, params = PostgresDatabaseSizeQueryStatement(
@@ -939,7 +939,7 @@ class AsyncPostgreSQLStatusIntrospector(
         db_name = self._backend.config.database
 
         # Get database size: the node carries the database name and the
-        # dialect renders the statement, so no SQL text is assembled here.
+        # dialect formats the statement, so no SQL text is assembled here.
         from ..expression.introspection import PostgresDatabaseSizeQueryStatement
 
         sql, params = PostgresDatabaseSizeQueryStatement(

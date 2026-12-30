@@ -29,7 +29,7 @@ class PostgresNamespaceSupport(NamespaceSupport, Protocol):
     rather than inheriting core's two-slot default.
 
     Derives from :class:`NamespaceSupport`, which is where the namespace
-    questions live now that naming was split from rendering. Kept separate from
+    questions live now that naming was split from formatting. Kept separate from
     :class:`~.schema.PostgresSchemaSupport` because the two are independent: an
     engine can have ``CREATE SCHEMA`` and still not qualify names with one.
     """

@@ -164,7 +164,7 @@ class PostgresNeutralGeometryAdapter(GeometryAdapterBase):
 
 
 def _format_vector_component(value: Any) -> str:
-    """Render one component in the pgvector text form."""
+    """Format one component in the pgvector text form."""
     if isinstance(value, float) and not math.isfinite(value):
         if math.isnan(value):
             return "NaN"
@@ -551,7 +551,7 @@ def _parse_multirange_literal(text: str, options: Optional[Dict[str, Any]]) -> M
 def _neutral_range_from_parts(
     lower: Any, upper: Any, lower_inc: bool, upper_inc: bool, empty: bool
 ) -> Range:
-    """Build a neutral range from a backend range's parts."""
+    """Create a neutral range from a backend range's parts."""
     if empty:
         return Range(None, None, "[)", True)
     lower_bracket = "[" if (lower is not None and lower_inc) else "("
@@ -580,7 +580,7 @@ def _decode_range_like(value: Any) -> Range:
 class PostgresNeutralRangeAdapter(RangeAdapterBase):
     """Encode and decode neutral ``Range``/``Multirange`` values.
 
-    Writes delegate wholly to the neutral literal renderers
+    Writes delegate wholly to the neutral literal formatters
     (``to_postgres_literal``), which now produce PostgreSQL's native range
     syntax: numeric bounds are bare and text/temporal bounds are double-quoted
     with ``"``/``\\`` escaped.  Reads accept the PostgreSQL literal text, the

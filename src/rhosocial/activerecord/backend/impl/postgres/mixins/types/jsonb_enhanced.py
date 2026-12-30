@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
     #: What both formatters below accept. Core used to have one class for both
     #: JSON access operators; it now has two, one per operator, and this dialect
-    #: renders either from the same code path -- so the parameter is a union.
+    #: formats either from the same code path -- so the parameter is a union.
     #:
     #: The union is spelled out even though ``JSONTextValue`` subclasses
     #: ``JSONDocumentValue`` and a checker would collapse it. That
@@ -148,7 +148,7 @@ def _jsonpath_accessors(text: str) -> Tuple[Tuple[str, str], ...]:
     (``."a b"``), one per shape :func:`_scan_jsonpath_accessor` reads; ``text``
     is the accessor as written, so a quoted key keeps its backslash escapes.
 
-    This is the one walk both spellings of a path are built from.
+    This is the one walk both spellings of a path are created from.
     :func:`_jsonpath_key_array` takes the values, and
     :func:`_canonical_jsonpath` needs the kind as well, because ``[0]`` and
     ``."0"`` collapse to the same key array element but are different
@@ -175,7 +175,7 @@ def _jsonpath_key_array(path: str) -> Tuple[str, ...]:
 
     PostgreSQL before 12.0 has no jsonpath. Its path operators take a *key
     array* instead, so a path written in the language has to be taken apart
-    before it can be rendered -- and taking it apart is only sound for the
+    before it can be formatted -- and taking it apart is only sound for the
     subset that walks keys and subscripts. Anything else is refused rather than
     approximated, because every approximation here returns a different value
     instead of an error.
@@ -256,7 +256,7 @@ def _canonical_jsonpath(path: str) -> str:
     ``jsonb_path_query_first`` takes a jsonpath, and the path language reads a
     rootless form as something other than a key or a subscript: ``'a'`` is a
     variable reference, ``'[0]'`` and ``'a.b'`` are rejected, and ``'"a b"'``
-    is the *string literal* ``a b``. The arrow spelling this backend renders
+    is the *string literal* ``a b``. The arrow spelling this backend formats
     reads a single rootless accessor as a key or subscript, so an argument
     written that way has to arrive at the server rooted: ``a`` becomes
     ``$.a``, ``[0]`` becomes ``$[0]`` and ``"a b"`` becomes ``$."a b"``.
@@ -323,7 +323,7 @@ def _jsonpath_arrow_chain(path: str) -> Tuple[Tuple[str, Union[str, int]], ...]:
     The arrow operators read a *key name*, not a jsonpath: ``data->>'$.name'``
     looks up a key literally named ``$.name`` and returns NULL on every server.
     The standard ``create_json_path`` helper produces rooted jsonpaths, so ARROW
-    mode has to split them into segments before rendering. Each segment is
+    mode has to split them into segments before formatting. Each segment is
     ``("key", name)`` or ``("index", n)``; the last one carries the node's
     ``->`` / ``->>`` operation and the earlier ones are always ``->``.
 
@@ -381,7 +381,7 @@ class PostgresJSONBEnhancedMixin:
       language take a jsonpath and came in 12.0.
 
     For a path that only walks keys and subscripts the two spellings return the
-    same value, so AUTO and FUNCTION render whichever one the server has --
+    same value, so AUTO and FUNCTION format whichever one the server has --
     :meth:`supports_sql_json_path` says which -- and the mode still decides
     between ARROW and the path form. The language is preferred where it exists,
     because it is the only one that can evaluate a predicate. A path that
@@ -395,14 +395,14 @@ class PostgresJSONBEnhancedMixin:
     # are the switches it calls -- :meth:`supports_json_path` (the ``->`` and
     # ``#>`` operators, 9.3) and :meth:`supports_sql_json_path` (the
     # ``jsonb_path_query_*`` family, 12.0) -- so a server's version reaches the
-    # renderer through those, not through a function-name list. ``#>`` and
+    # formatter through those, not through a function-name list. ``#>`` and
     # ``#>>`` are operators, so no function switch ever spoke for them.
 
     #: Each member answers for itself; the group declares no master gate.
     __capability_gate__ = False
 
     def format_json_expression(self, expr: "JSONPathNode") -> Tuple[str, tuple]:
-        """Render a JSON path access according to the expression's mode.
+        """Format a JSON path access according to the expression's mode.
 
         Overriding the core dispatch entry point previously ignored
         ``expr.mode`` entirely, so ``ARROW`` silently produced jsonpath SQL
@@ -447,22 +447,22 @@ class PostgresJSONBEnhancedMixin:
         if mode is JSONPathMode.ARROW:
             return self.format_json_arrow_expression(expr)
 
-        # AUTO and FUNCTION both render the path form: the path argument is a
+        # AUTO and FUNCTION both format the path form: the path argument is a
         # jsonpath, which the arrow operators cannot consume.
         return self._format_json_path_expression(expr)
 
     def format_json_arrow_expression(self, expr: "JSONPathNode") -> Tuple[str, tuple]:
-        """Render ``->`` / ``->>`` from a path *chain*, never from a jsonpath.
+        """Format ``->`` / ``->>`` from a path *chain*, never from a jsonpath.
 
         The core formatter emits a single operator with ``expr.path`` as a
         literal key. That is correct for a raw key but wrong for the rooted
-        jsonpath the standard helpers build: ``$.name`` would be read as a key
+        jsonpath the standard helpers create: ``$.name`` would be read as a key
         literally named ``$.name`` and yield NULL. PostgreSQL spells a walk as
         one operator per segment (``data->'profile'->>'name'``), with a numeric
         subscript for an array step (``data->'tags'->0``).
 
         A path a chain cannot express -- a filter, a wildcard, ``last``, a
-        variable -- is refused with a named error rather than rendered into
+        variable -- is refused with a named error rather than formatted into
         SQL that quietly reads the wrong key.
         """
         from rhosocial.activerecord.backend.expression.bases import BaseExpression
@@ -505,13 +505,13 @@ class PostgresJSONBEnhancedMixin:
         return sql, params
 
     def _format_json_path_expression(self, expr: "JSONPathNode") -> Tuple[str, tuple]:
-        """Render the path form, in whichever spelling this server has.
+        """Format the path form, in whichever spelling this server has.
 
         Both core JSON path classes are accepted, and both are told apart by
         ``expr.operation`` rather than by type: ``->>`` unwraps because it
         yields text, ``->`` does not because it yields a document. The
-        ``operation`` field is what renders here, so which class the caller
-        happened to build does not change the SQL.
+        ``operation`` field is what formats here, so which class the caller
+        happened to instantiate does not change the SQL.
 
         Which spelling is used is the server's answer, not the caller's: the
         SQL/JSON path language where it exists, the ``#>`` / ``#>>`` operators
@@ -553,7 +553,7 @@ class PostgresJSONBEnhancedMixin:
     def _format_sql_json_path_expression(
         self, col_sql: str, expr: "JSONPathNode"
     ) -> Tuple[str, tuple]:
-        """Render via ``jsonb_path_query_first``, the SQL/JSON path form.
+        """Format via ``jsonb_path_query_first``, the SQL/JSON path form.
 
         The path is bound as a ``jsonpath`` parameter rather than inlined, so
         a document-driven path cannot alter the statement's shape. A rootless
@@ -598,7 +598,7 @@ class PostgresJSONBEnhancedMixin:
 
         if expr.inline_path:
             # A functional index cannot carry a bind parameter. Callers that
-            # build a DDL expression opt in; the path is escaped here rather
+            # create a DDL expression opt in; the path is escaped here rather
             # than parameterized, and the choice is explicit on the node.
             path_sql = f"'{self.escape_sql_string(path)}'::jsonpath"
             params: tuple = ()
@@ -616,7 +616,7 @@ class PostgresJSONBEnhancedMixin:
     def _format_key_path_expression(
         self, col_sql: str, expr: "JSONPathNode"
     ) -> Tuple[str, tuple]:
-        """Render via ``#>`` / ``#>>``, the path form PostgreSQL had before 12.0.
+        """Format via ``#>`` / ``#>>``, the path form PostgreSQL had before 12.0.
 
         ``#>`` takes a key array. The column is cast first -- to ``jsonb``, or
         to ``json`` on 9.3, the one version this spelling reaches before
@@ -713,7 +713,7 @@ class PostgresJSONBEnhancedMixin:
         The probe answered 12.0+, which is the version of the *SQL/JSON path
         language* -- a different capability, now
         :meth:`supports_sql_json_path`. With the two conflated, 9.6, 10 and 11
-        refused to render a path the server answers, behind two probes that
+        refused to format a path the server answers, behind two probes that
         both said PostgreSQL had JSON.
         """
         return self.version_at_least((9, 3, 0))
@@ -722,7 +722,7 @@ class PostgresJSONBEnhancedMixin:
         """Whether the SQL/JSON path language is available. PostgreSQL 12.0+.
 
         This is the capability :meth:`supports_json_path` used to be given credit
-        for, and the reason a path is rendered differently on 9.6 than on 12.0:
+        for, and the reason a path is formatted differently on 9.6 than on 12.0:
         the jsonpath functions and the ``@?`` / ``@@`` operators arrived in
         12.0, and only they can evaluate a filter or a wildcard.
 

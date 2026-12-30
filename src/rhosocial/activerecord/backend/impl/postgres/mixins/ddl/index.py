@@ -46,7 +46,7 @@ class PostgresIndexMixin:
         return self.version_at_least((10, 0, 0))
 
     def supports_parallel_create_index(self) -> bool:
-        """Parallel index build is native feature, PG 11+."""
+        """Parallel index creation is a native feature, PG 11+."""
         return self.version_at_least((11, 0, 0))
 
     def supports_gist_include(self) -> bool:
@@ -142,9 +142,9 @@ class PostgresIndexMixin:
     # =========================================================================
 
     def supports_streaming_btree_index_build(self) -> bool:
-        """Streaming B-tree index build is supported since PostgreSQL 18.
+        """Streaming B-tree index creation is supported since PostgreSQL 18.
 
-        Allows concurrent index builds with less memory usage.
+        Allows concurrent index creation with less memory usage.
 
         Returns:
             True if supported
@@ -177,11 +177,11 @@ class PostgresIndexMixin:
 
         Overrides core's same-named check so the answer comes from this backend's
         own probe (PostgreSQL 9.5+) even when this mixin is composed without
-        core's ``IndexMixin`` behind it -- and so the *rendering* asks it: the
+        core's ``IndexMixin`` behind it -- and so the *formatting* asks it: the
         clause was previously emitted on any version, which handed a caller an
         unsupported statement with no refusal.
 
-        A dialect that has not been adapted to a version yet keeps rendering the
+        A dialect that has not been adapted to a version yet keeps formatting the
         clause: the gate needs a version to compare against, and a dialect
         nobody has asked answers no evidence rather than "too old"
         (operation-contracts §6).
@@ -338,7 +338,7 @@ class PostgresIndexMixin:
                 is not a :class:`Table`. PostgreSQL spells a full-text index as a
                 GIN index, but the two objects still have to be an index and a
                 table -- without the check, a statement handed a ``View`` here
-                rendered ``CREATE INDEX ... ON <view> USING GIN``, which is a
+                formatted ``CREATE INDEX ... ON <view> USING GIN``, which is a
                 well-formed statement naming the wrong kind of object.
         """
         if not isinstance(expr.index, Index):
@@ -394,7 +394,7 @@ class PostgresIndexMixin:
         if expr.if_exists:
             parts.append("IF EXISTS")
         parts.append(expr.index.to_sql()[0])
-        # ``expr.table`` is deliberately not rendered -- PostgreSQL's DROP INDEX
+        # ``expr.table`` is deliberately not formatted -- PostgreSQL's DROP INDEX
         # names the index alone, and a GIN full-text index is no exception. It is
         # still checked, because a caller who set it meant something by it.
         if expr.table is not None and not isinstance(expr.table, Table):
@@ -414,7 +414,7 @@ class PostgresIndexMixin:
         - NULLS NOT DISTINCT via the typed ``nulls_not_distinct`` field
         - WITH storage parameters via the typed ``with_options`` field
 
-        ``IF NOT EXISTS`` is rendered only after
+        ``IF NOT EXISTS`` is formatted only after
         :meth:`validate_create_index_if_not_exists_supported` answers: it needs
         PostgreSQL 9.5+, and a dialect configured below that refuses by name
         instead of emitting a statement the server would reject.
@@ -422,7 +422,7 @@ class PostgresIndexMixin:
         Raises:
             TypeError: ``expr.index`` is not an :class:`Index`, or ``expr.table``
                 is not a :class:`Table`. Either would have had its own name
-                rendered through its own ``format_method``, producing a
+                formatted through its own ``format_method``, producing a
                 well-formed CREATE INDEX naming the wrong kind of object.
         """
         if not isinstance(expr.index, Index):
@@ -457,7 +457,7 @@ class PostgresIndexMixin:
 
         if expr.index_type:
             # Nodes only carry the requested method; the formatter owns the
-            # closed vocabulary and rejects anything it cannot render.
+            # closed vocabulary and rejects anything it cannot format.
             try:
                 method = PostgresIndexType.coerce(expr.index_type)
             except ValueError as exc:
@@ -557,7 +557,7 @@ class PostgresIndexMixin:
 
         Raises:
             TypeError: ``expr.index`` is not an :class:`Index`. Another object
-                kind would have had its own name rendered as the index's.
+                kind would have had its own name formatted as the index's.
         """
         if not isinstance(expr.index, Index):
             raise TypeError(

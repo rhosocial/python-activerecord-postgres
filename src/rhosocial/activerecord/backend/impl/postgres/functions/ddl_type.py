@@ -17,7 +17,7 @@ def create_type_enum(
     *,
     if_not_exists: bool = False,
 ) -> PostgresCreateEnumTypeExpression:
-    """Build CREATE TYPE ... AS ENUM from scalar arguments."""
+    """Create CREATE TYPE ... AS ENUM from scalar arguments."""
     return PostgresCreateEnumTypeExpression(
         dialect, name, values, schema=schema, if_not_exists=if_not_exists
     )

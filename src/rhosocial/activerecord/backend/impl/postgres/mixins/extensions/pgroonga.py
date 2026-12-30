@@ -4,7 +4,7 @@
 Capability probes are version-aware via the shared extension feature map.
 Index DDL is expressed with the existing typed ``PostgresCreateIndexExpression``
 (``index_type="pgroonga"`` plus per-column opclasses and ``WITH`` options) --
-this module builds that expression instead of adding a scalar ``format_*``
+this module creates that expression instead of adding a scalar ``format_*``
 helper, so the dialect keeps its one-expression-one-formatter contract.
 
 For SQL expression generation use the factories in ``functions/pgroonga.py``.
@@ -16,7 +16,7 @@ from rhosocial.activerecord.backend.expression.objects import Index, Table
 
 from ...expression.statements.ddl.index_definition import PostgresCreateIndexExpression
 
-# Groonga option values are SQL string literals built here. Validation is a
+# Groonga option values are SQL string literals created here. Validation is a
 # character-level scan against allow-lists -- the backend's src tree contains
 # no regular expressions.
 
@@ -179,11 +179,11 @@ class PostgresPgroongaMixin:
         include: Optional[List[str]] = None,
         tablespace: Optional[str] = None,
     ) -> PostgresCreateIndexExpression:
-        """Build ``CREATE INDEX ... USING pgroonga`` as an expression node.
+        """Create ``CREATE INDEX ... USING pgroonga`` as an expression node.
 
         Args:
-            index_name: Index name (rendered as an identifier).
-            table_name: Target table name (rendered as an identifier).
+            index_name: Index name (formatted as an identifier).
+            table_name: Target table name (formatted as an identifier).
             columns: Column names or expression nodes.  A multi-column search
                 index can pass a typed ``FunctionCall(dialect, "ARRAY", ...)``
                 (or another expression node) in ``columns``.

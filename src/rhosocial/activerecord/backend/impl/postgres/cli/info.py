@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/postgres/cli/info.py
 """The PostgreSQL adapter for the shared ``info`` command.
 
-The shared module owns the section vocabulary, the rendering, the JSON
+The shared module owns the section vocabulary, the formatting, the JSON
 envelope and the grouping; this file supplies only what is PostgreSQL's: its
 connection flags, its backend factory, its protocol families and vendor
 protocols, and its ``--version`` flag.

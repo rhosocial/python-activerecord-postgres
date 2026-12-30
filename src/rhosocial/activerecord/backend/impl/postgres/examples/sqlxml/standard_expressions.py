@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/postgres/examples/sqlxml/standard_expressions.py
 """PostgreSQL SQL/XML standard expression examples.
 
-By default this script only renders SQL and parameters. Pass --execute to run
+By default this script only formats SQL and parameters. Pass --execute to run
 safe SELECT examples against PostgreSQL using PGHOST / PGPORT / PGDATABASE /
 PGUSER / PGPASSWORD environment variables.
 """

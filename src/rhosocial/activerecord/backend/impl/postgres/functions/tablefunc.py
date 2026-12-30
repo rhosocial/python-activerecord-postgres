@@ -187,7 +187,7 @@ def normal_rand(
 def crosstab_with_definition(
     dialect, source_sql: str, output_columns: str, categories_sql: str = None
 ):
-    """Build a crosstab query with typed output columns."""
+    """Create a crosstab query with typed output columns."""
     from ..expression.statements.tablefunc import PostgresCrosstabWithDefinitionStatement
 
     return PostgresCrosstabWithDefinitionStatement(
@@ -204,7 +204,7 @@ def connectby_full(
     max_depth: int,
     branch_delim: str = "~",
 ):
-    """Build a connectby query with typed output columns."""
+    """Create a connectby query with typed output columns."""
     from ..expression.statements.tablefunc import PostgresConnectbyFullStatement
 
     return PostgresConnectbyFullStatement(

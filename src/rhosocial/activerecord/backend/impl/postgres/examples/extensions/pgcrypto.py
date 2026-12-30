@@ -187,7 +187,7 @@ if __name__ == "__main__":
         print(f"HMAC of 'message data' with key 'secret_key': {result.data}")
 
         # Example 6: pgp_sym_encrypt / pgp_sym_decrypt (PGP symmetric encryption)
-        # Only available if PostgreSQL was built with OpenSSL
+        # Only available if PostgreSQL was compiled with OpenSSL
         encrypt_call = FunctionCall(
             dialect, "pgp_sym_encrypt",
             Parameter(dialect, "sensitive data"),

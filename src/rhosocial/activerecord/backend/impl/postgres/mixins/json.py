@@ -28,7 +28,7 @@ class PostgresJSONMixin:
         asked here is whether the server can parse an arrow at all, so 9.3 is
         the gate: on 9.2 a JSON value exists and can only be navigated with
         the functions ``json_extract_path`` / ``json_extract_path_text``, and
-        an arrow the core formatter renders would be a syntax error.
+        an arrow the core formatter formats would be a syntax error.
 
         The probe previously returned True unconditionally, so on 9.2 and
         older -- where the type exists and the operators do not -- it

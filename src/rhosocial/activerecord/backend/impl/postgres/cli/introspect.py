@@ -276,7 +276,7 @@ def _refuse_unused_arguments(args: argparse.Namespace) -> None:
     probe takes a column read the flag, so only they may be given it.
 
     The flags are read through :class:`CliArgs` because the handler is also
-    driven with hand-built namespaces (the offline tests), which carry no
+    driven with hand-made namespaces (the offline tests), which carry no
     flags at all -- an absent flag is "not given", not an error.
     """
     flags = CliArgs.of(args)

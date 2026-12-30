@@ -71,7 +71,7 @@ class PostgresJsonPath:
         # With filter
         PostgresJsonPath('$.items[*]?(@.price < 10)')
 
-        # Using builder functions from functions.json
+        # Using creator functions from functions.json
         from rhosocial.activerecord.backend.impl.postgres.functions import json_path_root, json_path_key
         path = json_path_root()
         path = json_path_key(path, 'store')

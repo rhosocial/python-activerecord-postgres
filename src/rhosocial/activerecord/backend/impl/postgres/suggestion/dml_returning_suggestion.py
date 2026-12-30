@@ -27,7 +27,7 @@ themselves stay in the reason. A bulk follow-up read is reported as not
 honoured because one read returns one row.
 
 The mechanism is a value, not SQL: this module reads only the request and the
-dialect's own version, and renders nothing.
+dialect's own version, and formats nothing.
 """
 
 from typing import Any, Iterable, Mapping, Optional, Tuple

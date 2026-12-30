@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/postgres/suggestion/_type_answers.py
 """Construction helpers shared by PostgreSQL's type-suggestion answers.
 
-The four type families answer different questions but build their answers the
+The four type families answer different questions but produce their answers the
 same way: a raw key -> payload table becomes a table of typed entries, and a
 request's property list becomes one report per property. Only the conversion is
 shared here -- each family still has its own protocol, method and value class.
@@ -44,9 +44,9 @@ def table_reports(request: Any, table: Mapping[Any, Any]) -> tuple:
     """One report per requested property for a key -> entry table.
 
     ``coverage`` is honoured when every answered key carries a value,
-    ``freshness`` because each call builds a new dict, ``round_trip`` when no
+    ``freshness`` because each call creates a new dict, ``round_trip`` when no
     entry is refused, and ``renderable`` when every entry has a declaration to
-    render. A property this answer cannot speak to is reported unhonoured with
+    format. A property this answer cannot speak to is reported unhonoured with
     a reason instead of being silently dropped.
     """
     honoured = []

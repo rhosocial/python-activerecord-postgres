@@ -49,7 +49,7 @@ class PostgresDateTimeMixin:
     def format_seconds_between_expression(
         self, expr: "SecondsBetweenExpression"
     ) -> Tuple[str, tuple]:
-        """Render signed, fractional seconds from ``start`` to ``end``.
+        """Format signed, fractional seconds from ``start`` to ``end``.
 
         ``EXTRACT(EPOCH FROM interval)`` is a ``numeric``, so the subtraction
         keeps microseconds and the sign is whatever ``end - start`` yields:

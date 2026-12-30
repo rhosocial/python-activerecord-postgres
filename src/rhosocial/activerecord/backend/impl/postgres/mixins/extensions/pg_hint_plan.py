@@ -6,10 +6,10 @@ Capability detection is version-aware via the shared extension feature map.
 Hints are values carried by a *derived* statement, not nodes of their own: the
 ``hints`` parameter lives on the PostgreSQL-derived classes in
 :mod:`...expression.statements.hinted_statements`, so core never sees it.  This module is
-the only place that renders it, through the private phrase helper and the
+the only place that formats it, through the private phrase helper and the
 formatter overrides of :class:`PostgresHintedStatementsMixin`.  Each override
 handles both the generic expression and the derived one (``fmt^c : {e, e'} -> S``
-of backend-expression-families §5.3): the generic expression renders exactly as
+of backend-expression-families §5.3): the generic expression formats exactly as
 before, and only a derived instance carrying hints is prefixed.
 """
 
@@ -70,7 +70,7 @@ _MEMOIZE_KINDS = frozenset({HintKind.MEMOIZE, HintKind.NO_MEMOIZE})
 
 
 class PostgresPgHintPlanMixin:
-    """pg_hint_plan optimizer hint capability and rendering."""
+    """pg_hint_plan optimizer hint capability and formatting."""
 
     #: The group's master gate is the probe whose name spells the group.
     __capability_gate__ = True
@@ -88,8 +88,9 @@ class PostgresPgHintPlanMixin:
     def _assert_hint_capability(self, kind: HintKind) -> None:
         """Refuse a kind the server or loaded extension cannot spell.
 
-        Capability is probed at render time, not when the payload is built: the
-        same payload can travel to a newer server, and a node must always build.
+        Capability is probed at format time, not when the payload is created: the
+        same payload can travel to a newer server, and a node must always be
+        constructible.
         ``version_at_least`` and ``check_extension_feature`` are the dialect's
         existing probes; the installed version and the required minimum are
         named in the error so it is clear which side of the gate failed.
@@ -128,11 +129,11 @@ class PostgresPgHintPlanMixin:
             )
 
     def _hint_phrase(self, hint: dict) -> str:
-        """Render one hint payload as a pg_hint_plan phrase.
+        """Format one hint payload as a pg_hint_plan phrase.
 
         The payload's grammar is checked here rather than where the statement
-        was built: a node must always build, and a malformed payload is a
-        caller error, so this raises ``TypeError`` rather than producing
+        was created: a node must always be constructible, and a malformed payload
+        is a caller error, so this raises ``TypeError`` rather than producing
         partial hint text.  A payload read back from an artifact may carry its
         nested arrays as lists, so :func:`hint_payload` normalises it first.
         """
@@ -164,11 +165,11 @@ class PostgresPgHintPlanMixin:
         return str(kind) + "(" + " ".join(arguments) + ")"
 
     def _hint_comment(self, hints) -> str:
-        """Render the ``/*+ ... */ `` comment prefix for a statement's hints."""
+        """Format the ``/*+ ... */ `` comment prefix for a statement's hints."""
         return "/*+ " + " ".join(self._hint_phrase(hint) for hint in hints) + " */ "
 
     def format_pg_load_library(self, expr: PostgresLoadLibraryExpression) -> Tuple[str, tuple]:
-        """Render ``LOAD '<library>'`` (the only place building this SQL)."""
+        """Format ``LOAD '<library>'`` (the only place constructing this SQL)."""
         self.validate_pg_hint_plan_gate(expr)
 
         if not isinstance(expr, PostgresLoadLibraryExpression):
@@ -309,7 +310,7 @@ class PostgresHintedStatementsMixin:
         """Prefix ``CREATE MATERIALIZED VIEW ... AS`` with its head hint.
 
         ``super()`` is ``PostgresMaterializedViewMixin``'s PostgreSQL-specific
-        builder (grammar order, storage parameters, tablespace), so the SQL
+        formatter (grammar order, storage parameters, tablespace), so the SQL
         this wraps is the same bytes that formatter produced.
         """
         if isinstance(expr.query, PostgresQueryStatement) and expr.query.hints:
@@ -345,7 +346,7 @@ class PostgresHintedStatementsMixin:
         """Refuse a hinted query inside ``CREATE VIEW``.
 
         A view is not planned when it is created, so pg_hint_plan ignores the
-        comment (measured: no log line).  The hint is therefore not rendered
+        comment (measured: no log line).  The hint is therefore not formatted
         here; a hinted query inside the view body is refused by name rather
         than silently made inert.
         """

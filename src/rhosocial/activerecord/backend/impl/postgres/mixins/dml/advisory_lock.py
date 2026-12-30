@@ -80,7 +80,7 @@ class PostgresAdvisoryLockMixin:
         Returns:
             Tuple of (SQL string, parameters)
         """
-        # Build function name based on options
+        # Create function name based on options
         self.validate_advisory_lock_gate(expr)
 
         if expr.session:
@@ -117,7 +117,7 @@ class PostgresAdvisoryLockMixin:
         Returns:
             Tuple of (SQL string, parameters)
         """
-        # Build function name based on shared flag
+        # Create function name based on shared flag
         # Note: Shared locks must use pg_advisory_unlock_shared
         self.validate_advisory_lock_gate(expr)
 
@@ -163,7 +163,7 @@ class PostgresAdvisoryLockMixin:
         Returns:
             Tuple of (SQL string, parameters)
         """
-        # Build function name based on options
+        # Create function name based on options
         self.validate_advisory_lock_gate(expr)
 
         if expr.session:

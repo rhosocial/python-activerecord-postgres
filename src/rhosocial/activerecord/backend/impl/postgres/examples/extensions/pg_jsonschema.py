@@ -2,7 +2,7 @@
 """
 pg_jsonschema: validate jsonb payloads against JSON Schema in the database.
 
-All SQL is built with expression objects.
+All SQL is formatted from expression objects.
 """
 
 import os

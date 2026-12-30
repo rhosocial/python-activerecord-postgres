@@ -299,7 +299,7 @@ def intarray_index(
     *,
     schema: str = None,
 ):
-    """Build a GIN index expression with the ``gin__int_ops`` operator class."""
+    """Create a GIN index expression with the ``gin__int_ops`` operator class."""
     from rhosocial.activerecord.backend.expression.objects import Index, Table
     from rhosocial.activerecord.backend.impl.postgres.expression import (
         PostgresCreateIndexExpression,

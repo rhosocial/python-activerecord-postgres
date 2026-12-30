@@ -262,7 +262,7 @@ def enum_ge(
 
 
 def enum_type_name(dialect, name: str, schema: str = None):
-    """Build a quoted (optionally schema-qualified) enum type-name expression."""
+    """Create a quoted (optionally schema-qualified) enum type-name expression."""
     from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.type import (
         PostgresEnumTypeNameExpression,
     )
@@ -278,7 +278,7 @@ def create_enum_type(
     *,
     if_not_exists: bool = False,
 ):
-    """Build a CREATE TYPE ... AS ENUM expression."""
+    """Create a CREATE TYPE ... AS ENUM expression."""
     from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.type import (
         PostgresCreateEnumTypeExpression,
     )
@@ -297,7 +297,7 @@ def drop_enum_type(
     cascade: bool = False,
     restrict: bool = False,
 ):
-    """Build a DROP TYPE expression for an enum type."""
+    """Create a DROP TYPE expression for an enum type."""
     from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.type import (
         PostgresDropEnumTypeExpression,
     )
@@ -318,7 +318,7 @@ def add_enum_value(
     after: str = None,
     if_not_exists: bool = False,
 ):
-    """Build an ALTER TYPE ... ADD VALUE expression."""
+    """Create an ALTER TYPE ... ADD VALUE expression."""
     from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.type import (
         PostgresAlterEnumAddValueExpression,
     )

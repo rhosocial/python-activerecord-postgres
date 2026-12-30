@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/extensions/ltree.py
-"""ltree capability probes and index renderer.
+"""ltree capability probes and index formatter.
 
 Validation lives here, not in the factory: the node only collects arguments.
 """

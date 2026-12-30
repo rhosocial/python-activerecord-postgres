@@ -5,7 +5,7 @@ PostgreSQL spells index creation and removal as standalone ``CREATE INDEX`` and
 ``DROP INDEX`` statements (``DROP INDEX`` names the index alone; no ``ON``
 clause). It has **no** ``ALTER TABLE ... ADD INDEX`` / ``DROP INDEX`` action --
 those exist on MySQL/MariaDB, and are not PostgreSQL grammar. The answer here is
-built only from the real ``CreateIndexStatement`` / ``DropIndexStatement``
+created only from the real ``CreateIndexStatement`` / ``DropIndexStatement``
 nodes; the core ``AddIndexAction`` / ``DropIndexAction`` alter-table nodes are
 never used, so a request that can only be stated as an ALTER TABLE index action
 is explicitly refused.
@@ -31,7 +31,7 @@ __all__ = ["PostgresTableIndexChangeSuggestionMixin"]
 #: Supply the live node: a frozen projection cannot state it.
 _LIVE_DECLARATION_ALTERNATIVE = (ChangePointFallback.SUPPLY_DECLARATION,)
 
-#: Spell the statement without the qualifier this version cannot render.
+#: Spell the statement without the qualifier this version cannot format.
 _PLAIN_CLAUSE_ALTERNATIVE = (ChangePointFallback.OTHER_CLAUSE,)
 
 #: Name the index a ``DROP INDEX`` statement has to carry.

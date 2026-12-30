@@ -9,14 +9,14 @@ PostgreSQL spelling at all, so asking for it is refused with the mechanisms
 that do exist rather than silently replaced by one of them.
 
 ``ANY`` answers with SERIAL: it is PostgreSQL's traditional, always-available
-spelling, and the rendered DDL already uses it. A caller who asks for IDENTITY
+spelling, and the formatted DDL already uses it. A caller who asks for IDENTITY
 or SEQUENCE by name gets that mechanism, and one whose preference this dialect
 cannot express gets a refusal naming the available mechanisms rather than a
 silent substitution.
 
 This is a plain mixin, not a subclass of ``GeneratedKeySuggestionSupport``: the
 protocol is runtime-checkable, and inheriting it ahead of the dialect bases
-would intercept ``__init__`` and leave the dialect half-built.
+would intercept ``__init__`` and leave the dialect half-initialised.
 """
 
 from dataclasses import replace

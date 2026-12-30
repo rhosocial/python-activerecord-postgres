@@ -184,7 +184,7 @@ if __name__ == "__main__":
 
         # Example 3: Spatial query - ST_Distance
         # Calculate distance between New York and Los Angeles (in degrees)
-        # Build subqueries for each city's geom
+        # Create subqueries for each city's geom
         ny_geom = Subquery(
             dialect,
             QueryStatement(

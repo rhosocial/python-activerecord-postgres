@@ -22,7 +22,7 @@ list a PostgreSQL trigger passes to the function cannot be expressed.
 
 Core's ``DropTriggerStatement`` treats the table as optional, which PostgreSQL's
 grammar does not: its synopsis is ``DROP TRIGGER [ IF EXISTS ] name ON
-table_name [ CASCADE | RESTRICT ]``. A trigger-only drop renders, and the server
+table_name [ CASCADE | RESTRICT ]``. A trigger-only drop formats, and the server
 rejects it.
 
 Both facts are PostgreSQL-only spellings, so the classes below derive core's
@@ -31,7 +31,7 @@ expression-dialect contract: the derived class brings its own formatter entry
 (``format_postgres_create_trigger_statement`` /
 ``format_postgres_drop_trigger_statement``), because enlarging the core
 parameter list would leave every other backend holding a field it cannot
-render.
+format.
 """
 
 from typing import List, Optional, Sequence, Tuple, TYPE_CHECKING
@@ -67,9 +67,9 @@ class PostgresCreateTriggerStatement(CreateTriggerStatement):
       different clause from ``CREATE TRIGGER IF NOT EXISTS``, which PostgreSQL
       has never had; :class:`PostgresDialect` therefore refuses the latter and
       gates this one on ``supports_trigger_or_replace()``.
-    * ``execute_arguments`` -- the ``(...)`` list rendered as ``EXECUTE FUNCTION
+    * ``execute_arguments`` -- the ``(...)`` list formatted as ``EXECUTE FUNCTION
       fn('a', 'b')``. PostgreSQL requires these to be string constants, so each
-      is validated as a string at construction and rendered as an escaped
+      is validated as a string at construction and formatted as an escaped
       literal; there is no bind-parameter form in a DDL statement.
 
     Attributes:
@@ -187,7 +187,7 @@ class PostgresCreateTriggerStatement(CreateTriggerStatement):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_create_trigger_statement"
 
 
@@ -198,7 +198,7 @@ class PostgresDropTriggerStatement(DropTriggerStatement):
 
     * the table is **required** — ``DROP TRIGGER name ON table_name`` is the only
       form the server accepts, so a node without one is refused by name at
-      render time rather than emitted as an ungrammatical statement;
+      format time rather than emitted as an ungrammatical statement;
     * ``cascade`` / ``restrict`` — the trailing conflict clause (mutually
       exclusive, refused at construction when both are asked for).
 
@@ -229,5 +229,5 @@ class PostgresDropTriggerStatement(DropTriggerStatement):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_drop_trigger_statement"

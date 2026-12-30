@@ -31,8 +31,8 @@ Function characteristics
 None of them is SQL-standard: the standard's ``CREATE FUNCTION`` has no
 volatility or parallel-safety clause, and the backends that come closest spell
 the idea with a different vocabulary of their own (MySQL's ``DETERMINISTIC`` /
-``NO SQL`` / ``READS SQL DATA``). A core node with a field none of them could
-render is a field every caller of every backend would have to be refused for,
+``NO SQL`` / ``READS SQL DATA``). A field none of them could format cannot
+live on a core node: every caller of every backend would then be refused for it,
 so the attributes live here, on the PostgreSQL-owned statement, rather than
 widening core's portable ``CreateFunctionStatement``.
 
@@ -40,8 +40,8 @@ Every attribute is a closed vocabulary declared as an enum
 (:class:`PostgresFunctionVolatility`, :class:`PostgresFunctionNullInput`,
 :class:`PostgresFunctionParallel`, :class:`PostgresFunctionSecurity`) and
 resolved at construction: a caller cannot hand an arbitrary word to the
-renderer. ``SET search_path`` is a list of schema names, validated at
-construction, rendered as ``SET search_path = "a", "b"``.
+formatter. ``SET search_path`` is a list of schema names, validated at
+construction, formatted as ``SET search_path = "a", "b"``.
 """
 
 from enum import Enum
@@ -107,9 +107,9 @@ class PostgresFunctionNullInput(str, Enum):
     """The one null-input fact, in its two spellings.
 
     ``STRICT`` and ``RETURNS NULL ON NULL INPUT`` are synonyms in PostgreSQL --
-    ``STRICT`` is rendered, because it is the shorter and the one the
+    ``STRICT`` is formatted, because it is the shorter and the one the
     documentation prefers. ``CALLED ON NULL INPUT`` is the default; naming it
-    explicitly renders the clause, since the caller asked for it.
+    explicitly formats the clause, since the caller asked for it.
     """
 
     __str__ = str.__str__
@@ -237,17 +237,17 @@ class PostgresCreateFunctionDdlStatement(DDLStatement):
         strict: Legacy spelling of ``null_input=STRICT``. Mutually exclusive
             with ``null_input``.
         volatility: :class:`PostgresFunctionVolatility` member, or its keyword.
-            Rendered as ``IMMUTABLE`` / ``STABLE`` / ``VOLATILE``.
+            Formatted as ``IMMUTABLE`` / ``STABLE`` / ``VOLATILE``.
         null_input: :class:`PostgresFunctionNullInput` member, or its keyword.
-            ``STRICT`` renders ``STRICT`` (the same clause as ``RETURNS NULL ON
-            NULL INPUT``); ``CALLED ON NULL INPUT`` renders the explicit
+            ``STRICT`` formats ``STRICT`` (the same clause as ``RETURNS NULL ON
+            NULL INPUT``); ``CALLED ON NULL INPUT`` formats the explicit
             default.
         parallel: :class:`PostgresFunctionParallel` member, or its keyword.
-            Rendered as ``PARALLEL SAFE`` / ``PARALLEL RESTRICTED`` /
+            Formatted as ``PARALLEL SAFE`` / ``PARALLEL RESTRICTED`` /
             ``PARALLEL UNSAFE``.
         search_path: Schema names for ``SET search_path = ...``. Each entry is
             quoted as an identifier; ``"$user"`` stays the special token it
-            spells. ``None`` renders no ``SET`` clause.
+            spells. ``None`` formats no ``SET`` clause.
 
     Raises:
         ValueError: an attribute is outside its closed vocabulary, ``strict`` and
@@ -278,7 +278,7 @@ class PostgresCreateFunctionDdlStatement(DDLStatement):
         super().__init__(dialect)
         # One fact, one source: ``strict`` and ``null_input`` are two spellings
         # of the same clause, so naming both is refused here rather than
-        # resolved later by whichever branch the renderer reaches first.
+        # resolved later by whichever branch the formatter reaches first.
         self.require_exclusive_options(strict, null_input is not None, "strict", "null_input")
         self.name = name
         self.schema = schema
@@ -353,7 +353,7 @@ class PostgresCreateFunctionDdlStatement(DDLStatement):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_create_function_ddl_statement"
 
 
@@ -392,7 +392,7 @@ class PostgresDropFunctionDdlStatement(DDLStatement):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_drop_function_ddl_statement"
 
 
@@ -429,7 +429,7 @@ class PostgresCreateAggregateDdlStatement(DDLStatement):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_create_aggregate_ddl_statement"
 
 
@@ -468,5 +468,5 @@ class PostgresDropAggregateDdlStatement(DDLStatement):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_drop_aggregate_ddl_statement"

@@ -3,7 +3,7 @@
 
 GiST is the default for geometry; SP-GiST suits partitioned point sets and BRIN
 suits very large, spatially clustered tables. The factory returns an expression
-node; the dialect renders it through its one ``format_create_index_statement``.
+node; the dialect formats it through its one ``format_create_index_statement``.
 """
 
 from rhosocial.activerecord.backend.impl.postgres.expression.types import PostgresGeometryType, PostgresSerialType

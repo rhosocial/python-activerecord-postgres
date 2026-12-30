@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/suggestion/partition_build_suggestion.py
-"""PostgreSQL's ``build`` partition suggestion."""
+"""PostgreSQL's partition-creation suggestion."""
 
 from __future__ import annotations
 

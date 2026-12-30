@@ -100,7 +100,7 @@ class PostgresVacuumStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_vacuum_statement"
 
 
@@ -156,5 +156,5 @@ class PostgresAnalyzeStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_analyze_statement"

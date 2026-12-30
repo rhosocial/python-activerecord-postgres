@@ -124,7 +124,7 @@ class PostgresConnectionConfig(
     def get_ssl_connection_params(self) -> Dict[str, Any]:
         """Get the libpq SSL/TLS keywords that should be forwarded to the driver.
 
-        Both the sync and async backends call this when building their
+        Both the sync and async backends call this when constructing their
         ``psycopg.connect()`` keyword arguments, so the two paths cannot drift
         apart. ``None`` values are dropped so that psycopg (which also drops
         ``None``) falls back to libpq/PGSERVICE defaults for anything the user
@@ -146,7 +146,7 @@ class PostgresConnectionConfig(
     def get_libpq_options(self, exclude: AbstractSet[str] = frozenset()) -> Optional[str]:
         """The ``options`` keyword to hand to ``psycopg.connect()``.
 
-        The user's ``options`` mapping (or a pre-rendered string) becomes
+        The user's ``options`` mapping (or a pre-formatted string) becomes
         libpq ``-c name=value`` pairs, minus ``exclude`` -- framework policy
         keys such as ``retry_on_transient`` are not server settings.
 
@@ -205,7 +205,7 @@ class PostgresConnectionConfig(
         Example:
             postgres://user:password@localhost:5432/mydb?sslmode=require
         """
-        # Build basic connection string
+        # Compose the basic connection string
         if self.username and self.password:
             conn_str = f"postgres://{self.username}:{self.password}@{self.host}:{self.port}/{self.database}"
         elif self.username:

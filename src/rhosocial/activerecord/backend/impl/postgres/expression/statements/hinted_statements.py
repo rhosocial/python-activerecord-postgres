@@ -24,7 +24,7 @@ change and are extended in place, not duplicated here:
 and ``PostgresRefreshMaterializedViewStatement`` (``REFRESH MATERIALIZED VIEW``),
 both in :mod:`...expression.statements.ddl.mv`.
 
-A payload is a plain dictionary built by
+A payload is a plain dictionary created by
 :mod:`~...functions.pg_hint_plan`.  It is normalised here through
 :func:`~...expression.query_parts.hint.normalise_hints`, so a payload decoded from an
 artifact (nested arrays arrive as lists) compares equal to the one that was
@@ -86,7 +86,7 @@ if TYPE_CHECKING:  # pragma: no cover
     )
 
 #: The hint payload list every derived statement stores. ``Mapping`` rather
-#: than ``dict`` because a caller may pass any mapping the renderer can read.
+#: than ``dict`` because a caller may pass any mapping the formatter can read.
 HintList = Tuple[Mapping[str, Any], ...]
 
 

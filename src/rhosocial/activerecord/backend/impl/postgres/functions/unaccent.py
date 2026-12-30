@@ -28,7 +28,7 @@ def unaccent(
     text,
     dictionary: Optional[str] = None,
 ) -> FunctionCall:
-    """Build ``unaccent(text)`` or ``unaccent(dictionary, text)``.
+    """Create ``unaccent(text)`` or ``unaccent(dictionary, text)``.
 
     Args:
         dialect: The SQL dialect instance.

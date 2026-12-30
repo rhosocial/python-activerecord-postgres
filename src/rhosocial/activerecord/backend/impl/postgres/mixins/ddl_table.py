@@ -79,7 +79,7 @@ class PostgresTableMixin:
         Every supported version has it: the baseline is 9.6, and 9.0 is below
         it. The answer therefore does not depend on the version -- gating it
         here made a dialect that had not bound its server version yet refuse a
-        clause its eventual server accepts, and offline plan rendering cannot
+        clause its eventual server accepts, and offline plan formatting cannot
         bind a version by definition.
         """
         return True
@@ -136,7 +136,7 @@ class PostgresTableMixin:
     def format_create_table_options(self, expr: "CreateTableOptions") -> Tuple[str, tuple]:
         """Format the CREATE header modifiers for PostgreSQL.
 
-        Accepts both the generic ``CreateTableOptions`` (renders ``OR REPLACE``)
+        Accepts both the generic ``CreateTableOptions`` (formats ``OR REPLACE``)
         and the PostgreSQL ``PostgresCreateTableOptions`` (adds ``UNLOGGED``).
         """
         from rhosocial.activerecord.backend.dialect.exceptions import (
@@ -155,13 +155,13 @@ class PostgresTableMixin:
         return " ".join(parts), params
 
     def format_create_table_statement(self, expr: "CreateTableStatement") -> Tuple[str, tuple]:
-        """Render CREATE TABLE for PostgreSQL.
+        """Format CREATE TABLE for PostgreSQL.
 
         Handles PostgreSQL-specific CREATE TABLE behavior:
         * Declarative partitioning validation for ``partition`` expressions.
 
         ``UNLOGGED`` is carried by :class:`CreateTableOptions` (``unlogged=True``)
-        and rendered by the generic core renderer, gated on
+        and formatted by the generic core formatter, gated on
         :meth:`supports_unlogged_table`.
 
         Partition validation follows PostgreSQL declarative partitioning rules:
@@ -214,7 +214,7 @@ class PostgresTableMixin:
             TypeError: ``expr.table`` is not a :class:`Table`, or
                 ``expr.like_table`` is not a :class:`Table`. Two ``Table`` slots
                 that read alike are exactly where a wrong kind hides: both would
-                render their own name and the statement would still be
+                format their own name and the statement would still be
                 well-formed.
         """
         from rhosocial.activerecord.backend.dialect.exceptions import (
@@ -273,7 +273,7 @@ class PostgresTableMixin:
 
         Accepts both the generic ``ColumnDefinition`` and the PostgreSQL
         ``PostgresColumnDefinition``; the latter's PostgreSQL-only attributes
-        (``compression`` / ``storage`` / ``statistics``) are rendered here.
+        (``compression`` / ``storage`` / ``statistics``) are formatted here.
         """
         from rhosocial.activerecord.backend.impl.postgres.expression.statements.ddl.column import (
             PostgresColumnDefinition,

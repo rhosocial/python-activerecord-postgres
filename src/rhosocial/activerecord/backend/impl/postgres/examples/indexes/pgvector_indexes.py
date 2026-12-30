@@ -86,7 +86,7 @@ if __name__ == "__main__":
         else:
             hnsw = None
 
-        # 3. IVFFLAT index — build only after the table has data.
+        # 3. IVFFLAT index — create only after the table has data.
         ivfflat = create_vector_index(
             dialect, "documents", "embedding",
             metric="l2",

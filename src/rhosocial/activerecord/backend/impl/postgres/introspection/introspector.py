@@ -678,7 +678,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
         return found
 
     def parse_indexes(self, rows: List[Dict[str, Any]], table_name: str, schema: str) -> List[IndexInfo]:
-        """Build one :class:`IndexInfo` per index from one row per column position.
+        """Create one :class:`IndexInfo` per index from one row per column position.
 
         The statement reads ``pg_index`` position by position, so a row carries
         ``key_column_count`` (``indnkeyatts``) and ``column_count``
@@ -839,7 +839,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
     def parse_materialized_view(
         row: Dict[str, Any], default_schema: str, default_name: str = ""
     ) -> IntrospectionViewInfo:
-        """Build a IntrospectionViewInfo for a materialized view.
+        """Create a IntrospectionViewInfo for a materialized view.
 
         Materialized views are never updatable/insertable; ``extra`` carries the
         PostgreSQL specific state: ``is_materialized``, ``is_populated`` and
@@ -902,7 +902,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
     def _materialized_view_cache_key(
         self, schema: Optional[str], view_name: Optional[str] = None, include_system: bool = False
     ) -> str:
-        """Build the cache key for materialized view introspection results.
+        """Create the cache key for materialized view introspection results.
 
         Materialized views share ``IntrospectionScope.VIEW`` with regular views,
         so the key is namespaced to avoid cross-contamination.
@@ -947,7 +947,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
     def parse_sequence(
         row: Dict[str, Any], default_schema: str, default_name: str = ""
     ) -> SequenceInfo:
-        """Build a SequenceInfo from one ``information_schema.sequences`` row.
+        """Create a SequenceInfo from one ``information_schema.sequences`` row.
 
         ``cycle_option`` is the server's ``YES``/``NO`` text, not a boolean,
         and ``last_value`` is ``None`` for a sequence that never handed out a
@@ -1019,7 +1019,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
         sequence_name: Optional[str] = None,
         include_pg_sequences: bool = True,
     ) -> str:
-        """Build the cache key for sequence introspection results.
+        """Create the cache key for sequence introspection results.
 
         A 9.x server answers a different question than a 10+ one -- the two
         columns ``pg_sequences`` carries are simply absent -- so the flag
@@ -1313,7 +1313,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
 
         ``indisvalid`` is the usability answer. ``indisready`` and
         ``indislive`` stay in ``raw``: they tell a caller how far a failed
-        concurrent build got, which is not the same question as whether the
+        concurrent creation got, which is not the same question as whether the
         index can serve a query now.
         """
         found: List[IndexState] = []
@@ -1483,7 +1483,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
 
     @staticmethod
     def parse_routine(row: Dict[str, Any], default_schema: str) -> PostgresRoutineInfo:
-        """Build one routine record from a ``pg_proc`` row."""
+        """Create one routine record from a ``pg_proc`` row."""
         kind = {
             "f": PostgresRoutineKind.FUNCTION,
             "p": PostgresRoutineKind.PROCEDURE,
@@ -1570,7 +1570,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
 
     @staticmethod
     def parse_operator(row: Dict[str, Any], default_schema: str) -> PostgresOperatorInfo:
-        """Build one operator record from a ``pg_operator`` row."""
+        """Create one operator record from a ``pg_operator`` row."""
         return PostgresOperatorInfo(
             name=row.get("name") or "",
             schema=row.get("schema_name") or default_schema,
@@ -1596,7 +1596,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
     def parse_operator_class(
         row: Dict[str, Any], default_schema: str
     ) -> PostgresOperatorClassInfo:
-        """Build one operator-class record from a ``pg_opclass`` row."""
+        """Create one operator-class record from a ``pg_opclass`` row."""
         return PostgresOperatorClassInfo(
             name=row.get("name") or "",
             schema=row.get("schema_name") or default_schema,
@@ -1618,7 +1618,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
     def parse_operator_family(
         row: Dict[str, Any], default_schema: str
     ) -> PostgresOperatorFamilyInfo:
-        """Build one operator-family record from a ``pg_opfamily`` row."""
+        """Create one operator-family record from a ``pg_opfamily`` row."""
         return PostgresOperatorFamilyInfo(
             name=row.get("name") or "",
             schema=row.get("schema_name") or default_schema,
@@ -1764,7 +1764,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
 
     @staticmethod
     def parse_extensions(rows: List[Dict[str, Any]]) -> List[ExtensionInfo]:
-        """Build the ExtensionInfo list from a ``pg_extension`` listing."""
+        """Create the ExtensionInfo list from a ``pg_extension`` listing."""
         return [
             ExtensionInfo(
                 name=row.get("name") or "",
@@ -1782,7 +1782,7 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
         return PostgresExtensionListQuery(self.dialect)
 
     def _extension_cache_key(self) -> str:
-        """Build the cache key for the installed-extension listing.
+        """Create the cache key for the installed-extension listing.
 
         Extensions have no scope of their own, and the one closest in
         meaning is the schema: an extension is a named object published
@@ -2477,7 +2477,7 @@ class PostgreSQLIntrospector(PostgreSQLIntrospectorMixin, AbstractIntrospector):
         into. Extensions live in the schema introspector rather than the
         status introspector because they are schema objects, not position
         in a status report; ``status.get_overview()`` keeps its own call for
-        the overview it builds.
+        the overview it creates.
 
         Returns:
             List of ExtensionInfo, ordered by extension name.

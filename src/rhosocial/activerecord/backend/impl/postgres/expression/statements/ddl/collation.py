@@ -67,7 +67,7 @@ class PostgresCreateCollationStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_create_collation_statement"
 
 
@@ -102,7 +102,7 @@ class PostgresDropCollationStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_drop_collation_statement"
 
 
@@ -142,5 +142,5 @@ class PostgresAlterCollationStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_alter_collation_statement"

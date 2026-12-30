@@ -44,9 +44,9 @@ class PostgresAlterTableSettingsMixin:
     def _format_settings_table_ref(
         self, schema: Optional[str], table_name: str
     ) -> str:
-        """Render the table a table-level setting is applied to.
+        """Format the table a table-level setting is applied to.
 
-        The name is a :class:`Table` schema object rendered by the dialect.
+        The name is a :class:`Table` schema object formatted by the dialect.
         Both settings (``LOGGED``/``UNLOGGED`` and ``ACCESS METHOD``) go
         through it, so they cannot drift apart.
         """
@@ -99,7 +99,7 @@ class PostgresAlterTableSettingsMixin:
             # Compare the *word*, not the member: the artifact carries the word
             # (JSON has no enum) and the constructor keeps whatever it was
             # handed, so an identity test against the member silently answered
-            # "not LOGGED" for a round-tripped "LOGGED" and rendered the
+            # "not LOGGED" for a round-tripped "LOGGED" and formatted the
             # opposite setting.
             if str(expr.mode) == LoggingMode.LOGGED:
                 setting = "SET LOGGED"

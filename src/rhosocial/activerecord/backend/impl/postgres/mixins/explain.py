@@ -78,7 +78,7 @@ class PostgresExplainMixin:
         return False
 
     def format_explain_statement(self, expr: "ExplainStatement") -> Tuple[str, tuple]:
-        """Build the PostgreSQL EXPLAIN SQL string and return (sql, params).
+        """Format the PostgreSQL EXPLAIN SQL string and return (sql, params).
 
         PostgreSQL syntax: ``EXPLAIN [ ( option [, ...] ) ] statement``
 

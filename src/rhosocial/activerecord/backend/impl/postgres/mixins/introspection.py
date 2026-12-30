@@ -366,7 +366,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
     # Every query below is an expression tree: a projection of Column /
     # FunctionCall / CaseExpression nodes, a relation or a chain of joins, a
     # conjunction of predicates, and an optional ordering. No formatter here
-    # writes a clause, a keyword or a separator -- the core renderers do -- and
+    # writes a clause, a keyword or a separator -- the core formatters do -- and
     # the relation is a Table object, so the pg_catalog names appear once, as
     # the unquoted identifiers they are.
     #
@@ -427,7 +427,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         The catalog's identifiers are lowercase and never quoted, so a quoted
         *reference* would be a different (and missing) column; the *alias* is
         this query's own output name and is quoted like every other projection
-        alias the core renderers write.
+        alias the core formatters write.
         """
         from rhosocial.activerecord.backend.expression import Column
 
@@ -501,7 +501,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
             relation_name: Unqualified catalog relation name, e.g. ``pg_class``.
 
         Returns:
-            A cast node rendering ``'pg_catalog.<relation_name>'::regclass``.
+            A cast node formatting ``'pg_catalog.<relation_name>'::regclass``.
         """
         from rhosocial.activerecord.backend.expression.functions import CastExpression
         from ..expression.types import PostgresRegClassType
@@ -525,7 +525,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         Args:
             select: The projection, in order.
             source: The FROM source: a relation, a join chain, or a list of
-                sources rendered comma-separated (a plain cross join).
+                sources formatted comma-separated (a plain cross join).
             conditions: Predicates to AND together, or ``None``.
             order_by: Sort expressions, or ``None`` for no ORDER BY.
             group_by: Grouping expressions, or ``None`` for no GROUP BY.
@@ -1081,7 +1081,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         )
 
         # The base conditions exclude dropped columns and system columns; the
-        # attisdropped repeat below is what this query has always rendered for
+        # attisdropped repeat below is what this query has always formatted for
         # a caller who did not ask for hidden columns, and it is kept as a
         # second condition so the bytes (and the parameters) stay as they were.
         conditions = [
@@ -1266,7 +1266,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         )
 
         # The join chain is the order the concatenated FROM clause wrote, so the
-        # rendered statement reads the same way from left to right.
+        # formatted statement reads the same way from left to right.
         source = JoinClause(
             self,
             left_table=self._catalog_relation("pg_index", "ix"),
@@ -2094,7 +2094,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
         Filtering by table does not change the ordering: every trigger row of a
         table is still reported in trigger-name order, which is what the
-        concatenated form rendered on both branches (only its leading
+        concatenated form formatted on both branches (only its leading
         whitespace differed).
 
         Args:
@@ -2514,7 +2514,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
         ``CURRENT_USER`` is niladic: the standard writes it without parentheses,
         and PostgreSQL refuses ``CURRENT_USER()`` (measured: syntax error at or
-        near ``"("`` on 17.11). ``niladic`` is what tells the call renderer.
+        near ``"("`` on 17.11). ``niladic`` is what tells the call formatter.
         """
         from rhosocial.activerecord.backend.expression import FunctionCall, QueryStatement
 
@@ -3235,7 +3235,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
     # ========== Schema-object families (partitions, routines, types, operators)
     #
-    # Every statement below is built from the same catalog node helpers the
+    # Every statement below is assembled from the same catalog node helpers the
     # families above use: ``_catalog_relation`` for the relation, ``_catalog_column``
     # for the column, ``_catalog_value`` for caller data and ``_catalog_literal``
     # for a catalog fact. The projection aliases are the parser's contract.
@@ -3528,8 +3528,8 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
 
         ``indisvalid`` is the neutral ``usable`` flag; ``indisready`` and
         ``indislive`` travel in ``raw`` because they say *where* a failed
-        build stopped rather than whether the index can serve a query. The
-        predicate is rendered by ``pg_get_expr`` and the backing constraint is
+        create stopped rather than whether the index can serve a query. The
+        predicate is formatted by ``pg_get_expr`` and the backing constraint is
         a LEFT join, because a plain index has none.
 
         Args:
@@ -4628,7 +4628,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         Assembled, not retrieved: the address comes from the catalog and the
         expressions would come from ``pg_get_expr``, but the storage
         parameters and per-column clauses are not reassembled here -- a
-        partial ``CREATE TABLE`` that renders as if it were complete is worse
+        partial ``CREATE TABLE`` that formats as if it were complete is worse
         than none. So this answers with ``ddl`` empty and ``native=False``,
         which the parser drops, so ``get_ddl_statement`` returns ``None``:
         an honest "cannot reproduce this" rather than a plausible-looking
@@ -4921,7 +4921,7 @@ class PostgresIntrospectionCapabilityMixin(IntrospectionMixin):
         own names lower-case and never quoted, while a user table is whatever
         its owner declared -- mixed case, a space, a reserved word -- so the
         name, its schema and the alias are all left to the dialect's identifier
-        renderer. The alias is what tells the two sides of a coverage
+        formatter. The alias is what tells the two sides of a coverage
         measurement apart, and it is quoted for the same reason.
         """
         from rhosocial.activerecord.backend.expression.objects import Table

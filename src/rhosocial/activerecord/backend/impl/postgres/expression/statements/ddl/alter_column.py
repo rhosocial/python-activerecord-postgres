@@ -7,7 +7,7 @@ conversion expression that has no generic equivalent:
 * ``USING (<expression>)`` — how to convert existing values to the new type.
 
 It lives on ``PostgresAlterColumnAction`` (deriving the generic ``AlterColumnAction``)
-and is rendered by the PostgreSQL ``format_alter_column_action`` override.
+and is formatted by the PostgreSQL ``format_alter_column_action`` override.
 PostgreSQL does **not** share it with any other backend.
 """
 

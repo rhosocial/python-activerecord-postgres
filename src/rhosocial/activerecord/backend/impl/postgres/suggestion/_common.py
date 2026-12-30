@@ -75,7 +75,7 @@ def _valued(
     honoured: Any = (),
     reasons: Any = None,
 ) -> Any:
-    """Build one operation's satisfied, valued answer."""
+    """Create one operation's satisfied, valued answer."""
     return suggestion_class(
         status=SuggestionAnswerStatus.SATISFIED,
         state=SuggestionValueState.VALUED,
@@ -85,7 +85,7 @@ def _valued(
 
 
 def _no_action(request: Any, suggestion_class: Any, honoured: Any = (), reasons: Any = None) -> Any:
-    """Build a satisfied answer for which no statement is necessary."""
+    """Create a satisfied answer for which no statement is necessary."""
     return suggestion_class(
         status=SuggestionAnswerStatus.SATISFIED,
         state=SuggestionValueState.ABSENT,
@@ -100,7 +100,7 @@ def _refused(
     honoured: Any = (),
     reasons: Any = None,
 ) -> Any:
-    """Build an absent refusal whose alternatives are partition operations.
+    """Create an absent refusal whose alternatives are partition operations.
 
     A refusal has no ``reason`` field: the explanation belongs to the property
     reports, and the alternatives are the operations the caller can ask for
@@ -136,7 +136,7 @@ def _unspellable(
 
 
 class PostgresPartitionSuggestionBase:
-    """Shared plan/strategy readers and statement builders for partition answers.
+    """Shared plan/strategy readers and statement creators for partition answers.
 
     The base adds no protocol method of its own: each operation's method lives
     in its own module and returns that operation's core value class. ``add``
@@ -216,7 +216,7 @@ class PostgresPartitionSuggestionBase:
         ``PARTITION BY <method> (<keys>)``. Anything below the clause (how many
         child partitions, their bounds) is declared by its own statements.
 
-        Returns ``None`` when there is no clause to build: a strategy outside
+        Returns ``None`` when there is no clause to create: a strategy outside
         RANGE/LIST/HASH (PostgreSQL has no other nested ``PARTITION BY``) or an
         empty key list. A caller that was asked for a nested partition must then
         refuse explicitly rather than fake a clause.
@@ -255,7 +255,7 @@ class PostgresPartitionSuggestionBase:
         return clause_types[word](self, [Column(self, name) for name in columns])
 
     def _suggestion_child_clause(self, spec: Any) -> Any:
-        """Build the child-level PARTITION BY clause of a branch, when present."""
+        """Create the child-level PARTITION BY clause of a branch, when present."""
         if not isinstance(spec, PartitionSpec):
             return None
         return self._partition_clause(spec.child_method, spec.child_columns or ())

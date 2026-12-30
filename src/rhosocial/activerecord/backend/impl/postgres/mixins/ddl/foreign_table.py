@@ -50,9 +50,9 @@ class PostgresForeignTableMixin:
     def _format_foreign_table_ref(
         self, schema: Optional[str], name: str
     ) -> str:
-        """Render the foreign table a FOREIGN TABLE statement names.
+        """Format the foreign table a FOREIGN TABLE statement names.
 
-        The name is a :class:`ForeignTable` schema object rendered by the
+        The name is a :class:`ForeignTable` schema object formatted by the
         dialect, so the qualification and quoting follow the shared rules
         instead of a second copy of them.
         """

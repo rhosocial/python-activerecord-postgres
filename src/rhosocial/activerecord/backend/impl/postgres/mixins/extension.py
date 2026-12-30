@@ -177,7 +177,7 @@ class PostgresExtensionMixin:
             "features": {
                 "hints": {"min_version": "1.3"},
                 # Measured from upstream release notes (1.4.0 added Memoize,
-                # 1.8.0 added DisableIndex) and pg-ts18: PG 18.7 + 1.8.1 renders
+                # 1.8.0 added DisableIndex) and pg-ts18: PG 18.7 + 1.8.1 formats
                 # both; the gates track phrases that take effect, not doc rows.
                 "memoize": {"min_version": "1.4"},
                 "disable_index": {"min_version": "1.8"},
@@ -907,7 +907,7 @@ class PostgresExtensionMixin:
         if expr.if_not_exists:
             parts.append("IF NOT EXISTS")
 
-        # The name's quoting was decided where the name arrived; render it.
+        # The name's quoting was decided where the name arrived; format it.
         name = f'"{expr.name}"' if expr.name_need_quote else expr.name
         parts.append(name)
 
@@ -938,7 +938,7 @@ class PostgresExtensionMixin:
         if expr.if_exists:
             parts.append("IF EXISTS")
 
-        # The name's quoting was decided where the name arrived; render it.
+        # The name's quoting was decided where the name arrived; format it.
         name = f'"{expr.name}"' if expr.name_need_quote else expr.name
         parts.append(name)
 

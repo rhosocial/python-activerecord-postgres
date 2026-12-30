@@ -27,7 +27,7 @@ class PostgresCollationMixin:
         The only option any backend reads is the schema qualifier, and core's
         ``CollateFunction`` declares it as ``schema`` -- there is no options bag
         to inspect. Reading one that never existed is what made every COLLATE
-        render raise ``AttributeError``.
+        format raise ``AttributeError``.
         """
         from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
         from ..collation import validate_postgres_collation_name

@@ -22,7 +22,7 @@ _DEFAULT_CONCATENATION_REQUEST = StringConcatenationRequest()
 
 
 class PostgresCreateTableLayoutSuggestionMixin:
-    """PostgreSQL renders indexes and comments as standalone statements."""
+    """PostgreSQL formats indexes and comments as standalone statements."""
 
     def suggest_create_table_layout(
         self, request: CreateTableLayoutRequest = _DEFAULT_LAYOUT_REQUEST
@@ -75,7 +75,7 @@ class PostgresStringConcatenationSuggestionMixin:
 
     The ``concat`` function is also in its catalogue, so a caller that prefers
     the function spelling gets it by name; the operator is the default because
-    it is the one the expression layer renders for a plain concatenation.
+    it is the one the expression layer formats for a plain concatenation.
     """
 
     def suggest_string_concatenation(

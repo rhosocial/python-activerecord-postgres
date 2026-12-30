@@ -41,7 +41,7 @@ class PostgresExpressionMixin:
         """PostgreSQL named notation writes ``argname => value``.
 
         The feature is opt-in per dialect (the shared default is ``None``); this
-        is PostgreSQL's answer, so a named argument renders here and a dialect
+        is PostgreSQL's answer, so a named argument formats here and a dialect
         that does not answer refuses the node instead.
         """
         return "=>"
@@ -53,7 +53,7 @@ class PostgresExpressionMixin:
         PostgreSQL-specific expr::type syntax. This method uses the more
         concise :: syntax which is idiomatic in PostgreSQL.
 
-        ``expr.expression`` renders through its own ``to_sql()``; the cast
+        ``expr.expression`` formats through its own ``to_sql()``; the cast
         target is the node's ``target_type`` construction parameter.
 
         Args:
@@ -74,7 +74,7 @@ class PostgresExpressionMixin:
         """
         expr.validate_target_type()
         expr_sql, params = expr.expression.to_sql()
-        # The target is an expression, so it renders itself and this
+        # The target is an expression, so it formats itself and this
         # concatenates. Interpolating it would have produced
         # `col::IntegerType()` instead of `col::INTEGER`.
         type_sql, _ = expr.target_type.to_sql()
@@ -125,7 +125,7 @@ class PostgresExpressionMixin:
         The check is a class test, not a missing-attribute probe: core's node
         has no ``relation`` at all, and asking for one anyway is exactly the
         reflection rule 9.8 forbids. Anything that is not this backend's
-        qualified form renders the bare asterisk.
+        qualified form formats the bare asterisk.
 
         Args:
             expr: :class:`~...expression.value_types.wildcard.PostgresRowCountWildcard`.
@@ -198,9 +198,9 @@ class PostgresExpressionMixin:
             "PostgresLtreeValue",
         ],
     ) -> Tuple[str, tuple]:
-        """Render a call, including PostgreSQL's typed value wrappers.
+        """Format a call, including PostgreSQL's typed value wrappers.
 
-        The four value nodes declare this same formatter but render the call
+        The four value nodes declare this same formatter but format the call
         they wrap through their own ``to_sql()``, so the annotation names both
         the call and the wrappers instead of a bare ``BaseExpression``. Every
         ordinary call still goes through core's implementation below it.

@@ -63,7 +63,7 @@ class PostgresCitextColumnExpression(BaseExpression):
 
 
 class PostgresDropTypeNameExpression(BaseExpression):
-    """DROP TYPE addressed by name; both schema spellings stay raw until rendering."""
+    """DROP TYPE addressed by name; both schema spellings stay raw until formatting."""
 
     def __init__(
         self, dialect, name, schema=None, schema_name=None,

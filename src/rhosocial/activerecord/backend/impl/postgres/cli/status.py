@@ -294,7 +294,7 @@ def _display_status_rich(status: ServerOverview, verbose: int = 0):
 
     # The PostgreSQL-only families: declared fields on PostgreSQL's overview,
     # absent from core's. A caller may still attach them to a core overview
-    # (the offline tests build one), so read the instance namespace then.
+    # (the offline tests create one), so read the instance namespace then.
     wal = replication = archive = security = None
     if isinstance(status, PostgreSQLServerOverview):
         wal = status.wal

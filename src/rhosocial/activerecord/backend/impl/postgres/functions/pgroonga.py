@@ -292,7 +292,7 @@ def pgroonga_condition(
     match_columns: Optional[Sequence[Any]] = None,
     fuzzy_max_distance: Any = None,
 ) -> FunctionCall:
-    """Build a PGroonga condition object for query-language matching.
+    """Create a PGroonga condition object for query-language matching.
 
     ``pgroonga_condition`` accepts named parameters on the server, and each
     optional one is stated here as a named argument so the parameter name is an

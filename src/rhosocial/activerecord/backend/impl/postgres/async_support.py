@@ -15,7 +15,7 @@ rather not memorize it: construct the loop psycopg's async needs, and run
 coroutines on it.
 
 Why the loop is constructed rather than asked of the policy: the only
-supported way to obtain one on Windows is to build it, and
+supported way to obtain one on Windows is to create it, and
 ``asyncio.run(..., loop_factory=...)`` is 3.13+, while this backend still
 supports 3.8. One explicit construction serves every supported version.
 Why no policy switch: swapping the platform policy is a global side effect,

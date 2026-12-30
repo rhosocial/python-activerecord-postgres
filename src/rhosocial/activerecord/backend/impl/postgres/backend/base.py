@@ -257,7 +257,7 @@ class PostgresBackendMixin(
 
     def create_expression(self, expression_str: str):
         """Create an expression object for raw SQL expressions."""
-        # Caller-supplied escape hatch: library code must build typed nodes.
+        # Caller-supplied escape hatch: library code must create typed nodes.
         from rhosocial.activerecord.backend.expression.operators import RawSQL
 
         return RawSQL(self.dialect, expression_str)

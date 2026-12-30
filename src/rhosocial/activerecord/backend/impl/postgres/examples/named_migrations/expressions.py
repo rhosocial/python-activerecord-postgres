@@ -3,7 +3,7 @@
 DDL named expression functions for PostgreSQL migration examples.
 
 Each function receives a *dialect* and returns a DDL expression object.
-These are the building blocks used by NamedMigration up()/down() methods.
+These are the pieces used by NamedMigration up()/down() methods.
 """
 
 from rhosocial.activerecord.backend.expression.objects import Table
@@ -25,7 +25,7 @@ def _character_varying(dialect, length: int = 255) -> VarCharType:
     SQL:2016 defines ``VARCHAR`` as the abbreviation of ``CHARACTER VARYING``, so
     the two are one type written two ways — the core ``VarCharType`` with its
     ``character varying`` spelling, not a PostgreSQL-only class. Drop the
-    ``spelling=`` argument for plain ``VARCHAR(length)``; both render, and both
+    ``spelling=`` argument for plain ``VARCHAR(length)``; both format, and both
     compare as the same concept with the same length.
     """
     return VarCharType(dialect, length=length, spelling="character varying")

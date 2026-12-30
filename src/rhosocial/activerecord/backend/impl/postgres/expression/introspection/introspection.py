@@ -62,7 +62,7 @@ class PostgresMaterializedViewListQueryStatement(ViewListQueryStatement):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_materialized_view_list_query_statement"
 
 
@@ -90,7 +90,7 @@ class PostgresMaterializedViewInfoQueryStatement(ViewInfoQueryStatement):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_materialized_view_info_query_statement"
 
 
@@ -126,7 +126,7 @@ class PostgresSequenceListQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_sequence_list_query_statement"
 
 
@@ -159,7 +159,7 @@ class PostgresSequenceInfoQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_sequence_info_query_statement"
 
 
@@ -204,7 +204,7 @@ class PostgresPartitionListQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_partition_list_query_statement"
 
 
@@ -237,7 +237,7 @@ class PostgresTableStateQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_table_state_query_statement"
 
 
@@ -268,7 +268,7 @@ class PostgresIndexStateQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_index_state_query_statement"
 
 
@@ -299,7 +299,7 @@ class PostgresConstraintStateQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_constraint_state_query_statement"
 
 
@@ -328,7 +328,7 @@ class PostgresSequenceStateQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_sequence_state_query_statement"
 
 
@@ -350,7 +350,7 @@ class PostgresSchemaListQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_schema_list_query_statement"
 
 
@@ -379,7 +379,7 @@ class PostgresRoutineListQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_routine_list_query_statement"
 
 
@@ -408,7 +408,7 @@ class PostgresTypeListQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_type_list_query_statement"
 
 
@@ -437,7 +437,7 @@ class PostgresOperatorListQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_operator_list_query_statement"
 
 
@@ -467,7 +467,7 @@ class PostgresOperatorClassListQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_operator_class_list_query_statement"
 
 
@@ -497,7 +497,7 @@ class PostgresOperatorFamilyListQueryStatement(IntrospectionExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_operator_family_list_query_statement"
 
 
@@ -534,7 +534,7 @@ class PostgresDatabaseSizeQueryStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_database_size_query_statement"
 
 
@@ -576,5 +576,5 @@ class PostgresTableStorageQueryStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_table_storage_query_statement"

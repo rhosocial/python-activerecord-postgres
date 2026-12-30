@@ -3,7 +3,7 @@
 
 ``rhosocial.activerecord.backend.cli.partition`` owns the four shared verbs
 (``status`` / ``list`` / ``plan`` / ``apply``), the operation vocabulary, the
-rendering and the exit codes. This module supplies what only PostgreSQL knows:
+formatting and the exit codes. This module supplies what only PostgreSQL knows:
 its connection flags, backend factory, table resolver and the factories that
 turn command-line text into the nodes the suggestion layer reads.
 
@@ -65,7 +65,7 @@ def _parse_bound(text: str) -> Any:
     """Read one bound value: a keyword, a date, a number, or a literal word.
 
     RANGE keywords (``MINVALUE`` / ``MAXVALUE``) stay words so the PostgreSQL
-    value node can render them as keywords. An ISO date stays a ``date`` and a
+    value node can format them as keywords. An ISO date stays a ``date`` and a
     datetime a ``datetime``, because retention compares the bound with a cutoff
     and ``PostgresPartitionValue`` formats each type itself. Everything else is
     an ``int``, a ``Decimal`` when numeric, or the original string.

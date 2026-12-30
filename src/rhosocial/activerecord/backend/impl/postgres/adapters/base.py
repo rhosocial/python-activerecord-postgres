@@ -142,7 +142,7 @@ class PostgresJSONBAdapter(BaseSQLTypeAdapter):
         return json.dumps(value, default=self.default)
 
     def _wrap(self, value: Any) -> Jsonb:
-        """Build the psycopg wrapper, wiring ``default`` into the dumper."""
+        """Create the psycopg wrapper, wiring ``default`` into the dumper."""
         if self.default is None:
             # Keep psycopg's default dumps function untouched.
             return Jsonb(value)

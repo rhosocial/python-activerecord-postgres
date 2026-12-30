@@ -129,11 +129,11 @@ class PostgresDomainMixin(DomainMixin):
         self,
         expr: CreateDomainStatement,
     ) -> Tuple[str, tuple]:
-        """Render ``CREATE DOMAIN``, with the PostgreSQL-only options.
+        """Format ``CREATE DOMAIN``, with the PostgreSQL-only options.
 
         Raises:
             TypeError: ``expr.domain`` is not a :class:`Domain`. Another object
-                kind would have had its own name rendered as the domain's.
+                kind would have had its own name formatted as the domain's.
         """
         if not isinstance(expr.domain, Domain):
             raise TypeError(
@@ -160,8 +160,8 @@ class PostgresDomainMixin(DomainMixin):
             if not self.supports_domain_collation():
                 raise UnsupportedFeatureError(self.name, "DOMAIN COLLATE")
             # The collation's schema/name were read where the value arrived
-            # (``CreateDomainStatement`` builds the carrier at construction);
-            # rendering only quotes what the carrier already holds.
+            # (``CreateDomainStatement`` creates the carrier at construction);
+            # formatting only quotes what the carrier already holds.
             collation_sql, _ = expr.collation_identifier.to_sql()
             parts.append(f"COLLATE {collation_sql}")
         if expr.default is not None:
@@ -222,7 +222,7 @@ class PostgresDomainMixin(DomainMixin):
         self,
         expr: AlterDomainStatement,
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER DOMAIN``.
+        """Format ``ALTER DOMAIN``.
 
         Raises:
             TypeError: ``expr.domain`` is not a :class:`Domain`.
@@ -261,7 +261,7 @@ class PostgresDomainMixin(DomainMixin):
         self,
         expr: DropDomainStatement,
     ) -> Tuple[str, tuple]:
-        """Render ``DROP DOMAIN``, with the PostgreSQL-only options.
+        """Format ``DROP DOMAIN``, with the PostgreSQL-only options.
 
         Raises:
             TypeError: ``expr.domain`` is not a :class:`Domain`.

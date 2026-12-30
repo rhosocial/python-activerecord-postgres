@@ -205,9 +205,9 @@ class PostgresNetworkValue(
 
     @property
     def format_method(self) -> str:
-        """Render through the wrapped call.
+        """Format through the wrapped call.
 
-        The wrapper adds operations, not syntax: every one of these renders
+        The wrapper adds operations, not syntax: every one of these formats
         exactly the FunctionCall it holds, so it needs no dialect method of its
         own and cannot drift from the SQL the function module produces.
         """
@@ -221,7 +221,7 @@ class PostgresNetworkValue(
     def args(self):
         """The wrapped call's arguments, so a factory can take this node.
 
-        The function factories build a FunctionCall from whatever they are
+        The function factories create a FunctionCall from whatever they are
         given, and they accept a Column, a Parameter or another expression. This
         wrapper is neither of those, so without this the second operation in a
         chain -- ``col.network().masklen()`` -- would have nothing to pass on.
@@ -229,7 +229,7 @@ class PostgresNetworkValue(
         return self.call.args
 
     def to_sql(self):
-        """Render the wrapped call."""
+        """Format the wrapped call."""
         return self.call.to_sql()
 
     def _network_op(self, factory: _F, *args) -> _T:
@@ -325,9 +325,9 @@ class PostgresRangeValue(
 
     @property
     def format_method(self) -> str:
-        """Render through the wrapped call.
+        """Format through the wrapped call.
 
-        The wrapper adds operations, not syntax: every one of these renders
+        The wrapper adds operations, not syntax: every one of these formats
         exactly the FunctionCall it holds, so it needs no dialect method of its
         own and cannot drift from the SQL the function module produces.
         """
@@ -337,7 +337,7 @@ class PostgresRangeValue(
     def args(self):
         """The wrapped call's arguments, so a factory can take this node.
 
-        The function factories build a FunctionCall from whatever they are
+        The function factories create a FunctionCall from whatever they are
         given, and they accept a Column, a Parameter or another expression. This
         wrapper is neither of those, so without this the second operation in a
         chain -- ``col.network().masklen()`` -- would have nothing to pass on.
@@ -345,7 +345,7 @@ class PostgresRangeValue(
         return self.call.args
 
     def to_sql(self):
-        """Render the wrapped call."""
+        """Format the wrapped call."""
         return self.call.to_sql()
 
     def _range_op(self, factory: _F, *args) -> _T:
@@ -453,9 +453,9 @@ class PostgresHstoreValue(
 
     @property
     def format_method(self) -> str:
-        """Render through the wrapped call.
+        """Format through the wrapped call.
 
-        The wrapper adds operations, not syntax: every one of these renders
+        The wrapper adds operations, not syntax: every one of these formats
         exactly the FunctionCall it holds, so it needs no dialect method of its
         own and cannot drift from the SQL the function module produces.
         """
@@ -469,7 +469,7 @@ class PostgresHstoreValue(
     def args(self):
         """The wrapped call's arguments, so a factory can take this node.
 
-        The function factories build a FunctionCall from whatever they are
+        The function factories create a FunctionCall from whatever they are
         given, and they accept a Column, a Parameter or another expression. This
         wrapper is neither of those, so without this the second operation in a
         chain -- ``col.network().masklen()`` -- would have nothing to pass on.
@@ -477,7 +477,7 @@ class PostgresHstoreValue(
         return self.call.args
 
     def to_sql(self):
-        """Render the wrapped call."""
+        """Format the wrapped call."""
         return self.call.to_sql()
 
     def _hstore_op(self, factory: _F, *args) -> _T:
@@ -551,9 +551,9 @@ class PostgresLtreeValue(
 
     @property
     def format_method(self) -> str:
-        """Render through the wrapped call.
+        """Format through the wrapped call.
 
-        The wrapper adds operations, not syntax: every one of these renders
+        The wrapper adds operations, not syntax: every one of these formats
         exactly the FunctionCall it holds, so it needs no dialect method of its
         own and cannot drift from the SQL the function module produces.
         """
@@ -567,7 +567,7 @@ class PostgresLtreeValue(
     def args(self):
         """The wrapped call's arguments, so a factory can take this node.
 
-        The function factories build a FunctionCall from whatever they are
+        The function factories create a FunctionCall from whatever they are
         given, and they accept a Column, a Parameter or another expression. This
         wrapper is neither of those, so without this the second operation in a
         chain -- ``col.network().masklen()`` -- would have nothing to pass on.
@@ -575,7 +575,7 @@ class PostgresLtreeValue(
         return self.call.args
 
     def to_sql(self):
-        """Render the wrapped call."""
+        """Format the wrapped call."""
         return self.call.to_sql()
 
     def _ltree_op(self, factory: _F, *args) -> _T:
@@ -673,7 +673,7 @@ def value_expression_for(data_type, dialect):
 
     Args:
         data_type: The :class:`DataType` the column holds.
-        dialect: The dialect that will render the column.
+        dialect: The dialect that will format the column.
 
     Returns:
         A value expression carrying the type's operations, or ``None`` when

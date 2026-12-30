@@ -54,17 +54,17 @@ class PostgresTruncateMixin:
     def format_truncate_statement(self, expr: "TruncateStatement") -> Tuple[str, tuple]:
         """Format TRUNCATE statement for PostgreSQL.
 
-        - ``expr.table`` — the table being truncated, which renders its own
+        - ``expr.table`` — the table being truncated, which formats its own
           name and namespace.
         - ``expr.restart_identity`` / ``expr.continue_identity`` — add
           ``RESTART IDENTITY`` / ``CONTINUE IDENTITY`` (PG 8.4+); neither set
-          renders neither token.
+          formats neither token.
         - ``expr.cascade`` / ``expr.restrict`` — add ``CASCADE`` /
-          ``RESTRICT``; neither set renders neither token.
+          ``RESTRICT``; neither set formats neither token.
 
         Raises:
             TypeError: ``expr.table`` is not a :class:`Table`. Another object kind
-                would have had its own name rendered as the table's.
+                would have had its own name formatted as the table's.
             UnsupportedFeatureError: If TRUNCATE itself is not supported by this
                 version, or if the requested identity continuation or
                 dependent-object behavior is not supported by this version.

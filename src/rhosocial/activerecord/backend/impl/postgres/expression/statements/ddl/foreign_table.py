@@ -57,7 +57,7 @@ class PostgresCreateForeignTableStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_create_foreign_table_statement"
 
 
@@ -92,5 +92,5 @@ class PostgresDropForeignTableStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_drop_foreign_table_statement"

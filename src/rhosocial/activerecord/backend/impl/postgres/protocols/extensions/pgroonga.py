@@ -82,5 +82,5 @@ class PostgresPgRoongaSupport(Protocol):
         include: Optional[List[str]] = None,
         tablespace: Optional[str] = None,
     ) -> Any:
-        """Build a ``CREATE INDEX ... USING pgroonga`` expression."""
+        """Create a ``CREATE INDEX ... USING pgroonga`` expression."""
         ...

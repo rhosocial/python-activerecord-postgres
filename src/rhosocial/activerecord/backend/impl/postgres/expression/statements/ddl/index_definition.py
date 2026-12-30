@@ -11,7 +11,7 @@ PostgreSQL adds index options with no generic equivalent:
 
 They live on ``PostgresCreateIndexExpression`` (standalone ``CREATE INDEX``)
 and ``PostgresIndexDefinition`` (inline table index definition), both deriving
-their generic core counterparts, and are rendered by the PostgreSQL
+their generic core counterparts, and are formatted by the PostgreSQL
 ``PostgresIndexMixin`` overrides.
 """
 

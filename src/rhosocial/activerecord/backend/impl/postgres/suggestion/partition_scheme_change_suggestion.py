@@ -8,7 +8,7 @@ statement at all.
 
 None of the three scheme transitions yields a safe, standalone executable
 statement here. Adopting a scheme would only produce the ``PARTITION BY`` clause
-from ``build`` -- a CREATE TABLE fragment, not a statement that could be
+from ``create`` -- a CREATE TABLE fragment, not a statement that could be
 appended to an executable chain. Abandoning a scheme would produce the
 ``DROP TABLE`` from ``table_drop``, which destroys the table's data. Switching
 between two schemes is a rebuild and PostgreSQL cannot ALTER a parent's scheme

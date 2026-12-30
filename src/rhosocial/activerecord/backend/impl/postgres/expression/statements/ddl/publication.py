@@ -60,7 +60,7 @@ class PostgresCreatePublicationStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_create_publication_statement"
 
 
@@ -89,7 +89,7 @@ class PostgresDropPublicationStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_drop_publication_statement"
 
 
@@ -120,7 +120,7 @@ class PostgresCreateSubscriptionStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_create_subscription_statement"
 
 
@@ -148,5 +148,5 @@ class PostgresDropSubscriptionStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_drop_subscription_statement"

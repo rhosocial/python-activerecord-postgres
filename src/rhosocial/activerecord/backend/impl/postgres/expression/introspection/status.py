@@ -70,7 +70,7 @@ class PostgresSettingsQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_settings_query"
 
 
@@ -82,7 +82,7 @@ class PostgresActivityCountQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_activity_count_query"
 
 
@@ -94,7 +94,7 @@ class PostgresDatabaseListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_database_list_query"
 
 
@@ -106,7 +106,7 @@ class PostgresSchemaStatsQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_schema_stats_query"
 
 
@@ -118,7 +118,7 @@ class PostgresCurrentDatabaseQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_current_database_query"
 
 
@@ -130,7 +130,7 @@ class PostgresRoleListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_role_list_query"
 
 
@@ -157,7 +157,7 @@ class PostgresCurrentUserQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_current_user_query"
 
 
@@ -169,7 +169,7 @@ class PostgresCurrentSchemaQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_current_schema_query"
 
 
@@ -184,7 +184,7 @@ class PostgresClientAddressQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_client_address_query"
 
 
@@ -200,7 +200,7 @@ class PostgresSslSessionQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_ssl_session_query"
 
 
@@ -217,7 +217,7 @@ class PostgresWalPositionQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_wal_position_query"
 
 
@@ -229,7 +229,7 @@ class PostgresWalFileCountQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_wal_file_count_query"
 
 
@@ -245,7 +245,7 @@ class PostgresCheckpointCountQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_checkpoint_count_query"
 
 
@@ -257,7 +257,7 @@ class PostgresCheckpointLsnQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_checkpoint_lsn_query"
 
 
@@ -269,7 +269,7 @@ class PostgresRecoveryStateQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_recovery_state_query"
 
 
@@ -281,7 +281,7 @@ class PostgresReplicationSlotCountQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_replication_slot_count_query"
 
 
@@ -293,7 +293,7 @@ class PostgresActiveReplicationCountQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_active_replication_count_query"
 
 
@@ -305,7 +305,7 @@ class PostgresReplicationLagQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_replication_lag_query"
 
 
@@ -317,7 +317,7 @@ class PostgresArchiveStatsQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_archive_stats_query"
 
 
@@ -329,5 +329,5 @@ class PostgresExtensionListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_extension_list_query"

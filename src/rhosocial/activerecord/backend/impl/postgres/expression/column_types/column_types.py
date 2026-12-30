@@ -102,7 +102,7 @@ _CAPABILITY_SWITCHES = {
 def _require(dialect, switch: str) -> None:
     """Fail loudly, and by name, when the server does not answer a capability.
 
-    A column method must never render an operator the server has no switch
+    A column method must never format an operator the server has no switch
     for: that would produce SQL which fails on the first query, with the error
     pointing at the column instead of at the missing capability.
     """
@@ -227,7 +227,7 @@ class PostgresPgvectorColumn(VectorColumn):
     Concrete classes set :attr:`_kind`; the factories then produce operands
     and casts of that family. Every operation is gated on the extension
     capability that introduced it, so an older server refuses by name rather
-    than rendering SQL it cannot execute.
+    than formatting SQL it cannot execute.
     """
 
     _kind = "vector"
@@ -623,7 +623,7 @@ class PostgresTextSearchColumn(ColumnBase):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this column."""
+        """The dialect formatting method that formats this column."""
         return "format_column"
 
 
@@ -636,7 +636,7 @@ class PostgresJsonPathColumn(ColumnBase):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this column."""
+        """The dialect formatting method that formats this column."""
         return "format_column"
 
 
@@ -665,7 +665,7 @@ class PostgresHstoreColumn(ColumnBase):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this column."""
+        """The dialect formatting method that formats this column."""
         return "format_column"
 
 
@@ -707,7 +707,7 @@ class PostgresLsnColumn(ColumnBase):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this column."""
+        """The dialect formatting method that formats this column."""
         return "format_column"
 
 

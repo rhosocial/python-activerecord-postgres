@@ -68,8 +68,8 @@ class PostgresTransactionMixin:
         expr = BeginTransactionStatement(
             self._backend.dialect,
             isolation_level=self._isolation_level,
-            # READ WRITE is PostgreSQL's default and was never rendered
-            # before, so it stays unset: the mode field can only render what
+            # READ WRITE is PostgreSQL's default and was never formatted
+            # before, so it stays unset: the mode field can only format what
             # the caller asked for.
             mode=(
                 self._transaction_mode
@@ -81,7 +81,7 @@ class PostgresTransactionMixin:
         )
 
         # [NOT] DEFERRABLE is an independent transaction mode in the grammar;
-        # it is rendered whenever the caller requested it, not only alongside
+        # it is formatted whenever the caller requested it, not only alongside
         # SERIALIZABLE (``BEGIN DEFERRABLE`` alone is accepted by PostgreSQL).
         return expr.to_sql()
 
@@ -90,7 +90,7 @@ class PostgresTransactionMixin:
 
         ``[NOT] DEFERRABLE`` is an independent transaction mode: ``True``
         requests ``DEFERRABLE``, ``False`` requests ``NOT DEFERRABLE``, and
-        leaving it unset renders neither.
+        leaving it unset formats neither.
 
         Args:
             deferrable: Whether constraints should be deferrable

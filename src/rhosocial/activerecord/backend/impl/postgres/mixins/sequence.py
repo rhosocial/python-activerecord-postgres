@@ -8,7 +8,7 @@ takes ``IF NOT EXISTS``, ``INCREMENT BY``, ``MINVALUE``, ``MAXVALUE``,
 ``ORDER``, which is Oracle/SQL Server syntax and is absent from the synopsis.
 The probes below restate that, so the core formatters -- which consult
 :meth:`supports_sequence` first and each option probe before its clause -- can
-render everything the server accepts and refuse only ``ORDER``.
+format everything the server accepts and refuse only ``ORDER``.
 
 These probes mirror
 :class:`~...protocols.sequence.PostgresSequenceSupport`. The protocol and this
@@ -38,7 +38,7 @@ class PostgresSequenceMixin:
     ``[ CACHE cache ]`` with a positive minimum, so the uncached form is
     ``CACHE 1``; ``NO CACHE`` is a syntax error (measured on PostgreSQL 16,
     ``syntax error at or near "CACHE"``). The formatters below therefore refuse
-    ``no_cache=True`` by name rather than render a token the server rejects --
+    ``no_cache=True`` by name rather than format a token the server rejects --
     the same fail-closed rule the core formatters apply to options whose probe
     is False, applied here to the one spelling of an option whose probe is True.
     """
@@ -156,11 +156,11 @@ class PostgresSequenceMixin:
         )
 
     def format_create_sequence_statement(self, expr: "CreateSequenceStatement") -> Tuple[str, tuple]:
-        """Render ``CREATE SEQUENCE``, refusing the unspellable negative.
+        """Format ``CREATE SEQUENCE``, refusing the unspellable negative.
 
         Delegates to the core formatter for everything else so the option
         gating and ordering stay in one place. ``no_cache`` is the one spelling
-        PostgreSQL's synopsis lacks; it is refused by name rather than rendered.
+        PostgreSQL's synopsis lacks; it is refused by name rather than formatted.
         """
         self.validate_sequence_gate(expr)
 
@@ -170,7 +170,7 @@ class PostgresSequenceMixin:
         return super().format_create_sequence_statement(expr)
 
     def format_alter_sequence_statement(self, expr: "AlterSequenceStatement") -> Tuple[str, tuple]:
-        """Render ``ALTER SEQUENCE``, refusing the unspellable negative.
+        """Format ``ALTER SEQUENCE``, refusing the unspellable negative.
 
         See :meth:`format_create_sequence_statement`.
         """

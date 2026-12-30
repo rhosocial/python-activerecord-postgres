@@ -40,7 +40,7 @@ class PostgresEnumTypeExistsQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_enum_type_exists_query"
 
 
@@ -59,5 +59,5 @@ class PostgresEnumTypeValuesQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_postgres_enum_type_values_query"

@@ -235,7 +235,7 @@ def create_default_partition(
     There is no ``FOR VALUES`` clause, so the child gets no bounds -- only the
     parent's strategy, which PostgreSQL requires to be RANGE or LIST (a HASH
     parent cannot have a DEFAULT partition). ``partition_type`` names that
-    strategy and is validated by the node; it is not rendered.
+    strategy and is validated by the node; it is not formatted.
 
     Partition naming convention: ``<parent_table>_default`` when no name is
     given.

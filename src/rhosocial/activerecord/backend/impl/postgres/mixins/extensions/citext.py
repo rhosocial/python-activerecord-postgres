@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/extensions/citext.py
-"""citext capability probe and column renderer."""
+"""citext capability probe and column formatter."""
 
 from typing import Tuple
 
@@ -16,7 +16,7 @@ class PostgresCitextMixin:
     __capability_group__ = "citext_type"
     #: No group-level master gate: the probe reports whether the extension is
     #: installed on the connected server, while the formatter can spell the
-    #: column on any PostgreSQL. Installation state must not refuse rendering.
+    #: column on any PostgreSQL. Installation state must not refuse formatting.
     __capability_gate__ = False
 
     def validate_citext_type_gate(self, expr: object) -> bool:

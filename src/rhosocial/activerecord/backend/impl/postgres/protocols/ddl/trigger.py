@@ -110,7 +110,7 @@ class PostgresTriggerSupport(
     def format_postgres_create_trigger_statement(self, expr: "PostgresCreateTriggerStatement") -> Tuple[str, tuple]:
         """Format ``CREATE [ OR REPLACE ] TRIGGER ... EXECUTE FUNCTION fn(args)``.
 
-        Renders the two clauses core's node cannot carry: ``OR REPLACE``
+        Formats the two clauses core's node cannot carry: ``OR REPLACE``
         (PostgreSQL 14+) and the trigger function's literal arguments.
         """
         ...

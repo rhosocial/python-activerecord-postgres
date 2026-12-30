@@ -283,7 +283,7 @@ def parse_postgres_version(text: str) -> Optional[Tuple[int, int, int]]:
     is reproduced faithfully: the patch is the first digit run after a
     non-digit run that follows the minor (or the major, when there is no
     minor), so ``PostgreSQL 9.6.24 on x86_64`` answers ``24``.  Reading it as
-    the last run instead would answer ``64`` -- the x86_64 build tag -- which
+    the last run instead would answer ``64`` -- the x86_64 architecture tag -- which
     no caller has ever seen.  The purpose of this helper is to change how the
     answer is read, not what it says.
     """

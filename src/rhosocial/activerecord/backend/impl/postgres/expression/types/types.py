@@ -57,7 +57,7 @@ class PostgresSmallSerialType(SmallIntType):
     # default over a sequence, not a property of how the bytes are stored, and
     # this derives from the integer concept only for its width. Declared empty
     # so it does not inherit ``unsigned`` from that concept -- which PostgreSQL
-    # has no way to render anyway, so the field could only ever be a claim the
+    # has no way to format anyway, so the field could only ever be a claim the
     # backend cannot honour.
     PARAMETERS = ()
 
@@ -76,7 +76,7 @@ class PostgresSerialType(IntegerType):
     # default over a sequence, not a property of how the bytes are stored, and
     # this derives from the integer concept only for its width. Declared empty
     # so it does not inherit ``unsigned`` from that concept -- which PostgreSQL
-    # has no way to render anyway, so the field could only ever be a claim the
+    # has no way to format anyway, so the field could only ever be a claim the
     # backend cannot honour.
     PARAMETERS = ()
 
@@ -94,7 +94,7 @@ class PostgresBigSerialType(BigIntType):
     # default over a sequence, not a property of how the bytes are stored, and
     # this derives from the integer concept only for its width. Declared empty
     # so it does not inherit ``unsigned`` from that concept -- which PostgreSQL
-    # has no way to render anyway, so the field could only ever be a claim the
+    # has no way to format anyway, so the field could only ever be a claim the
     # backend cannot honour.
     PARAMETERS = ()
 
@@ -112,7 +112,7 @@ class PostgresEnumColumnType(EnumType):
     a named type created once by ``CREATE TYPE ... AS ENUM`` and then referred
     to by name, which is what lets two columns share one set of labels.
 
-    That difference is about **rendering**, not about what the value *is*. The
+    That difference is about **formatting**, not about what the value *is*. The
     value is an enum either way, so this derives from the core ``EnumType`` and
     ``isinstance(col.data_type, EnumType)`` is true -- which is the question a
     caller asking "is this column an enum?" is actually asking. What PostgreSQL
@@ -129,7 +129,7 @@ class PostgresEnumColumnType(EnumType):
     into that machinery.
 
     Args:
-        dialect: The dialect that will render the type reference.
+        dialect: The dialect that will format the type reference.
         type_name: Name of the created enum type. Required -- a column cannot
             state a PostgreSQL enum without it. That requirement is why the
             dialect's ``suggest_data_types().table["enum"]`` points *here* rather
@@ -151,7 +151,8 @@ class PostgresEnumColumnType(EnumType):
     ):
         # Collect only. Whether the type has a name -- PostgreSQL refers to an
         # enum by the name given to CREATE TYPE -- is checked when SQL is asked
-        # for, so a type read back from an artifact always builds.
+        # for, so reading a type back from an artifact never fails to construct
+        # -- formatting is where the name is judged.
         super().__init__(dialect, values=values)
         self.type_name = type_name
         self.schema = schema
@@ -1147,14 +1148,14 @@ class PostgresArrayType(ArrayType):
 
     Two consequences worth stating, because they are easy to trip over:
 
-    * ``PostgresArrayType(IntegerType(), dimensions=2)`` renders
+    * ``PostgresArrayType(IntegerType(), dimensions=2)`` formats
       ``INTEGER[][]`` but is **not** equal to ``PostgresArrayType(IntegerType())``,
       and a schema diff against an introspected column will therefore report a
       difference that PostgreSQL itself does not have. Use
       ``dimensions=1`` — the only value that round-trips — when the source is
       a live database.
     * ``PostgresArrayType(IntegerType(), dimensions=2)`` and
-      ``PostgresArrayType(PostgresArrayType(IntegerType()))`` render the same
+      ``PostgresArrayType(PostgresArrayType(IntegerType()))`` format the same
       SQL and compare unequal. Both spell a two-dimensional array; the first is
       the portable spelling and the second is the nesting the standard permits.
       ``dimensions`` is the one that matches what PostgreSQL reports.

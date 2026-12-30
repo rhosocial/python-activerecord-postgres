@@ -68,9 +68,9 @@ class PostgresPartitionValue(BaseExpression):
     FOR VALUES clauses of PARTITION OF and ATTACH PARTITION statements.
 
     Value handling:
-    - ``None`` renders as ``NULL``.
-    - RANGE ``MINVALUE`` and ``MAXVALUE`` render as keywords.
-    - LIST renders those strings as quoted values.
+    - ``None`` formats as ``NULL``.
+    - RANGE ``MINVALUE`` and ``MAXVALUE`` format as keywords.
+    - LIST formats those strings as quoted values.
     - Same-dialect typed expression nodes delegate through their own
       formatters; escape nodes that cannot be replayed are rejected.
     - Other scalar values use a whitelist; arbitrary objects are rejected.
@@ -94,7 +94,7 @@ class PostgresPartitionValue(BaseExpression):
         ('42', ())
     """
 
-    #: ``None`` is a partition bound value: it renders as the SQL ``NULL``, so
+    #: ``None`` is a partition bound value: it formats as the SQL ``NULL``, so
     #: the position carries it rather than missing it.
     NULLABLE_REQUIRED = frozenset({"value"})
 
@@ -151,7 +151,7 @@ class PostgresPartitionValue(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_partition_value"
 
 
@@ -167,7 +167,7 @@ class PostgresCreatePartitionStatement(BaseExpression):
     clause at all (``sql-createtable.html``, "Creating a Default Partition"). It
     is expressed by ``is_default=True``, and ``partition_values`` may then be
     omitted; ``partition_values={"default": True}`` is the older spelling and
-    still renders, but naming both is refused, because one clause has one source.
+    still formats, but naming both is refused, because one clause has one source.
 
     Attributes:
         partition_name: Name of the partition to create.
@@ -181,7 +181,7 @@ class PostgresCreatePartitionStatement(BaseExpression):
         partition_clause: Optional child-level PARTITION BY clause.
         tablespace: Tablespace for the partition.
         if_not_exists: Add IF NOT EXISTS clause.
-        is_default: When True, render ``PARTITION OF <parent> DEFAULT``.
+        is_default: When True, format ``PARTITION OF <parent> DEFAULT``.
 
     Raises:
         TypeError: ``is_default`` is not a bool.
@@ -282,7 +282,7 @@ class PostgresCreatePartitionStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_create_partition_statement"
 
 
@@ -334,7 +334,7 @@ class PostgresDetachPartitionStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_detach_partition_statement"
 
 
@@ -393,14 +393,14 @@ class PostgresAttachPartitionStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_attach_partition_statement"
 
 
 class PostgresPartitionMetadataQueryStatement(BaseExpression):
     """PostgreSQL partition metadata query expression.
 
-    This expression builds the public metadata query used by tests and provider
+    This expression creates the public metadata query used by tests and provider
     code to inspect a partitioned parent table through PostgreSQL catalogs. It
     keeps catalog SQL construction behind the Expression-Dialect protocol
     boundary instead of embedding raw SQL in tests.
@@ -423,7 +423,7 @@ class PostgresPartitionMetadataQueryStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_partition_metadata_query_statement"
 
 
@@ -433,7 +433,7 @@ class PostgresPartitionTreeQueryStatement(BaseExpression):
     ``PostgresPartitionMetadataQueryStatement`` answers one level: the parent's
     partition key and its direct children. Nested PostgreSQL trees need the
     descendants too, and a maintenance report needs the level, the parent name,
-    the server's bound text, and a size/row estimate. This expression builds
+    the server's bound text, and a size/row estimate. This expression creates
     that recursive query; ``PostgresPartitionMixin`` owns the SQL text.
 
     Attributes:
@@ -466,5 +466,5 @@ class PostgresPartitionTreeQueryStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_partition_tree_query_statement"

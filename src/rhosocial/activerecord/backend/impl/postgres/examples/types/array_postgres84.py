@@ -91,7 +91,7 @@ if __name__ == "__main__":
     )
 
     # Note: array_length and array_to_string are helper functions that return
-    # SQL string fragments. They can be used to build raw SQL expressions:
+    # SQL string fragments. They can be used to compose raw SQL expressions:
     sql_fragment = array_length(dialect, 'scores', 1)
     print(f"array_length SQL: {sql_fragment}")
 

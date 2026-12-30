@@ -2,7 +2,7 @@
 """CREATE INDEX factory taking arbitrary arguments and returning a node.
 
 The dialect's only index formatter is ``format_create_index_statement(self, expr)``.
-Callers that used to pass scalar arguments to the dialect should build the node
+Callers that used to pass scalar arguments to the dialect should create the node
 here instead.
 """
 
@@ -30,10 +30,10 @@ def create_index_pg(
     tablespace: Optional[str] = None,
     where_clause: Optional[Any] = None,
 ) -> PostgresCreateIndexExpression:
-    """Build a ``CREATE INDEX`` expression from scalar arguments.
+    """Create a ``CREATE INDEX`` expression from scalar arguments.
 
     This is a factory, not a formatter: any argument shape is fine here because
-    the result is an expression node. Rendering stays in the one-to-one
+    the result is an expression node. Formatting stays in the one-to-one
     ``format_create_index_statement`` formatter.
 
     A string ``where_clause`` (only for caller-supplied conditions) is wrapped

@@ -1,10 +1,10 @@
 # src/rhosocial/activerecord/backend/impl/postgres/suggestion/substitute_type_suggestion.py
 """PostgreSQL's cross-backend type-substitution answers.
 
-A concept this backend cannot render is answered with the ``DataType`` class it
+A concept this backend cannot format is answered with the ``DataType`` class it
 stores instead. The three answers below are the only concepts PostgreSQL
 substitutes: byte strings have no fixed or varying spelling here, and a generic
-enum carries no name to render.
+enum carries no name to format.
 """
 
 from rhosocial.activerecord.backend.suggestion.definitions import (
@@ -29,7 +29,7 @@ class PostgresSubstituteTypeSuggestionMixin:
     ) -> SubstituteTypeSuggestion:
         """Cross-backend type-consistency suggestion map.
 
-        PostgreSQL renders every core type it supports through its own
+        PostgreSQL formats every core type it supports through its own
         ``format_data_type_<name>`` formatters -- including ``blob`` (as
         ``BYTEA``) and ``xml`` (natively). What it cannot spell, it names here:
 
@@ -45,7 +45,7 @@ class PostgresSubstituteTypeSuggestionMixin:
             PostgreSQL does have enums, but a *named* type created once by
             ``CREATE TYPE ... AS ENUM`` and referred to by name, which is what
             lets two columns share one set of labels. The generic ``EnumType``
-            carries labels and no name, so there is nothing to render. The
+            carries labels and no name, so there is nothing to format. The
             suggestion is the DataType-shaped door into that machinery -- it
             needs a ``type_name``, and constructing one without it is an error
             rather than a guess.

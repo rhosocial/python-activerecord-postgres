@@ -25,5 +25,5 @@ class PostgresBloomMixin:
         return self.check_extension_feature("bloom", "index")
 
     def bloom_access_method_sql(self) -> str:
-        """Render the bloom access-method setting (a string utility)."""
+        """Format the bloom access-method setting (a string utility)."""
         return "SET default_index_access_method = 'bloom'"

@@ -2,7 +2,7 @@
 """Fuzzy product search — GIN vs GiST trigram indexes with the right opclass.
 
 ``gin_trgm_ops`` belongs to GIN and ``gist_trgm_ops`` to GiST. The factory
-encodes that pairing in an expression node; the dialect only renders nodes.
+encodes that pairing in an expression node; the dialect only formats nodes.
 """
 
 from rhosocial.activerecord.backend.expression.types import TextType

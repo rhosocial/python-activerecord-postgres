@@ -3,7 +3,7 @@
 
 PostgreSQL can generate a UUID two ways and which one is available depends on
 the server version, not on the extension state: ``gen_random_uuid()`` is
-built in from 13.0, while ``uuid_generate_v4()`` only exists once the
+created in from 13.0, while ``uuid_generate_v4()`` only exists once the
 ``uuid-ossp`` extension has been installed on the server. The version is the
 honest gate, so this mixin overrides generation and leaves the rest to the
 core ``UUIDMixin`` table.
@@ -92,7 +92,7 @@ class PostgresUUIDMixin:
     def format_uuid_generation_expression(
         self, expr: "UUIDGenerationExpression"
     ) -> Tuple[str, Tuple]:
-        """Render the version-appropriate UUID generator.
+        """Format the version-appropriate UUID generator.
 
         Args:
             expr: The UUIDGenerationExpression node.

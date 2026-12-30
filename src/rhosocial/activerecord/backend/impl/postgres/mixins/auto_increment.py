@@ -3,7 +3,7 @@
 
 ``AUTO_INCREMENT`` is MySQL / MariaDB spelling. PostgreSQL has no such column
 marker, so this backend answers the mechanism probe ``False`` and the core
-formatter refuses the clause instead of rendering a token the server rejects.
+formatter refuses the clause instead of formatting a token the server rejects.
 
 The probe is declared explicitly, the way ``supports_sequence_order`` is:
 a ``False`` answer is a decision about the backend's grammar, and it should be

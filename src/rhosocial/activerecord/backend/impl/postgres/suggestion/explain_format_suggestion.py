@@ -11,11 +11,11 @@ JSON is the recommendation because a plan is a nested structure: the JSON form
 preserves that shape, while the TEXT form flattens it into indented lines that
 a caller has to re-parse. The dialect's per-format capability switch
 (``supports_explain_format_json``) answers True, so ``ExplainOptions.resolve``
-accepts the recommendation and renders ``FORMAT JSON``.
+accepts the recommendation and formats ``FORMAT JSON``.
 
 A caller's preference is honoured when this dialect advertises it; a strict
-preference for a format PostgreSQL cannot render is refused with the formats it
-can render as alternatives, and a lenient one downgrades to JSON while the
+preference for a format PostgreSQL cannot produce is refused with the formats
+it supports as alternatives, and a lenient one downgrades to JSON while the
 ``format`` property report records that the preference was not honoured.
 """
 

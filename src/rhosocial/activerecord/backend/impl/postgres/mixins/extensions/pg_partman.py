@@ -6,7 +6,7 @@ This module provides functionality to check pg_partman extension features
 and generate pg_partman expression SQL.
 
 All SQL generation for pg_partman operations must go through expression
-classes and dialect formatter methods. Do not build pg_partman SQL directly
+classes and dialect formatter methods. Do not create pg_partman SQL directly
 in tests or callers.
 """
 
@@ -37,7 +37,7 @@ class PostgresPgPartmanMixin:
 
     #: No group-level master gate: the probe reports whether the extension is
     #: installed on the connected server, while the formatter can spell the
-    #: statements on any PostgreSQL. Installation state must not refuse rendering.
+    #: statements on any PostgreSQL. Installation state must not refuse formatting.
     __capability_gate__ = False
 
     def validate_pg_partman_gate(self, expr: object) -> bool:
@@ -77,7 +77,7 @@ class PostgresPgPartmanMixin:
     ) -> tuple:
         """Format pg_partman create_parent() expression.
 
-        Builds a SELECT statement that calls pg_partman's create_parent
+        Creates a SELECT statement that calls pg_partman's create_parent
         function with named parameters. All core parameters (parent_table,
         control, interval, type, premake) are always included. Optional
         parameters (start_partition, primary_key, default_table,
@@ -142,7 +142,7 @@ class PostgresPgPartmanMixin:
     ) -> tuple:
         """Format pg_partman run_maintenance() expression.
 
-        Builds a SELECT statement that calls pg_partman's run_maintenance
+        Creates a SELECT statement that calls pg_partman's run_maintenance
         function. If a parent_table is specified, the maintenance is scoped
         to that table; otherwise it runs globally.
 
@@ -170,7 +170,7 @@ class PostgresPgPartmanMixin:
     ) -> tuple:
         """Format pg_partman part_config update expression.
 
-        Builds an UPDATE statement targeting the pg_partman part_config table.
+        Creates an UPDATE statement targeting the pg_partman part_config table.
         Only columns corresponding to non-None expr attributes are included
         in the SET clause. At least one config option must be specified.
 
@@ -227,7 +227,7 @@ class PostgresPgPartmanMixin:
     ) -> tuple:
         """Format pg_partman part_config delete expression.
 
-        Builds a DELETE statement targeting the pg_partman part_config table
+        Creates a DELETE statement targeting the pg_partman part_config table
         for a specific parent table, removing its automated partition config.
 
         Args:

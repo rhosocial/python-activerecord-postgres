@@ -84,7 +84,7 @@ class PostgresPgPartmanCreateParentExpression(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_pg_partman_create_parent_expression"
 
 
@@ -114,7 +114,7 @@ class PostgresPgPartmanRunMaintenanceExpression(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_pg_partman_run_maintenance_expression"
 
 
@@ -163,7 +163,7 @@ class PostgresPgPartmanUpdateConfigExpression(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_pg_partman_update_config_expression"
 
 
@@ -192,5 +192,5 @@ class PostgresPgPartmanDeleteConfigExpression(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_pg_partman_delete_config_expression"

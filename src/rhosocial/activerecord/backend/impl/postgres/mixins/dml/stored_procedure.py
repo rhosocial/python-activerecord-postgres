@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/dml/stored_procedure.py
-"""Stored-procedure capability probes and node renderers (PostgreSQL 11+)."""
+"""Stored-procedure capability probes and node formatters (PostgreSQL 11+)."""
 
 from typing import Optional, Tuple
 
@@ -42,7 +42,7 @@ class PostgresStoredProcedureMixin:
     def format_postgres_create_procedure_statement(
         self, expr: PostgresCreateProcedureStatement
     ) -> Tuple[str, tuple]:
-        """Render a CREATE PROCEDURE node."""
+        """Format a CREATE PROCEDURE node."""
         if not self.supports_call_statement():
             raise ValueError("CREATE PROCEDURE requires PostgreSQL 11+")
 

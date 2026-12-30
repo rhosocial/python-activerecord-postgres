@@ -139,7 +139,7 @@ class PostgresAlterIndexStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_alter_index_statement"
 
 
@@ -154,7 +154,7 @@ class PostgresReindexStatement(BaseExpression):
         name: Name of the index/table/schema/database to reindex.
         schema: Schema name for the target.
         tablespace: Tablespace to move index (PG 14+).
-        concurrently: Build index without locks (PG 12+).
+        concurrently: Create index without locks (PG 12+).
         verbose: Print progress messages.
 
     Example:
@@ -209,5 +209,5 @@ class PostgresReindexStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_reindex_statement"

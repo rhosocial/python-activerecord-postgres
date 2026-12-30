@@ -45,9 +45,9 @@ class PostgresClusterMixin:
     def _format_cluster_table_ref(
         self, schema: Optional[str], table_name: str
     ) -> str:
-        """Render the table a CLUSTER statement targets.
+        """Format the table a CLUSTER statement targets.
 
-        The name is a :class:`Table` schema object rendered by the dialect.
+        The name is a :class:`Table` schema object formatted by the dialect.
         ``CLUSTER`` with no table at all (cluster every table) is handled by
         the caller, which never reaches this helper.
         """

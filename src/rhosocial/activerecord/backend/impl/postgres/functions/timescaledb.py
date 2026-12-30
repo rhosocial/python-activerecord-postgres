@@ -32,7 +32,7 @@ def create_hypertable(
     partitioning_column=None,
     number_partitions=None,
 ) -> FunctionCall:
-    """Build ``create_hypertable(relation, time_column[, partition column, n])``.
+    """Create ``create_hypertable(relation, time_column[, partition column, n])``.
 
     Args:
         dialect: The SQL dialect instance.

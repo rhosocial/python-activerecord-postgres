@@ -2,7 +2,7 @@
 """Typed reads of the optional flags CLI handlers accept.
 
 ``argparse`` namespaces carry whatever the parser declared, and the offline
-tests drive the same handlers with hand-built namespaces that omit most
+tests drive the same handlers with hand-made namespaces that omit most
 flags. Rather than probing each namespace for an attribute, the fields a
 handler may read are declared once here with their defaults, and a namespace
 is mapped onto them explicitly.

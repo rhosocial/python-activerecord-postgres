@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/extensions/pgvector.py
-"""pgvector capability probes and query/index renderers.
+"""pgvector capability probes and query/index formatters.
 
 The nodes only carry arguments; validation and SQL assembly happen here.
 """
@@ -180,7 +180,7 @@ class PostgresPgvectorMixin:
     def format_postgres_vector_distance_expression(
         self, expr: PostgresVectorDistanceExpression
     ) -> Tuple[str, tuple]:
-        """Render ``column <op> query`` for the requested metric and family."""
+        """Format ``column <op> query`` for the requested metric and family."""
         kind = _kind_name(expr.kind)
         metric = _validate_metric(kind, _metric_name(expr.metric))
         column_expr = Column(self, expr.column) if isinstance(expr.column, str) else expr.column
@@ -190,7 +190,7 @@ class PostgresPgvectorMixin:
     def format_postgres_vector_index_expression(
         self, expr: PostgresVectorIndexExpression
     ) -> Tuple[str, tuple]:
-        """Render ``CREATE INDEX`` for one value family and access method."""
+        """Format ``CREATE INDEX`` for one value family and access method."""
         method = PostgresIndexType.normalize(expr.index_type).value
         if method not in ("hnsw", "ivfflat"):
             raise ValueError(
@@ -246,7 +246,7 @@ class PostgresPgvectorMixin:
     def format_postgres_vector_search_expression(
         self, expr: PostgresVectorSearchExpression
     ) -> Tuple[str, tuple]:
-        """Render a similarity-search ``SELECT`` for one value family."""
+        """Format a similarity-search ``SELECT`` for one value family."""
         kind = _kind_name(expr.kind)
         metric = _validate_metric(kind, _metric_name(expr.metric))
         if expr.top_k <= 0:

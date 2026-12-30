@@ -69,7 +69,7 @@ if __name__ == "__main__":
     # PostgreSQL 10+: GENERATED AS IDENTITY
     # Note: IdentityAttribute(generation='ALWAYS') triggers
     # GENERATED ALWAYS AS IDENTITY through the dialect's gated identity formatter;
-    # on PostgreSQL 9 that formatter refuses instead of rendering a clause the
+    # on PostgreSQL 9 that formatter refuses instead of formatting a clause the
     # server rejects, and the SERIAL path above stays the PG9-compatible one.
     try:
         pg10_table = CreateTableStatement(

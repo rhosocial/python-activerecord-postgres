@@ -97,7 +97,7 @@ if __name__ == "__main__":
 
     if installed:
         # Example 1: Create table with vector column
-        # Column data types are built by constructing expression types directly.
+        # Column data types are constructed by instantiating expression types directly.
         columns = [
             ColumnDefinition(
                 name="id",

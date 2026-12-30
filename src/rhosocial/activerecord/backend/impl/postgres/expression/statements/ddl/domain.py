@@ -186,12 +186,12 @@ class PostgresCreateDomainExpression(CreateDomainStatement):
     deprecated raw-SQL form; ``checks`` is the typed spelling and accepts only
     ``DomainCheckConstraint`` / ``SQLPredicate``. Supplying both is an error.
 
-    Both spellings reach the *same* rendering state, so the generic
+    Both spellings reach the *same* formatting state, so the generic
     introspection-based ``get_params()`` is the whole serialization story:
     ``__init__`` stores the merged item list under the slot belonging to the
     parameter the caller actually used and leaves the other slot ``None``, so
     ``get_params()`` emits ``constraints=[...], checks=None`` (or the reverse)
-    and the reconstruction takes the same branch as the original. Rendering
+    and the reconstruction takes the same branch as the original. Formatting
     reads :attr:`_constraint_clauses`, never one particular spelling's slot.
     """
 

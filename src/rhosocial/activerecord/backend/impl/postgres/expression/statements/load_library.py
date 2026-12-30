@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/postgres/expression/statements/load_library.py
 """Typed ``LOAD '<library>'`` statement expression.
 
-A library name is validated as an identifier at construction.  Rendering
+A library name is validated as an identifier at construction.  Formatting
 happens only in the dialect formatter.
 """
 
@@ -24,7 +24,7 @@ class PostgresLoadLibraryExpression(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_pg_load_library"
 
 

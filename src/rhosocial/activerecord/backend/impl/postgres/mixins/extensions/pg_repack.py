@@ -40,7 +40,7 @@ class PostgresPgRepackMixin:
     def pg_repack_function_name(
         self, name: str, schema: Optional[str] = None
     ) -> str:
-        """Render one pg_repack routine's name as a callable reference.
+        """Format one pg_repack routine's name as a callable reference.
 
         pg_repack installs into its own schema, so the factories in
         ``functions/pg_repack.py`` name it explicitly rather than relying on
@@ -48,7 +48,7 @@ class PostgresPgRepackMixin:
         :class:`Function` schema object; the factory passes the routine's own
         name.
 
-        Both slots are rendered unquoted, for the same reason as
+        Both slots are formatted unquoted, for the same reason as
         :meth:`PostgresOrafceMixin.orafce_function_name`: the function-name
         path case-normalises this text, and the extension installs lower-case
         names.

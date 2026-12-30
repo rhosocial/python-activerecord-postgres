@@ -10,7 +10,7 @@ Version Requirements:
 - ENABLE ALWAYS / FORCE / NO FORCE ROW LEVEL SECURITY: PostgreSQL 9.5+
 
 Note: These statements are PostgreSQL extensions (non-SQL-standard). They
-live in this backend package, together with the POLICY statements that build
+live in this backend package, together with the POLICY statements that create
 the complete Row-Level Security ecosystem.
 """
 
@@ -90,7 +90,7 @@ class PostgresAlterTableRlsStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_alter_table_rls_statement"
 
 
@@ -123,5 +123,5 @@ class PostgresForceRlsStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method that formats this expression."""
         return "format_force_rls_statement"

@@ -19,7 +19,7 @@ class PostgresHypoPgSupport(Protocol):
 
     hypopg provides hypothetical indexes:
     - Create virtual indexes
-    - Test query plans without building
+    - Test query plans without constructing
 
     Extension Information:
     - Extension name: hypopg

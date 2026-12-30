@@ -8,7 +8,7 @@ from rhosocial.activerecord.backend.impl.postgres.expression import (
 
 
 def btree_gin_index(dialect, table_name, columns, index_name, *, schema=None):
-    """Build a GIN index expression over columns provided by btree_gin."""
+    """Create a GIN index expression over columns provided by btree_gin."""
     return PostgresCreateIndexExpression(
         dialect,
         index=Index(dialect, index_name, schema_name=schema),
@@ -21,7 +21,7 @@ def btree_gin_index(dialect, table_name, columns, index_name, *, schema=None):
 def btree_gist_index(
     dialect, table_name, columns, index_name, *, include=None, schema=None
 ):
-    """Build a GiST index expression over columns provided by btree_gist."""
+    """Create a GiST index expression over columns provided by btree_gist."""
     return PostgresCreateIndexExpression(
         dialect,
         index=Index(dialect, index_name, schema_name=schema),

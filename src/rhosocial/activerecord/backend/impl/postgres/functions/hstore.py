@@ -53,7 +53,7 @@ def hstore_literal(
     dialect: "SQLDialectBase",
     data: Union[PostgresHstore, Dict[str, Optional[str]], str],
 ) -> "BaseExpression":
-    """Build a typed hstore literal from domain data.
+    """Create a typed hstore literal from domain data.
 
     The one place a Python value becomes an hstore expression, and it is called
     rather than inferred: a factory that received ``{"a": "1"}`` and had to

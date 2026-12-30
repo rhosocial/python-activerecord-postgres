@@ -41,11 +41,11 @@ class PostgresCommentMixin:
 
         Accepts a :class:`~rhosocial.activerecord.backend.expression.objects.SchemaObject`
         holder carrying ``object_type``, the ``object`` being annotated,
-        ``comment`` and an optional ``column``. The object renders itself, so a
+        ``comment`` and an optional ``column``. The object formats itself, so a
         qualified name comes out of the namespace machinery rather than being
         assembled here; a ``column`` is appended after it when the target is a
         column of that object. The comment text is bound through a parameter
-        placeholder (``IS ?`` / params); ``comment=None`` renders ``IS NULL``
+        placeholder (``IS ?`` / params); ``comment=None`` formats ``IS NULL``
         (clears the comment).
 
         Args:

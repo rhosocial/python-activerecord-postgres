@@ -32,14 +32,14 @@ class PostgresRowCountWildcard(RowCountWildcard):
     """``COUNT(t.*)`` -- rows of *relation* that are not NULL, not rows of the join.
 
     Args:
-        dialect: The dialect that renders the node.
+        dialect: The dialect that formats the node.
         relation: The relation whose columns the argument expands. The
-            qualifier rendered is the one the query itself uses: the alias when
+            qualifier formatted is the one the query itself uses: the alias when
             the reference carries one, the relation's own qualified name
             otherwise -- the same rule ``AllColumnsWildcard`` follows, because it
             is the same "which name does this query call it" question.
 
-    With no relation this renders ``*`` and is the plain ``COUNT(*)``; the
+    With no relation this formats ``*`` and is the plain ``COUNT(*)``; the
     relation is what makes the qualified form possible at all.
     """
 

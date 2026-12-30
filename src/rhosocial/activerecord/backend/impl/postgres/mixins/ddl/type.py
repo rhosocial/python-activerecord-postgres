@@ -87,7 +87,7 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
     )
 
     def _format_qualified_identifier(self, parts: Tuple[str, ...]) -> str:
-        """Render a possibly schema-qualified identifier, each part quoted.
+        """Format a possibly schema-qualified identifier, each part quoted.
 
         The segments were read where the name arrived -- the expression class's
         constructor splits the spelling and keeps the parts -- so this joins
@@ -236,11 +236,11 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
         self,
         expr: CreateTypeStatement,
     ) -> Tuple[str, tuple]:
-        """Render ``CREATE TYPE`` for a PostgreSQL type definition.
+        """Format ``CREATE TYPE`` for a PostgreSQL type definition.
 
         Raises:
             TypeError: ``expr.type`` is not a :class:`Type`. Another object kind
-                would have had its own name rendered as the type's.
+                would have had its own name formatted as the type's.
         """
         if not isinstance(expr.type, Type):
             raise TypeError(
@@ -287,7 +287,7 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
         self,
         expr: AlterTypeStatement,
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TYPE`` for the PostgreSQL type-alter actions.
+        """Format ``ALTER TYPE`` for the PostgreSQL type-alter actions.
 
         Raises:
             TypeError: ``expr.type`` is not a :class:`Type`.
@@ -323,7 +323,7 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
     def format_postgres_drop_type_name_expression(
         self, expr: "PostgresDropTypeNameExpression"
     ) -> Tuple[str, tuple]:
-        """Validate schema arguments and render a name-addressed DROP TYPE."""
+        """Validate schema arguments and format a name-addressed DROP TYPE."""
         if (
             expr.schema is not None
             and expr.schema_name is not None
@@ -341,7 +341,7 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
         return self.format_drop_type_statement(node)
 
     def format_drop_type_statement(self, expr: DropTypeStatement) -> Tuple[str, tuple]:
-        """Render a DROP TYPE expression node.
+        """Format a DROP TYPE expression node.
 
         Scalar argument handling belongs to ``functions.ddl_type.drop_type``.
         """

@@ -49,9 +49,9 @@ class PostgresRlsConfigMixin:
     def _format_rls_table_ref(
         self, schema: Optional[str], table_name: str
     ) -> str:
-        """Render the table whose row-level security is being toggled.
+        """Format the table whose row-level security is being toggled.
 
-        The name is a :class:`Table` schema object rendered by the dialect, so
+        The name is a :class:`Table` schema object formatted by the dialect, so
         both RLS forms quote and qualify the table identically.
         """
         sql, _ = self.format_table_object(Table(self, table_name, schema_name=schema))

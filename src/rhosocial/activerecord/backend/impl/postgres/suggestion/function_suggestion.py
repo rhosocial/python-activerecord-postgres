@@ -37,10 +37,10 @@ _REASON_TEXT = {
 
 
 class PostgresFunctionSuggestionMixin:
-    """Return the SQL function catalogue this dialect renders."""
+    """Return the SQL function catalogue this dialect formats."""
 
     def suggest_functions(self, request: FunctionRequest = _DEFAULT_REQUEST) -> FunctionSuggestion:
-        """Return the supported SQL function names this dialect renders.
+        """Return the supported SQL function names this dialect formats.
 
         This suggestion combines:
 

@@ -537,7 +537,7 @@ class PostgresExplainResult(BaseExplainResult):
     def from_raw_rows(
         cls, raw_rows: Sequence[Dict[str, Any]], sql: str, duration: float
     ) -> "PostgresExplainResult":
-        """Build a result from the rows ``fetch_all()`` returned.
+        """Create a result from the rows ``fetch_all()`` returned.
 
         The cell's shape decides the path: a JSON document (a list, a dict, or
         its textual spelling) becomes :attr:`plan`; anything else is kept as

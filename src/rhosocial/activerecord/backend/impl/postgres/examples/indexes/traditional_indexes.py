@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/postgres/examples/indexes/traditional_indexes.py
 """Real-world traditional indexes on an orders table.
 
-Shows composite / partial / unique / operator-class / BRIN indexes built with
+Shows composite / partial / unique / operator-class / BRIN indexes created with
 expression objects, and the ``PostgresIndexType`` enum that constrains the
 ``USING`` method (including extension methods).
 """

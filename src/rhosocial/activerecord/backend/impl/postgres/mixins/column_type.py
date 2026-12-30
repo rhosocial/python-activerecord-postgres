@@ -28,7 +28,7 @@ backend's own ``.claude/plan/2026-10-08/secondary-gaps-investigation.md``
 (附录 C mapping, 附录 D gap inventory, 附录 F catalog round-trip over eleven
 servers). 附录 F is the discipline this table follows rather than a source of
 answers: its single finding F1 (``bit varying(n)`` parsed as ``PostgresBitType``
-instead of ``PostgresVarBitType``) was invisible to render/parse round-trips
+instead of ``PostgresVarBitType``) was invisible to format/parse round-trips
 and only appeared once the **server's own catalog words** were fed in -- four of
 thirty-six words were wrong, and the declared spelling was wrong the same way,
 so both sides of the comparison agreed with each other and both were wrong. Fixed
@@ -151,7 +151,7 @@ from ..type_values import (
 POSTGRES_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
     # -- Scalars ---------------------------------------------------------
     # Native `boolean`, and the three-valued logic that comes with it, so
-    # `is_true()` / `is_false()` render as `IS TRUE` / `IS FALSE` rather
+    # `is_true()` / `is_false()` format as `IS TRUE` / `IS FALSE` rather
     # than `= 1`. That spelling is not a stylistic choice: PostgreSQL rejects
     # `boolean = integer` outright (suggested-mappings §8.1, `bool` row),
     # which is why `BooleanColumn` exists rather than a numeric column.
@@ -226,7 +226,7 @@ POSTGRES_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
     frozenset: ArrayColumn,
     # `enum.Enum` → `StringColumn`, which is the baseline and is also what
     # the value semantics say: the labels compare as strings, so equality,
-    # `IN` and `ORDER BY` render as they do for text (§8.1 `enum` row).
+    # `IN` and `ORDER BY` format as they do for text (§8.1 `enum` row).
     #
     # PostgreSQL does have enums, but as a *named* type created once by
     # `CREATE TYPE ... AS ENUM` and referred to by name -- which is a DDL
@@ -260,7 +260,7 @@ POSTGRES_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
 #: ``POSTGRES_SPECIFIC_DATA_TYPE_SUGGESTIONS``, with one deliberate omission --
 #: ``PostgresRange`` / ``PostgresMultirange`` -- for the reason recorded there:
 #: their adapters register only in the CUSTOM/BOTH range modes, so a default
-#: backend has no adapter for the value and a suggestion would build a column
+#: backend has no adapter for the value and a suggestion would create a column
 #: nothing can write. The column classes exist (``PostgresRangeColumn`` and
 #: ``PostgresMultirangeColumn``) and a field can name them explicitly with
 #: ``UseColumnType`` once its adapter is in place.
@@ -331,7 +331,7 @@ class PostgresColumnTypeMixin(PostgresColumnTypeSuggestionMixin):
     answer ``None`` for the mirror-image reason -- no core class existed --
     and now name their core classes, which promise only the surface every
     column has. Their storage is answered here too -- ``GEOMETRY``,
-    ``VARBIT`` and ``MACADDR`` -- so a bare model builds the table and a
+    ``VARBIT`` and ``MACADDR`` -- so a bare model creates the table and a
     field resolves.
 
     **A backend-named class is where richer operations go.** PostGIS

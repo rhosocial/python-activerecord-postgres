@@ -114,9 +114,9 @@ class PostgresTriggerMixin:
         """One check: CREATE OR REPLACE TRIGGER is supported. Returns True or raises.
 
         The probe answers ``False`` for a dialect with no version, because a
-        capability nobody has confirmed is not claimed. Rendering follows
+        capability nobody has confirmed is not claimed. Formatting follows
         operation-contracts §6 instead: a gate needs a version to compare
-        against, so an un-adapted dialect keeps rendering, and a *known* version
+        against, so an un-adapted dialect keeps formatting, and a *known* version
         below 14 is refused by name.
         """
         if not expr.or_replace or self.version_or_none is None:
@@ -175,15 +175,15 @@ class PostgresTriggerMixin:
 
         - ``expr.if_not_exists`` — refused: PostgreSQL's ``CREATE TRIGGER``
           synopsis has no ``IF NOT EXISTS`` clause on any version.
-        - ``expr.trigger`` — the trigger being created, which renders its own name.
+        - ``expr.trigger`` — the trigger being created, which formats its own name.
         - ``expr.timing`` — ``BEFORE``, ``AFTER``, or ``INSTEAD OF``.
         - ``expr.events`` — list of event types (``INSERT``, ``UPDATE``, ``DELETE``, ``TRUNCATE``).
         - ``expr.update_columns`` — column list for ``UPDATE OF``.
-        - ``expr.table`` — the target table, which renders its own name.
+        - ``expr.table`` — the target table, which formats its own name.
         - ``expr.referencing`` — ``REFERENCING`` clause string (PG 10+).
         - ``expr.level`` — ``FOR EACH ROW`` or ``FOR EACH STATEMENT``.
         - ``expr.condition`` — ``WHEN`` predicate expression.
-        - ``expr.function`` — the function to execute, which renders its own
+        - ``expr.function`` — the function to execute, which formats its own
           name.
 
         Args:
@@ -195,7 +195,7 @@ class PostgresTriggerMixin:
         Raises:
             UnsupportedFeatureError: ``expr.if_not_exists`` is set. PostgreSQL
                 has no ``CREATE TRIGGER IF NOT EXISTS`` clause, so the
-                statement is refused rather than rendered without the
+                statement is refused rather than formatted without the
                 qualifier the caller asked for.
         """
         self.validate_trigger_gate(expr)
@@ -256,8 +256,8 @@ class PostgresTriggerMixin:
         """Format DROP TRIGGER statement (PostgreSQL syntax).
 
         - ``expr.if_exists`` — add ``IF EXISTS``.
-        - ``expr.trigger`` — the trigger being dropped, which renders its own name.
-        - ``expr.table`` — the table the trigger is attached to, rendered as the
+        - ``expr.trigger`` — the trigger being dropped, which formats its own name.
+        - ``expr.table`` — the table the trigger is attached to, formatted as the
           mandatory ``ON <table>`` clause.
 
         Args:
@@ -271,7 +271,7 @@ class PostgresTriggerMixin:
                 ``expr.table`` is set and is not a :class:`Table`.
             ValueError: ``expr.table`` is unset. PostgreSQL's synopsis is
                 ``DROP TRIGGER [ IF EXISTS ] name ON table_name
-                [ CASCADE | RESTRICT ]``: a trigger-only drop would render and
+                [ CASCADE | RESTRICT ]``: a trigger-only drop would format and
                 then be rejected by the server, so it is refused here by name.
                 Use :class:`PostgresDropTriggerStatement` for the full form,
                 including the conflict clause.
@@ -318,7 +318,7 @@ class PostgresTriggerMixin:
     def format_postgres_create_trigger_statement(self, expr: "PostgresCreateTriggerStatement") -> Tuple[str, tuple]:
         """Format PostgreSQL's ``CREATE [ OR REPLACE ] TRIGGER``.
 
-        Renders the clauses core's node cannot spell: ``OR REPLACE`` (gated on
+        Formats the clauses core's node cannot spell: ``OR REPLACE`` (gated on
         PostgreSQL 14+) and the ``EXECUTE FUNCTION fn(arguments)`` list. The
         argument literals are escaped through ``format_literal``: a DDL
         statement carries no bind parameters, and PostgreSQL requires the
@@ -329,7 +329,7 @@ class PostgresTriggerMixin:
 
         Returns:
             Tuple of (SQL string, params tuple). ``params`` is empty -- the
-            ``WHEN`` condition of a DDL statement renders inline.
+            ``WHEN`` condition of a DDL statement formats inline.
 
         Raises:
             TypeError: ``expr.trigger`` is not a :class:`Trigger`, or
@@ -412,9 +412,9 @@ class PostgresTriggerMixin:
     def format_postgres_drop_trigger_statement(self, expr: "PostgresDropTriggerStatement") -> Tuple[str, tuple]:
         """Format PostgreSQL's ``DROP TRIGGER`` in its complete form.
 
-        Renders ``DROP TRIGGER [ IF EXISTS ] name ON table_name
+        Formats ``DROP TRIGGER [ IF EXISTS ] name ON table_name
         [ CASCADE | RESTRICT ]``. The table is mandatory in PostgreSQL's
-        grammar, so a node without one is refused rather than rendered as an
+        grammar, so a node without one is refused rather than formatted as an
         ungrammatical statement.
 
         Args:

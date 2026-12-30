@@ -3,7 +3,7 @@
 
 PostgreSQL adds the ``UNLOGGED`` header modifier to ``CREATE TABLE``, which
 has no generic equivalent. It lives on ``PostgresCreateTableOptions`` (deriving
-the generic ``CreateTableOptions``) and is rendered by the PostgreSQL
+the generic ``CreateTableOptions``) and is formatted by the PostgreSQL
 ``format_create_table_options`` override.
 """
 

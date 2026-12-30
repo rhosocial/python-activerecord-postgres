@@ -1,9 +1,9 @@
 # src/rhosocial/activerecord/backend/impl/postgres/mixins/types/enum.py
-"""PostgreSQL ENUM compatibility rendering.
+"""PostgreSQL ENUM compatibility formatting.
 
 Scalar argument handling lives in ``functions.enum`` factories, which return
 expression nodes. This mixin only holds capability probes and the ``(self, expr)``
-formatters that render those nodes.
+formatters that format those nodes.
 """
 
 from __future__ import annotations

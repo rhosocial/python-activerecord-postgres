@@ -93,7 +93,7 @@ if __name__ == "__main__":
 
     search_term = 'PostgreSQL'
 
-    # Build to_tsvector and plainto_tsquery using FunctionCall
+    # Create to_tsvector and plainto_tsquery using FunctionCall
     tsvector_expr = FunctionCall(dialect, 'to_tsvector', Parameter(dialect, 'english'), Column(dialect, 'content'))
     tsquery_expr = FunctionCall(dialect, 'plainto_tsquery', Parameter(dialect, 'english'), Parameter(dialect, search_term))
 

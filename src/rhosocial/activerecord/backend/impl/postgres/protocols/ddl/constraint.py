@@ -169,7 +169,7 @@ class PostgresConstraintSupport(ConstraintSupport, Protocol):
         ...
 
     # ALTER TABLE constraint lifecycle (SQL:92).  supports_add_constraint and
-    # supports_drop_constraint are consulted by core before rendering, so they
+    # supports_drop_constraint are consulted by core before formatting, so they
     # are declared here to pin them rather than inherit the shared default.
 
     def supports_add_constraint(self) -> bool:
@@ -204,7 +204,7 @@ class PostgresConstraintSupport(ConstraintSupport, Protocol):
     def format_table_constraint(self, expr: "TableConstraint") -> Tuple[str, tuple]:
         """Format a table constraint, narrowing the enforcement trait.
 
-        ``ADD CONSTRAINT`` needs no override of its own any more: core renders
+        ``ADD CONSTRAINT`` needs no override of its own any more: core formats
         the production, dispatches to the branch (which for PostgreSQL means
         :meth:`format_table_exclude_constraint` when the branch is an EXCLUDE)
         and appends ``NOT VALID``, so the only PostgreSQL-specific judgement is

@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/postgres/protocols/extensions/pg_stat_statements.py
-"""pg_stat_statements protocol — probes and the query renderer."""
+"""pg_stat_statements protocol — probes and the query formatter."""
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 

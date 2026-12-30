@@ -3,7 +3,7 @@
 
 The node keeps ``index_type`` a **string** — callers pass ``"gin"``, the driver
 writes ``USING gin``, and the four-language artifact carries that string. What
-this enum adds is the closed set of spellings the backend knows how to render:
+this enum adds is the closed set of spellings the backend knows how to format:
 a caller can no longer hand an arbitrary word to ``CREATE INDEX``.
 
 Extension access methods (HNSW, IVFFLAT, BLOOM, PGROONGA) are in the same enum because
@@ -16,7 +16,7 @@ from typing import Union
 
 
 class PostgresIndexType(str, Enum):
-    """Every ``USING`` method this backend can render.
+    """Every ``USING`` method this backend can format.
 
     ``__str__`` is pinned to ``str.__str__`` for the same reason the other
     ``(str, Enum)`` classes in this backend pin it: the artifact and every
@@ -73,7 +73,7 @@ class PostgresIndexType(str, Enum):
     def coerce(cls, value: Union[str, "PostgresIndexType"]) -> str:
         """Validate *value* and return it as a string.
 
-        The caller's own spelling is preserved so rendering stays byte-identical
+        The caller's own spelling is preserved so formatting stays byte-identical
         with the existing SQL (``"GIN"`` stays ``GIN``, ``"gin"`` stays ``gin``).
         A member is returned as its value. Nothing here uppercases the word.
         """
