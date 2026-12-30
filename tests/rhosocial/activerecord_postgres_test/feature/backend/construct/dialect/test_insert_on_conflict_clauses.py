@@ -15,6 +15,7 @@ from rhosocial.activerecord.backend.expression import (
     InsertStatement,
     Parameter,
     OnConflictClause,
+    ProposedValue,
     ValuesSource,
 )
 from rhosocial.activerecord.backend.expression.predicates import ComparisonPredicate
@@ -85,7 +86,7 @@ class TestOnConflictRendering:
         clause = OnConflictClause(
             dialect,
             conflict_target=["id"],
-            update_assignments={"name": Column(dialect, "name", "EXCLUDED")},
+            update_assignments={"name": ProposedValue(dialect, "name")},
         )
         expr = InsertStatement(
             dialect, into=Table(dialect, 'users'), columns=["id", "name"], source=source, on_conflict=clause
@@ -93,7 +94,7 @@ class TestOnConflictRendering:
         sql, params = expr.to_sql()
         assert sql == (
             'INSERT INTO "users" ("id", "name") VALUES (%s, %s) '
-            'ON CONFLICT ("id") DO UPDATE SET "name" = EXCLUDED."name"'
+            'ON CONFLICT ("id") DO UPDATE SET "name" = excluded."name"'
         )
         assert params == (1, "new_name")
 
@@ -104,9 +105,9 @@ class TestOnConflictRendering:
         clause = OnConflictClause(
             dialect,
             conflict_target=["id"],
-            update_assignments={"qty": Column(dialect, "qty", "EXCLUDED")},
+            update_assignments={"qty": ProposedValue(dialect, "qty")},
             update_where=ComparisonPredicate(
-                dialect, ">", Column(dialect, "qty", "users"), Column(dialect, "qty", "EXCLUDED")
+                dialect, ">", Column(dialect, "qty", "users"), ProposedValue(dialect, "qty")
             ),
         )
         expr = InsertStatement(
@@ -115,8 +116,8 @@ class TestOnConflictRendering:
         sql, params = expr.to_sql()
         assert sql == (
             'INSERT INTO "users" ("id", "qty") VALUES (%s, %s) '
-            'ON CONFLICT ("id") DO UPDATE SET "qty" = EXCLUDED."qty" '
-            'WHERE "users"."qty" > "EXCLUDED"."qty"'
+            'ON CONFLICT ("id") DO UPDATE SET "qty" = excluded."qty" '
+            'WHERE "users"."qty" > excluded."qty"'
         )
         assert params == (1, 10)
 
