@@ -5,6 +5,9 @@ PostgreSQL 15 introduced MERGE with ``DO NOTHING`` in every branch;
 ``WHEN NOT MATCHED BY SOURCE`` arrived in 17. The shared formatter is used,
 with the version gates answering for each part. Pure construction -- no
 database.
+
+Every case builds its ``MergeStatement`` and ``MergeAction`` nodes at the use
+site: a test that went through a helper would hide which node it exercises.
 """
 
 import pytest
@@ -21,36 +24,6 @@ from rhosocial.activerecord.backend.expression import (
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.sources import NamedRelationRef
 from rhosocial.activerecord.backend.impl.postgres.dialect import PostgresDialect
-
-
-def _merge(dialect, *, matched=(), not_matched=(), by_source=()):
-    return MergeStatement(
-        dialect,
-        target_table=Table(dialect, "tgt"),
-        source=NamedRelationRef(dialect, Table(dialect, "src")),
-        on_condition=ComparisonPredicate(
-            dialect, "=", Column(dialect, "id", "tgt"), Column(dialect, "id", "src")
-        ),
-        when_matched=list(matched),
-        when_not_matched=list(not_matched),
-        when_not_matched_by_source=list(by_source),
-    )
-
-
-def _update(dialect, **assignments):
-    return MergeAction(
-        dialect,
-        MergeActionType.UPDATE,
-        assignments={col: Column(dialect, col, "src") for col in assignments},
-    )
-
-
-def _insert(dialect, **assignments):
-    return MergeAction(
-        dialect,
-        MergeActionType.INSERT,
-        assignments={col: Column(dialect, col, "src") for col in assignments},
-    )
 
 
 class TestPostgresMergeCapabilities:
@@ -70,11 +43,25 @@ class TestPostgresMergeCapabilities:
 class TestPostgresMergeRendering:
     def test_matched_update_with_condition(self):
         dialect = PostgresDialect((15, 0, 0))
-        action = _update(dialect, name=True)
-        action.condition = ComparisonPredicate(
-            dialect, ">", Column(dialect, "qty", "src"), Parameter(dialect, 0)
+        statement = MergeStatement(
+            dialect,
+            target_table=Table(dialect, "tgt"),
+            source=NamedRelationRef(dialect, Table(dialect, "src")),
+            on_condition=ComparisonPredicate(
+                dialect, "=", Column(dialect, "id", "tgt"), Column(dialect, "id", "src")
+            ),
+            when_matched=[
+                MergeAction(
+                    dialect,
+                    MergeActionType.UPDATE,
+                    assignments={"name": Column(dialect, "name", "src")},
+                    condition=ComparisonPredicate(
+                        dialect, ">", Column(dialect, "qty", "src"), Parameter(dialect, 0)
+                    ),
+                )
+            ],
         )
-        sql, params = _merge(dialect, matched=[action]).to_sql()
+        sql, params = statement.to_sql()
         assert sql == (
             'MERGE INTO "tgt" USING "src" ON "tgt"."id" = "src"."id" '
             'WHEN MATCHED AND "src"."qty" > %s THEN UPDATE SET "name" = "src"."name"'
@@ -83,9 +70,16 @@ class TestPostgresMergeRendering:
 
     def test_matched_delete(self):
         dialect = PostgresDialect((15, 0, 0))
-        sql, params = _merge(
-            dialect, matched=[MergeAction(dialect, MergeActionType.DELETE)]
-        ).to_sql()
+        statement = MergeStatement(
+            dialect,
+            target_table=Table(dialect, "tgt"),
+            source=NamedRelationRef(dialect, Table(dialect, "src")),
+            on_condition=ComparisonPredicate(
+                dialect, "=", Column(dialect, "id", "tgt"), Column(dialect, "id", "src")
+            ),
+            when_matched=[MergeAction(dialect, MergeActionType.DELETE)],
+        )
+        sql, params = statement.to_sql()
         assert sql == (
             'MERGE INTO "tgt" USING "src" ON "tgt"."id" = "src"."id" '
             "WHEN MATCHED THEN DELETE"
@@ -94,9 +88,25 @@ class TestPostgresMergeRendering:
 
     def test_not_matched_insert(self):
         dialect = PostgresDialect((15, 0, 0))
-        sql, params = _merge(
-            dialect, not_matched=[_insert(dialect, id=True, name=True)]
-        ).to_sql()
+        statement = MergeStatement(
+            dialect,
+            target_table=Table(dialect, "tgt"),
+            source=NamedRelationRef(dialect, Table(dialect, "src")),
+            on_condition=ComparisonPredicate(
+                dialect, "=", Column(dialect, "id", "tgt"), Column(dialect, "id", "src")
+            ),
+            when_not_matched=[
+                MergeAction(
+                    dialect,
+                    MergeActionType.INSERT,
+                    assignments={
+                        "id": Column(dialect, "id", "src"),
+                        "name": Column(dialect, "name", "src"),
+                    },
+                )
+            ],
+        )
+        sql, params = statement.to_sql()
         assert sql == (
             'MERGE INTO "tgt" USING "src" ON "tgt"."id" = "src"."id" '
             'WHEN NOT MATCHED THEN INSERT ("id", "name") VALUES ("src"."id", "src"."name")'
@@ -105,11 +115,17 @@ class TestPostgresMergeRendering:
 
     def test_do_nothing_in_both_branches(self):
         dialect = PostgresDialect((15, 0, 0))
-        sql, params = _merge(
+        statement = MergeStatement(
             dialect,
-            matched=[MergeAction(dialect, MergeActionType.DO_NOTHING)],
-            not_matched=[MergeAction(dialect, MergeActionType.DO_NOTHING)],
-        ).to_sql()
+            target_table=Table(dialect, "tgt"),
+            source=NamedRelationRef(dialect, Table(dialect, "src")),
+            on_condition=ComparisonPredicate(
+                dialect, "=", Column(dialect, "id", "tgt"), Column(dialect, "id", "src")
+            ),
+            when_matched=[MergeAction(dialect, MergeActionType.DO_NOTHING)],
+            when_not_matched=[MergeAction(dialect, MergeActionType.DO_NOTHING)],
+        )
+        sql, params = statement.to_sql()
         assert sql == (
             'MERGE INTO "tgt" USING "src" ON "tgt"."id" = "src"."id" '
             "WHEN MATCHED THEN DO NOTHING "
@@ -119,9 +135,16 @@ class TestPostgresMergeRendering:
 
     def test_by_source_at_17(self):
         dialect = PostgresDialect((17, 0, 0))
-        sql, params = _merge(
-            dialect, by_source=[MergeAction(dialect, MergeActionType.DELETE)]
-        ).to_sql()
+        statement = MergeStatement(
+            dialect,
+            target_table=Table(dialect, "tgt"),
+            source=NamedRelationRef(dialect, Table(dialect, "src")),
+            on_condition=ComparisonPredicate(
+                dialect, "=", Column(dialect, "id", "tgt"), Column(dialect, "id", "src")
+            ),
+            when_not_matched_by_source=[MergeAction(dialect, MergeActionType.DELETE)],
+        )
+        sql, params = statement.to_sql()
         assert sql == (
             'MERGE INTO "tgt" USING "src" ON "tgt"."id" = "src"."id" '
             "WHEN NOT MATCHED BY SOURCE THEN DELETE"
@@ -132,22 +155,68 @@ class TestPostgresMergeRendering:
 class TestPostgresMergeRefusals:
     def test_merge_before_15_raises(self):
         dialect = PostgresDialect((14, 0, 0))
+        statement = MergeStatement(
+            dialect,
+            target_table=Table(dialect, "tgt"),
+            source=NamedRelationRef(dialect, Table(dialect, "src")),
+            on_condition=ComparisonPredicate(
+                dialect, "=", Column(dialect, "id", "tgt"), Column(dialect, "id", "src")
+            ),
+            when_matched=[MergeAction(dialect, MergeActionType.DELETE)],
+        )
         with pytest.raises(UnsupportedFeatureError, match="does not support merge statement"):
-            _merge(dialect, matched=[MergeAction(dialect, MergeActionType.DELETE)]).to_sql()
+            statement.to_sql()
 
     def test_by_source_before_17_raises(self):
         dialect = PostgresDialect((16, 0, 0))
+        statement = MergeStatement(
+            dialect,
+            target_table=Table(dialect, "tgt"),
+            source=NamedRelationRef(dialect, Table(dialect, "src")),
+            on_condition=ComparisonPredicate(
+                dialect, "=", Column(dialect, "id", "tgt"), Column(dialect, "id", "src")
+            ),
+            when_not_matched_by_source=[MergeAction(dialect, MergeActionType.DELETE)],
+        )
         with pytest.raises(UnsupportedFeatureError, match="no WHEN NOT MATCHED BY SOURCE"):
-            _merge(
-                dialect, by_source=[MergeAction(dialect, MergeActionType.DELETE)]
-            ).to_sql()
+            statement.to_sql()
 
     def test_matched_insert_is_refused(self):
         dialect = PostgresDialect((15, 0, 0))
+        statement = MergeStatement(
+            dialect,
+            target_table=Table(dialect, "tgt"),
+            source=NamedRelationRef(dialect, Table(dialect, "src")),
+            on_condition=ComparisonPredicate(
+                dialect, "=", Column(dialect, "id", "tgt"), Column(dialect, "id", "src")
+            ),
+            when_matched=[
+                MergeAction(
+                    dialect,
+                    MergeActionType.INSERT,
+                    assignments={"id": Column(dialect, "id", "src")},
+                )
+            ],
+        )
         with pytest.raises(UnsupportedFeatureError, match="WHEN MATCHED branch accepts only"):
-            _merge(dialect, matched=[_insert(dialect, id=True)]).to_sql()
+            statement.to_sql()
 
     def test_not_matched_update_is_refused(self):
         dialect = PostgresDialect((15, 0, 0))
+        statement = MergeStatement(
+            dialect,
+            target_table=Table(dialect, "tgt"),
+            source=NamedRelationRef(dialect, Table(dialect, "src")),
+            on_condition=ComparisonPredicate(
+                dialect, "=", Column(dialect, "id", "tgt"), Column(dialect, "id", "src")
+            ),
+            when_not_matched=[
+                MergeAction(
+                    dialect,
+                    MergeActionType.UPDATE,
+                    assignments={"name": Column(dialect, "name", "src")},
+                )
+            ],
+        )
         with pytest.raises(UnsupportedFeatureError, match="WHEN NOT MATCHED branch accepts only"):
-            _merge(dialect, not_matched=[_update(dialect, name=True)]).to_sql()
+            statement.to_sql()
