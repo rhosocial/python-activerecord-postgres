@@ -191,20 +191,20 @@ class PostgresMaterializedViewMixin(ViewMixin):
         quoting is unnecessary and values are inserted verbatim because the
         server accepts bare literals as well as quoted strings.
         """
-        rendered = []
+        formatted = []
         for key, value in properties.items():
             parameter = resolve_storage_parameter(key)
             name = parameter.value if parameter is not None else str(key)
-            rendered.append(f"{name} = {value}")
-        return ", ".join(rendered)
+            formatted.append(f"{name} = {value}")
+        return ", ".join(formatted)
 
     def _format_storage_parameter_names(self, parameters: Any) -> str:
         """Render a ``key, ...`` storage parameter name list (for ``RESET``)."""
-        rendered = []
+        formatted = []
         for key in parameters:
             parameter = resolve_storage_parameter(key)
-            rendered.append(parameter.value if parameter is not None else str(key))
-        return ", ".join(rendered)
+            formatted.append(parameter.value if parameter is not None else str(key))
+        return ", ".join(formatted)
 
     # ------------------------------------------------------------------
     # Formatters

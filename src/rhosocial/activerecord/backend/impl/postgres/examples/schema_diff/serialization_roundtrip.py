@@ -71,8 +71,8 @@ if __name__ == "__main__":
         PostgresSchemaDiffer,
     )
 
-    builder = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
-    snapshot_before = builder.build(schema="public")
+    creator = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
+    snapshot_before = creator.build(schema="public")
 
     # Serialize to JSON and deserialize back
     snapshot_json = json.dumps(snapshot_before.to_dict(), default=str)
@@ -83,7 +83,7 @@ if __name__ == "__main__":
     sql, params = add_phone.to_sql()
     backend.execute(sql, params)
 
-    snapshot_after = builder.build(schema="public")
+    snapshot_after = creator.build(schema="public")
 
     # Diff: loaded snapshot (before) vs current (after)
     differ = PostgresSchemaDiffer()

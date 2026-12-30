@@ -101,12 +101,12 @@ class TestPlanModuleHelpers:
     def test_label_from_values(self, values, expected):
         assert plan_mod._label_from_values(values) == expected
 
-    def test_render_label(self):
+    def test_format_label(self):
         assert (
-            plan_mod._render_label("{year}-{month:02d}", date(2026, 3, 1), date(2026, 4, 1))
+            plan_mod._format_label("{year}-{month:02d}", date(2026, 3, 1), date(2026, 4, 1))
             == "2026-03"
         )
-        assert plan_mod._render_label("q{quarter}", date(2026, 4, 1), date(2026, 7, 1)) == "q2"
+        assert plan_mod._format_label("q{quarter}", date(2026, 4, 1), date(2026, 7, 1)) == "q2"
 
 
 class TestRangePolicy:

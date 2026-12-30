@@ -823,7 +823,7 @@ def int4range(
         >>> int4range(dialect, 1, 10)
         >>> int4range(dialect, 1, 10, '[)')
     """
-    args = _build_range_constructor_args(dialect, "int4range", lower, upper, bounds)
+    args = _range_constructor_args(dialect, "int4range", lower, upper, bounds)
     return FunctionCall(dialect, "int4range", *args)
 
 
@@ -848,7 +848,7 @@ def int8range(
     Example:
         >>> int8range(dialect, 1, 1000000)
     """
-    args = _build_range_constructor_args(dialect, "int8range", lower, upper, bounds)
+    args = _range_constructor_args(dialect, "int8range", lower, upper, bounds)
     return FunctionCall(dialect, "int8range", *args)
 
 
@@ -873,7 +873,7 @@ def numrange(
     Example:
         >>> numrange(dialect, 1.5, 10.5)
     """
-    args = _build_range_constructor_args(dialect, "numrange", lower, upper, bounds)
+    args = _range_constructor_args(dialect, "numrange", lower, upper, bounds)
     return FunctionCall(dialect, "numrange", *args)
 
 
@@ -898,7 +898,7 @@ def tsrange(
     Example:
         >>> tsrange(dialect, "'2024-01-01 00:00:00'", "'2024-12-31 23:59:59'")
     """
-    args = _build_range_constructor_args(dialect, "tsrange", lower, upper, bounds)
+    args = _range_constructor_args(dialect, "tsrange", lower, upper, bounds)
     return FunctionCall(dialect, "tsrange", *args)
 
 
@@ -923,7 +923,7 @@ def tstzrange(
     Example:
         >>> tstzrange(dialect, "'2024-01-01 00:00:00+00'", "'2024-12-31 23:59:59+00'")
     """
-    args = _build_range_constructor_args(dialect, "tstzrange", lower, upper, bounds)
+    args = _range_constructor_args(dialect, "tstzrange", lower, upper, bounds)
     return FunctionCall(dialect, "tstzrange", *args)
 
 
@@ -948,11 +948,11 @@ def daterange(
     Example:
         >>> daterange(dialect, "'2024-01-01'", "'2024-12-31'")
     """
-    args = _build_range_constructor_args(dialect, "daterange", lower, upper, bounds)
+    args = _range_constructor_args(dialect, "daterange", lower, upper, bounds)
     return FunctionCall(dialect, "daterange", *args)
 
 
-def _build_range_constructor_args(
+def _range_constructor_args(
     dialect: "SQLDialectBase",
     func_name: str,
     lower: Any,

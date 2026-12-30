@@ -161,7 +161,7 @@ class PostgresPgroongaMixin:
         """Whether semantic search is available (4.0.5+ and plugin)."""
         return self.check_extension_feature("pgroonga", "semantic_search")
 
-    def build_pgroonga_index_expression(
+    def create_pgroonga_index(
         self,
         index_name: str,
         table_name: str,

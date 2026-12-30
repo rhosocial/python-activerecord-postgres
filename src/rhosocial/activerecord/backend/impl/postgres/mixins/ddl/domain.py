@@ -257,12 +257,6 @@ class PostgresDomainMixin(DomainMixin):
             tuple(action_params),
         )
 
-    def render_postgres_alter_domain_statement(
-        self,
-        expr: AlterDomainStatement,
-    ) -> Tuple[str, tuple]:
-        return self.format_alter_domain_statement(expr)
-
     def format_drop_domain_statement(
         self,
         expr: DropDomainStatement,

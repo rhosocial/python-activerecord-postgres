@@ -94,7 +94,7 @@ def test_registry_does_not_contain_languages():
 
 def test_a_registered_extension_absent_from_the_server_is_known_but_unavailable():
     """Known-but-not-installed stays distinguishable from an unknown name."""
-    extensions = PostgresExtensionMixin.build_extension_map(
+    extensions = PostgresExtensionMixin.create_extension_map(
         installed_rows=[],
         available_rows=[],
     )
@@ -106,7 +106,7 @@ def test_a_registered_extension_absent_from_the_server_is_known_but_unavailable(
 
 def test_a_server_extension_not_in_the_registry_is_still_reported():
     """Introspection never narrows the answer to the registry."""
-    extensions = PostgresExtensionMixin.build_extension_map(
+    extensions = PostgresExtensionMixin.create_extension_map(
         installed_rows=[("some_new_extension", "1.2", "public")],
         available_rows=[("some_new_extension", "1.2")],
     )

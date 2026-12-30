@@ -79,7 +79,7 @@ def xml_literal(dialect: PostgresDialect, value: str) -> CastExpression:
     return CastExpression(dialect, Parameter(dialect, value), XmlType(dialect))
 
 
-def render(example: SQLXMLExample) -> None:
+def print_example(example: SQLXMLExample) -> None:
     sql, params = example.sql_and_params
     print(f"\n=== {example.title} ===")
     print(sql)
@@ -100,7 +100,7 @@ def select_from_examples(dialect: PostgresDialect, expr) -> SQLQueryAndParams:
     return sql, tuple(params)
 
 
-def build_examples(dialect: PostgresDialect) -> Iterable[SQLXMLExample]:
+def create_examples(dialect: PostgresDialect) -> Iterable[SQLXMLExample]:
     payload = Column(dialect, "payload")
     item_id = Column(dialect, "id")
     root_xml = load_xml("root.xml")
@@ -303,7 +303,7 @@ def run_select_examples(dialect: PostgresDialect, examples: Iterable[SQLXMLExamp
 def main() -> None:
     execute = "--execute" in sys.argv
     dialect = PostgresDialect((16, 0, 0))
-    examples = list(build_examples(dialect))
+    examples = list(create_examples(dialect))
 
     print("PostgreSQL SQL/XML standard capability flags:")
     print(f"  XMLPARSE: {dialect.supports_xmlparse()}")
@@ -318,7 +318,7 @@ def main() -> None:
     )
 
     for example in examples:
-        render(example)
+        print_example(example)
 
     if execute:
         run_select_examples(dialect, examples)

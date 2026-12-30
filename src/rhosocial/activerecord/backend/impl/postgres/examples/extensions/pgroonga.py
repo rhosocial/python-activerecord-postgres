@@ -96,7 +96,7 @@ if __name__ == "__main__":
         options=DDL,
     )
     backend.execute(
-        *dialect.build_pgroonga_index_expression(INDEX, TABLE, ["body"]).to_sql(),
+        *dialect.create_pgroonga_index(INDEX, TABLE, ["body"]).to_sql(),
         options=DDL,
     )
 

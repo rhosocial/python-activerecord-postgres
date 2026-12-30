@@ -871,7 +871,7 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
         if not elements:
             raise ValueError("EXCLUDE constraint requires at least one element")
 
-        rendered_elements: List[str] = []
+        formatted_elements: List[str] = []
         for element in elements:
             if not isinstance(element, (tuple, list)) or len(element) != 2:
                 raise ValueError("each EXCLUDE element must be an expression/operator pair")
@@ -899,9 +899,9 @@ class PostgresConstraintMixin(_ConstraintMixinBase):
                     raise ValueError("EXCLUDE expression must not contain bind parameters")
                 self._validate_exclude_expression_sql(expression_sql, "EXCLUDE element expression")
                 expression_sql = f"({expression_sql})"
-            rendered_elements.append(f"{expression_sql} WITH {operator}")
+            formatted_elements.append(f"{expression_sql} WITH {operator}")
 
-        parts: List[str] = ["EXCLUDE", "USING", using, f"({', '.join(rendered_elements)})"]
+        parts: List[str] = ["EXCLUDE", "USING", using, f"({', '.join(formatted_elements)})"]
 
         if where is not None:
             if not isinstance(where, SQLPredicate):

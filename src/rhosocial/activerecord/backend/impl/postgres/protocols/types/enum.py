@@ -4,14 +4,7 @@
 This module defines the protocol for PostgreSQL-specific ENUM type management.
 """
 
-from typing import Any, Protocol, runtime_checkable, List, Optional, Tuple, TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from ...expression.statements.ddl.type import (
-        PostgresCreateEnumTypeExpression,
-        PostgresDropEnumTypeExpression,
-        PostgresAlterEnumAddValueExpression,
-    )
+from typing import Any, Protocol, runtime_checkable, List, Optional, Tuple
 
 
 @runtime_checkable
@@ -102,48 +95,6 @@ class PostgresEnumTypeSupport(Protocol):
         """
         ...
 
-    def render_create_enum_type(
-        self,
-        expr: "PostgresCreateEnumTypeExpression",
-    ) -> Tuple[str, tuple]:
-        """Format CREATE TYPE from its expression node.
-
-        Args:
-            expr: PostgresCreateEnumTypeExpression instance
-
-        Returns:
-            Tuple of (SQL string, params tuple)
-        """
-        ...
-
-    def render_drop_enum_type(
-        self,
-        expr: "PostgresDropEnumTypeExpression",
-    ) -> Tuple[str, tuple]:
-        """Format DROP TYPE from its expression node.
-
-        Args:
-            expr: PostgresDropEnumTypeExpression instance
-
-        Returns:
-            Tuple of (SQL string, params tuple)
-        """
-        ...
-
-    def render_alter_enum_add_value(
-        self,
-        expr: "PostgresAlterEnumAddValueExpression",
-    ) -> Tuple[str, tuple]:
-        """Format ALTER TYPE ADD VALUE from its expression node.
-
-        Args:
-            expr: PostgresAlterEnumAddValueExpression instance
-
-        Returns:
-            Tuple of (SQL string, params tuple)
-        """
-        ...
-
     def format_enum_type_expression(self, expr: Any) -> Tuple[str, tuple]:
         """Format a PostgresEnumType type reference expression.
 
@@ -152,28 +103,6 @@ class PostgresEnumTypeSupport(Protocol):
 
         Returns:
             Tuple of (SQL string, params tuple)
-        """
-        ...
-
-    def render_alter_enum_type_add_value(self, expr: Any) -> Tuple[str, tuple]:
-        """Format ALTER TYPE ADD VALUE statement from expression object.
-
-        Args:
-            expr: PostgresAlterEnumTypeAddValueExpression instance
-
-        Returns:
-            Tuple of (SQL string, empty params tuple)
-        """
-        ...
-
-    def render_alter_enum_type_rename_value(self, expr: Any) -> Tuple[str, tuple]:
-        """Format ALTER TYPE RENAME VALUE statement from expression object.
-
-        Args:
-            expr: PostgresAlterEnumTypeRenameValueExpression instance
-
-        Returns:
-            Tuple of (SQL string, empty params tuple)
         """
         ...
 

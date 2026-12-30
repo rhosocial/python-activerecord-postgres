@@ -70,13 +70,13 @@ if __name__ == "__main__":
         PostgresSchemaDiffer,
     )
 
-    builder = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
+    creator = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
 
     # Snapshot with BTREE index
     idx_btree = CreateIndexStatement(dialect, Index(dialect, 'idx_name'), Table(dialect, 'demo'), ["name"], index_type="BTREE")
     sql, params = idx_btree.to_sql()
     backend.execute(sql, params)
-    snap_btree = builder.build(schema="public")
+    snap_btree = creator.build(schema="public")
 
     # Drop BTREE, create GIN index on array column — different index type
     drop_idx = DropIndexStatement(dialect, Index(dialect, 'idx_name'), "demo", if_exists=True)
@@ -85,7 +85,7 @@ if __name__ == "__main__":
     idx_gin = CreateIndexStatement(dialect, Index(dialect, 'idx_tags'), Table(dialect, 'demo'), ["tags"], index_type="GIN")
     sql, params = idx_gin.to_sql()
     backend.execute(sql, params)
-    snap_gin = builder.build(schema="public")
+    snap_gin = creator.build(schema="public")
 
     differ = PostgresSchemaDiffer()
     diff = differ.compare(snap_btree, snap_gin)

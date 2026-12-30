@@ -524,15 +524,15 @@ class PostgresTypeMixin(UserDefinedTypeMixin):
                     if value is None:
                         raise ValueError("STORAGE property cannot be None")
                     # STORAGE is a bare property keyword, not a qualified name.
-                    rendered_value = self.format_identifier(value)
+                    formatted_value = self.format_identifier(value)
                 else:
                     value_parts = expr.property_parts[name]
-                    rendered_value = (
+                    formatted_value = (
                         "NONE"
                         if value_parts is None
                         else self._format_qualified_identifier(value_parts)
                     )
-                clauses.append(f"{name} = {rendered_value}")
+                clauses.append(f"{name} = {formatted_value}")
             return f"SET ({', '.join(clauses)})", ()
         raise UnsupportedFeatureError(
             self.name,

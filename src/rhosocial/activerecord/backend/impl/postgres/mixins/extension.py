@@ -662,11 +662,11 @@ class PostgresExtensionMixin:
     """
 
     @staticmethod
-    def build_extension_map(
+    def create_extension_map(
         installed_rows: List[Tuple[str, str, str]],
         available_rows: List[Tuple[str, Optional[str]]],
     ) -> Dict[str, PostgresExtensionInfo]:
-        """Build extension dictionary from query results.
+        """Map the detection query rows to extension info.
 
         This method contains the shared logic used by both sync and async
         backends for processing extension detection query results.

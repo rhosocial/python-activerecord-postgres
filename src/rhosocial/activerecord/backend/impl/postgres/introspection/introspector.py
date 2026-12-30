@@ -1521,21 +1521,21 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
         fields. Grouping by schema and name is what turns those rows back into
         the record a caller reads.
         """
-        builders: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        records: Dict[Tuple[str, str], Dict[str, Any]] = {}
         for row in rows or []:
             key = (row.get("schema_name") or schema, row.get("name") or "")
-            builder = builders.get(key)
-            if builder is None:
-                builder = {"row": row, "labels": [], "fields": []}
-                builders[key] = builder
+            record = records.get(key)
+            if record is None:
+                record = {"row": row, "labels": [], "fields": []}
+                records[key] = record
             if row.get("label") is not None:
-                builder["labels"].append((row.get("label_order") or 0, row["label"]))
+                record["labels"].append((row.get("label_order") or 0, row["label"]))
             if row.get("field_name") is not None:
-                builder["fields"].append((row.get("field_order") or 0, row["field_name"]))
+                record["fields"].append((row.get("field_order") or 0, row["field_name"]))
 
         results: List[PostgresTypeInfo] = []
-        for (type_schema, type_name), builder in builders.items():
-            row = builder["row"]
+        for (type_schema, type_name), record in records.items():
+            row = record["row"]
             kind = {
                 "e": PostgresTypeKind.ENUM,
                 "d": PostgresTypeKind.DOMAIN,
@@ -1553,8 +1553,8 @@ class PostgreSQLIntrospectorMixin(IntrospectorMixin):
                     name=type_name,
                     schema=type_schema,
                     kind=kind,
-                    labels=[label for _, label in sorted(builder["labels"])],
-                    fields=[field for _, field in sorted(builder["fields"])],
+                    labels=[label for _, label in sorted(record["labels"])],
+                    fields=[field for _, field in sorted(record["fields"])],
                     base_type=row.get("base_type"),
                     domain_not_null=(
                         bool(row.get("domain_not_null"))

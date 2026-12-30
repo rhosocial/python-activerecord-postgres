@@ -229,7 +229,7 @@ class PostgreSQLStatusIntrospectorMixin:
             is_readonly=is_readonly,
         )
 
-    def _build_server_overview(
+    def _create_server_overview(
         self,
         configuration: List[StatusItem],
         performance: List[StatusItem],
@@ -304,7 +304,7 @@ class PostgreSQLStatusIntrospector(
         security = self.get_security_info()
         extensions = self.list_extensions()
 
-        return self._build_server_overview(
+        return self._create_server_overview(
             configuration=configuration,
             performance=performance,
             connections=connections,
@@ -833,7 +833,7 @@ class AsyncPostgreSQLStatusIntrospector(
         security = await self.get_security_info()
         extensions = await self.list_extensions()
 
-        return self._build_server_overview(
+        return self._create_server_overview(
             configuration=configuration,
             performance=performance,
             connections=connections,

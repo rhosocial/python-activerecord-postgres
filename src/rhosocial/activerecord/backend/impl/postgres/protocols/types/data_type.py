@@ -4,7 +4,7 @@
 This module defines the protocol for PostgreSQL-specific data type features.
 """
 
-from typing import Protocol, runtime_checkable, Tuple
+from typing import Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -105,13 +105,3 @@ class PostgresDataTypeSupport(Protocol):
         """
         ...
 
-    def render_create_range_type(self, expr) -> Tuple[str, tuple]:
-        """Format CREATE TYPE AS RANGE statement from expression object.
-
-        Args:
-            expr: PostgresCreateRangeTypeExpression instance
-
-        Returns:
-            Tuple of (SQL string, empty params tuple)
-        """
-        ...

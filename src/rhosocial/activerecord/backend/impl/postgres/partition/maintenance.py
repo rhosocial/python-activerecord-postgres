@@ -986,7 +986,7 @@ class _PartitionMaintenanceBase:
             dry_run=dry_run,
         )
 
-    def _render_creates(
+    def _create_operations(
         self,
         plan: PostgresPartitionPlan,
         specs: Sequence[PartitionSpec],

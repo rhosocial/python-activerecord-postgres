@@ -53,5 +53,5 @@ class TestPostgresBloomMixin:
 
     def test_format_bloom_access_method(self):
         """format_bloom_access_method should return SQL containing bloom."""
-        result = self.dialect.render_bloom_access_method()
+        result = self.dialect.bloom_access_method_sql()
         assert "bloom" in result

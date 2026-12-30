@@ -29,6 +29,6 @@ class PostgresBloomSupport(Protocol):
         """Whether bloom index is supported."""
         ...
 
-    def render_bloom_access_method(self) -> str:
+    def bloom_access_method_sql(self) -> str:
         """Format bloom as access method."""
         ...

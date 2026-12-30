@@ -520,7 +520,7 @@ class PostgresBackend(
             cursor.execute(PostgresDialect.SQL_AVAILABLE_EXTENSIONS)
             available_rows = cursor.fetchall()
 
-            return PostgresDialect.build_extension_map(installed_rows, available_rows)
+            return PostgresDialect.create_extension_map(installed_rows, available_rows)
 
     def ping(self, reconnect: bool = True) -> bool:
         """

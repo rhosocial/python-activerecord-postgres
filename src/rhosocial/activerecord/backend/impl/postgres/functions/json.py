@@ -4,7 +4,7 @@ PostgreSQL JSON Functions.
 
 This module provides two categories of functions:
 
-1. **JSON path builder functions** - Return PostgresJsonPath objects for
+1. **JSON path factory functions** - Return PostgresJsonPath objects for
    composing jsonpath expressions. These do not take a dialect parameter
    since they build path objects, not SQL strings.
 
@@ -394,8 +394,8 @@ def create_jsonb_index(
     from ..expression.statements.ddl import PostgresCreateIndexExpression
 
     path = key if key.startswith("$") else f"$.{key}"
-    builder = json_extract_text if as_text else json_extract
-    expression = builder(dialect, column_name, path, inline_path=True)
+    creator = json_extract_text if as_text else json_extract
+    expression = creator(dialect, column_name, path, inline_path=True)
 
     name = index_name or f"idx_{table_name}_{column_name}_{'text' if as_text else 'gin'}"
     return PostgresCreateIndexExpression(

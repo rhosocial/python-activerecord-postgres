@@ -92,8 +92,8 @@ if __name__ == "__main__":
         SyncSchemaSnapshotBuilder,
     )
 
-    builder = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
-    snapshot = builder.build(schema="public")
+    creator = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
+    snapshot = creator.build(schema="public")
 
     # ============================================================
     # SECTION: Execution (run the expression)

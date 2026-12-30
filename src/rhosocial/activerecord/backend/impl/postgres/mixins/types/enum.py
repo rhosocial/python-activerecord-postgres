@@ -8,7 +8,7 @@ formatters that render those nodes.
 
 from __future__ import annotations
 
-from typing import Any, List, Optional, Sequence, Tuple, cast, TYPE_CHECKING
+from typing import List, Optional, Sequence, Tuple, cast, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.expression.objects import Type
 from rhosocial.activerecord.backend.expression.statements import (
@@ -19,7 +19,6 @@ from rhosocial.activerecord.backend.expression.statements import (
 from ...expression.statements.ddl.type import (
     PostgresEnumTypeNameExpression,
     PostgresEnumValuesExpression,
-    PostgresRenameEnumValueAction,
 )
 
 if TYPE_CHECKING:
@@ -118,54 +117,3 @@ class EnumTypeMixin:
             after=after,
         ).to_sql()
         return sql
-
-    def render_create_enum_type(self, expr: Any) -> Tuple[str, tuple]:
-        from ...functions.enum import create_enum_type as factory
-
-        return factory(
-            self._as_dialect(),
-            expr.name,
-            expr.values,
-            expr.schema,
-            if_not_exists=expr.if_not_exists,
-        ).to_sql()
-
-    def render_drop_enum_type(self, expr: Any) -> Tuple[str, tuple]:
-        from ...functions.enum import drop_enum_type as factory
-
-        return factory(
-            self._as_dialect(),
-            expr.name,
-            expr.schema,
-            if_exists=expr.if_exists,
-            cascade=expr.cascade,
-        ).to_sql()
-
-    def render_alter_enum_add_value(self, expr: Any) -> Tuple[str, tuple]:
-        from ...functions.enum import add_enum_value as factory
-
-        return factory(
-            self._as_dialect(),
-            expr.type_name,
-            expr.new_value,
-            expr.schema,
-            before=expr.before,
-            after=expr.after,
-        ).to_sql()
-
-    def render_alter_enum_type_add_value(self, expr: Any) -> Tuple[str, tuple]:
-        return self.render_alter_enum_add_value(expr)
-
-    def render_alter_enum_type_rename_value(self, expr: Any) -> Tuple[str, tuple]:
-        dialect = self._as_dialect()
-        action = PostgresRenameEnumValueAction(
-            dialect,
-            expr.old_value,
-            expr.new_value,
-        )
-        statement = AlterTypeStatement(
-            dialect,
-            Type(dialect, expr.type_name, schema_name=expr.schema),
-            action,
-        )
-        return self.format_alter_type_statement(statement)

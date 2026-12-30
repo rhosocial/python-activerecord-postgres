@@ -40,7 +40,7 @@ class PostgresPgauditMixin:
         """Check if pgaudit supports session auditing."""
         return self.check_extension_feature("pgaudit", "session")
 
-    def render_pgaudit_set_role(self, expr: str) -> str:
+    def pgaudit_set_role_sql(self, expr: str) -> str:
         """Format audit expr assignment.
 
         Args:
@@ -51,7 +51,7 @@ class PostgresPgauditMixin:
         """
         return f"ALTER ROLE {expr} SET pgaudit.expr = '{expr}'"
 
-    def render_pgaudit_log_level(self, expr: str = "log") -> str:
+    def pgaudit_log_level_sql(self, expr: str = "log") -> str:
         """Format audit log expr configuration.
 
         Args:
@@ -62,7 +62,7 @@ class PostgresPgauditMixin:
         """
         return f"SET pgaudit.log = '{expr}'"
 
-    def render_pgaudit_include_catalog(self, expr: bool = True) -> str:
+    def pgaudit_include_catalog_sql(self, expr: bool = True) -> str:
         """Format expr catalog statements.
 
         Args:

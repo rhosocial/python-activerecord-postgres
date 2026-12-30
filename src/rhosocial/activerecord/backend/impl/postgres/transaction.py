@@ -50,8 +50,8 @@ class PostgresTransactionMixin:
         IsolationLevel.SERIALIZABLE: "SERIALIZABLE",
     }
 
-    def _build_begin_sql(self) -> Tuple[str, tuple]:
-        """Build BEGIN TRANSACTION SQL with PostgreSQL-specific options.
+    def _begin_sql(self) -> Tuple[str, tuple]:
+        """Return BEGIN TRANSACTION SQL with PostgreSQL-specific options.
 
         This method creates a BeginTransactionStatement and delegates
         SQL generation to the backend's dialect. All options including
@@ -153,6 +153,11 @@ class PostgresTransactionManager(PostgresTransactionMixin, TransactionManager):
         # Deferred constraints list
         self._deferred_constraints: List[str] = []
 
+    def _do_begin(self) -> None:
+        """Open the transaction with the PostgreSQL BEGIN options."""
+        sql, params = self._begin_sql()
+        self._backend.execute(sql, params)
+
     def defer_constraint(self, constraint_name: str) -> None:
         """Defer constraint checking until transaction commit.
 
@@ -244,6 +249,11 @@ class AsyncPostgresTransactionManager(PostgresTransactionMixin, AsyncTransaction
         self._is_deferrable: Optional[bool] = None
         # Deferred constraints list
         self._deferred_constraints: List[str] = []
+
+    async def _do_begin(self) -> None:
+        """Open the transaction with the PostgreSQL BEGIN options."""
+        sql, params = self._begin_sql()
+        await self._backend.execute(sql, params)
 
     async def defer_constraint(self, constraint_name: str) -> None:
         """Defer constraint checking until transaction commit.

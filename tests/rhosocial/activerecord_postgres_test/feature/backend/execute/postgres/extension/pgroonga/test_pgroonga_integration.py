@@ -78,7 +78,7 @@ def _create_and_fill(backend, dialect, table, suffix=""):
             source=ValuesSource(dialect, rows),
         ).to_sql()
     )
-    index = dialect.build_pgroonga_index_expression(f"idx_{table}{suffix}", table, ["body"])
+    index = dialect.create_pgroonga_index(f"idx_{table}{suffix}", table, ["body"])
     backend.execute(*index.to_sql(), options=DDL)
 
 
@@ -149,7 +149,7 @@ async def async_pgroonga_env(async_postgres_backend_single):
         ).to_sql()
     )
     await backend.execute(
-        *dialect.build_pgroonga_index_expression(index, table, ["body"]).to_sql(), options=DDL
+        *dialect.create_pgroonga_index(index, table, ["body"]).to_sql(), options=DDL
     )
     yield backend, dialect, table, index
     await backend.execute(f"DROP INDEX IF EXISTS {index}", (), options=DDL)

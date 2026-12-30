@@ -15,10 +15,10 @@ class TestPgauditMixin:
 
     def test_format_pgaudit_set_role(self):
         """Test audit role assignment formatting."""
-        result = self.mixin.render_pgaudit_set_role("audit_role")
+        result = self.mixin.pgaudit_set_role_sql("audit_role")
         assert "pgaudit" in result
 
     def test_format_pgaudit_log_level(self):
         """Test audit log level configuration formatting."""
-        result = self.mixin.render_pgaudit_log_level("log")
+        result = self.mixin.pgaudit_log_level_sql("log")
         assert "pgaudit.log" in result

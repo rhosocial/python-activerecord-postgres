@@ -327,7 +327,7 @@ def _handle_add_default(args: argparse.Namespace) -> int:
         backend.disconnect()
 
 
-def _render_tree(rows: Sequence[Dict[str, Any]], fmt: str) -> int:
+def _print_tree(rows: Sequence[Dict[str, Any]], fmt: str) -> int:
     """Print the recursive catalogue rows as JSON or a compact table."""
     payload = [dict(row) for row in rows]
     if fmt == "json":
@@ -365,7 +365,7 @@ def _handle_tree(args: argparse.Namespace) -> int:
             include_stats=args.stats,
         )
         rows = backend.fetch_all(*statement.to_sql())
-        return _render_tree(rows, args.format)
+        return _print_tree(rows, args.format)
     finally:
         backend.disconnect()
 

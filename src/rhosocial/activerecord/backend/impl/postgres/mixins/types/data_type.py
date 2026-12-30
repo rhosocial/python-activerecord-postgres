@@ -8,14 +8,10 @@ For SQL expression generation of data type literals (multirange, xid8, array),
 use the function factories in ``functions/range.py`` and ``functions/data_type.py``
 instead of the removed format_* methods.
 
-Methods retained in this mixin:
-- supports_*: Capability detection
-- render_create_range_type: DDL statement
+This mixin keeps only the capability probes.
 """
 
 from typing import Tuple, TYPE_CHECKING
-
-from rhosocial.activerecord.backend.expression.statements import CreateTypeStatement
 
 
 class PostgresDataTypeMixin:
@@ -30,11 +26,6 @@ class PostgresDataTypeMixin:
 
     if TYPE_CHECKING:
         version: Tuple[int, int, int]
-
-        def format_create_type_statement(
-            self,
-            expr: CreateTypeStatement,
-        ) -> Tuple[str, tuple]: ...
 
     def supports_multirange_type(self) -> bool:
         """Whether multirange data types are supported.
@@ -99,9 +90,3 @@ class PostgresDataTypeMixin:
         https://www.postgresql.org/docs/current/datatype-pg-lsn.html#DATATYPE-PG-LSN
         """
         return self.version_at_least((14, 0, 0))
-
-    def render_create_range_type(
-        self,
-        expr: CreateTypeStatement,
-    ) -> Tuple[str, tuple]:
-        return self.format_create_type_statement(expr)

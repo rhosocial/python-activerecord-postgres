@@ -70,8 +70,8 @@ if __name__ == "__main__":
         PostgresSchemaDiffer,
     )
 
-    builder = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
-    snapshot_before = builder.build(schema="public")
+    creator = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
+    snapshot_before = creator.build(schema="public")
 
     # Add a column between name and email — shifts ordinal positions
     # but PostgresSchemaDiffer ignores ordinal_position.
@@ -84,7 +84,7 @@ if __name__ == "__main__":
     sql, params = drop_age.to_sql()
     backend.execute(sql, params)
 
-    snapshot_after = builder.build(schema="public")
+    snapshot_after = creator.build(schema="public")
 
     differ = PostgresSchemaDiffer()
     diff = differ.compare(snapshot_before, snapshot_after)

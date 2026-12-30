@@ -38,7 +38,7 @@ Capabilities are version-aware: `rls` requires 2.3.3+, `equal_query` (`&=~`) 3.0
 Use the dialect helper; it builds a typed `PostgresCreateIndexExpression` (access method `pgroonga`, default opclass `pgroonga_text_full_text_search_ops_v2`):
 
 ```python
-expr = backend.dialect.build_pgroonga_index_expression(
+expr = backend.dialect.create_pgroonga_index(
     "idx_docs_body", "docs", ["body"], tokenizer="TokenMecab"
 )
 sql, params = expr.to_sql()

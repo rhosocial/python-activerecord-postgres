@@ -32,7 +32,7 @@ _EXPORTS = {
     '_is_hint_name': 'rhosocial.activerecord.backend.impl.postgres.expression.query_parts.hint',
     '_normalise_names': 'rhosocial.activerecord.backend.impl.postgres.expression.query_parts.hint',
     '_normalise_sequence_item': 'rhosocial.activerecord.backend.impl.postgres.expression.query_parts.hint',
-    '_render_name': 'rhosocial.activerecord.backend.impl.postgres.expression.query_parts.hint',
+    '_quoted_name': 'rhosocial.activerecord.backend.impl.postgres.expression.query_parts.hint',
     'assert_hint_payload': 'rhosocial.activerecord.backend.impl.postgres.expression.query_parts.hint',
     'cast': 'rhosocial.activerecord.backend.impl.postgres.expression.query_parts.hint',
     'hint_payload': 'rhosocial.activerecord.backend.impl.postgres.expression.query_parts.hint',

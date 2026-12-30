@@ -100,7 +100,7 @@ HINT_FIELDS = (
 )
 
 
-def _render_name(name: str, need_quote: bool) -> str:
+def _quoted_name(name: str, need_quote: bool) -> str:
     """The wire spelling of one identifier, quoted exactly when requested.
 
     Quoting is not cosmetic: a quoted name matches the catalogue entry exactly,
@@ -160,7 +160,7 @@ def hint_target(target: HintTarget) -> str:
         return target
     if isinstance(target, NamedRelationRef):
         if target.alias:
-            return _render_name(target.alias, target.alias_need_quote)
+            return _quoted_name(target.alias, target.alias_need_quote)
         return hint_target(target.relation)
     if isinstance(target, View):
         raise TypeError(
@@ -169,7 +169,7 @@ def hint_target(target: HintTarget) -> str:
             f"to instead"
         )
     if isinstance(target, (Table, MaterializedView, ForeignTable)):
-        return _render_name(target.name, target.name_need_quote)
+        return _quoted_name(target.name, target.name_need_quote)
     if isinstance(target, SchemaObject):
         raise TypeError(
             f"pg_hint_plan targets name a relation; {type(target).__name__} "

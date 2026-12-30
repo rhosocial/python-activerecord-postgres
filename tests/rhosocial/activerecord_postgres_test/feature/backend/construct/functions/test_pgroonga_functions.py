@@ -97,7 +97,7 @@ class TestPgRoongaIndexExpression:
     """Index DDL goes through the typed core expression, not a scalar format_*."""
 
     def test_default_text_index(self, dialect):
-        expr = dialect.build_pgroonga_index_expression("idx_pgrn", "docs", ["content"])
+        expr = dialect.create_pgroonga_index("idx_pgrn", "docs", ["content"])
         sql, params = expr.to_sql()
         assert sql == (
             'CREATE INDEX "idx_pgrn" ON "docs" USING pgroonga '
@@ -106,7 +106,7 @@ class TestPgRoongaIndexExpression:
         assert params == ()
 
     def test_tokenizer_and_plugins(self, dialect):
-        expr = dialect.build_pgroonga_index_expression(
+        expr = dialect.create_pgroonga_index(
             "idx_pgrn", "docs", ["content"], plugins="token_filters/stem", token_filters="TokenFilterStem"
         )
         sql, _ = expr.to_sql()
@@ -117,7 +117,7 @@ class TestPgRoongaIndexExpression:
         assert sql.index("plugins") < sql.index("token_filters")
 
     def test_jsonb_opclass_override(self, dialect):
-        expr = dialect.build_pgroonga_index_expression(
+        expr = dialect.create_pgroonga_index(
             "idx_pgrn_json", "docs", ["payload"], opclasses={"payload": "pgroonga_jsonb_ops_v2"}
         )
         assert '"payload" pgroonga_jsonb_ops_v2' in expr.to_sql()[0]
@@ -133,11 +133,11 @@ class TestPgRoongaIndexExpression:
     )
     def test_untrusted_options_are_rejected(self, dialect, kwargs):
         with pytest.raises(ValueError):
-            dialect.build_pgroonga_index_expression("idx", "docs", ["content"], **kwargs)
+            dialect.create_pgroonga_index("idx", "docs", ["content"], **kwargs)
 
     def test_columns_are_required(self, dialect):
         with pytest.raises(ValueError):
-            dialect.build_pgroonga_index_expression("idx", "docs", [])
+            dialect.create_pgroonga_index("idx", "docs", [])
 
 
 class TestPgRoongaCapabilityGates:

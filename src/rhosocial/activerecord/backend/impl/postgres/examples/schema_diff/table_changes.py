@@ -61,8 +61,8 @@ if __name__ == "__main__":
         PostgresSchemaDiffer,
     )
 
-    builder = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
-    snapshot_before = builder.build(schema="public")
+    creator = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
+    snapshot_before = creator.build(schema="public")
 
     users_table = CreateTableStatement(
         dialect=dialect, table=Table(dialect, 'users'), columns=[
@@ -92,7 +92,7 @@ if __name__ == "__main__":
     sql, params = orders_table.to_sql()
     backend.execute(sql, params)
 
-    snapshot_after = builder.build(schema="public")
+    snapshot_after = creator.build(schema="public")
 
     differ = PostgresSchemaDiffer()
     diff = differ.compare(snapshot_before, snapshot_after)

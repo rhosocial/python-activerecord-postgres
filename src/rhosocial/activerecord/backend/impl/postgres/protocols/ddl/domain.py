@@ -9,7 +9,6 @@ from rhosocial.activerecord.backend.dialect.protocols import (
     DropDomainSupport,
 )
 from rhosocial.activerecord.backend.expression.bases import BaseExpression
-from rhosocial.activerecord.backend.expression.statements import AlterDomainStatement
 from rhosocial.activerecord.backend.expression.statements import DomainAlterAction
 
 __all__ = ["PostgresDomainSupport"]
@@ -22,11 +21,6 @@ class PostgresDomainSupport(
     DropDomainSupport,
     Protocol,
 ):
-    def render_postgres_alter_domain_statement(
-        self,
-        expr: AlterDomainStatement,
-    ) -> Tuple[str, tuple]: ...
-
     # The two formatters below serve this backend's own private nodes: the
     # legacy ``sql=`` argument still hands an expression that carries nothing
     # but raw SQL, and the ALTER DOMAIN action words PostgreSQL spells that no

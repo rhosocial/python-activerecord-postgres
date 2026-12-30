@@ -38,7 +38,7 @@ if backend.dialect.is_extension_installed("pgroonga"):
 通过 dialect helper 构造类型化的 `PostgresCreateIndexExpression`（访问方法 `pgroonga`，默认 opclass 为 `pgroonga_text_full_text_search_ops_v2`）：
 
 ```python
-expr = backend.dialect.build_pgroonga_index_expression(
+expr = backend.dialect.create_pgroonga_index(
     "idx_docs_body", "docs", ["body"], tokenizer="TokenMecab"
 )
 sql, params = expr.to_sql()
