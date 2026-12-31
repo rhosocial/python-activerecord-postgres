@@ -232,7 +232,7 @@ statement:
 | Role | PostgreSQL meaning |
 |------|--------------------|
 | `GENERATED_KEY_OBJECT` | a sequence a generated key needs *before* the table (`CREATE SEQUENCE` when the answer names it; otherwise a placeholder the caller names) |
-| `TABLE` | the parent declaration; the step carries no statement because the derivation layer builds the CREATE/DROP TABLE statement |
+| `TABLE` | the parent declaration; the step carries no statement because the caller builds the CREATE/DROP TABLE statement |
 | `PARTITION_CHILD` | one `CREATE TABLE ... PARTITION OF ...` per partition in the carried partition plan -- a PostgreSQL partition is a table |
 | `INDEX` / `COMMENT` | standalone statements, only where the layout is split |
 | `CONSTRAINT` | foreign keys, deferred to the last step because both tables must exist |
