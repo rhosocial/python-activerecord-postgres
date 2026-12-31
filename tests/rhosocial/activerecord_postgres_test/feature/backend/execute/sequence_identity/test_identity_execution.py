@@ -19,7 +19,7 @@ The three outcomes stay distinct, as core's helper requires:
 Each verdict is preceded by a sentinel: a deliberately invalid statement must
 be classified ``REJECTED``, or a null result could be read as acceptance.
 """
-from rhosocial.activerecord.base.derivation import TableDeriver
+from rhosocial.activerecord.backend.suggestion import column_parts
 
 import pytest
 
@@ -141,14 +141,14 @@ def _auto_increment_table(dialect, table_name):
             ColumnDefinition(
                 dialect,
                 "id"[0],
-                TableDeriver.integer_auto_increment_parts(dialect, IntegerType(dialect=dialect))[0],
+                column_parts(dialect, IntegerType(dialect=dialect))[0],
                 constraints=[
                     ColumnConstraint(
                         dialect,
                         branch=ColumnPrimaryKeyConstraint(dialect),
                     )
                 ],
-             attributes=TableDeriver.integer_auto_increment_parts(dialect, IntegerType(dialect=dialect))[1])
+             attributes=column_parts(dialect, IntegerType(dialect=dialect))[1])
         ],
     )
 
