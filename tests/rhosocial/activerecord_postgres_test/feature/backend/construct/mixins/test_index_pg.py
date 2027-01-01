@@ -401,16 +401,17 @@ class TestFormatCreateIndexPgStatement:
         assert "WHERE active = true" in sql
 
     def test_create_index_with_schema(self):
-        """Test CREATE INDEX with schema."""
+        """CREATE INDEX names the index bare; ON carries the schema."""
         dialect = PostgresDialect((14, 0, 0))
-        sql, params = create_index_pg(dialect, 
+        sql, params = create_index_pg(dialect,
             index_name="idx_test",
             table_name="users",
             columns=["email"],
             schema="public"
         ).to_sql()
-        assert '"public"."idx_test"' in sql
-        assert '"public"."users"' in sql
+        assert sql == 'CREATE INDEX "idx_test" ON "public"."users" USING btree ("email")'
+        assert '"public"."idx_test"' not in sql
+        assert params == ()
 
     def test_create_index_multiple_columns(self):
         """Test CREATE INDEX with multiple columns."""
@@ -603,6 +604,30 @@ class TestFulltextDdlNotSupportedSearchSupported:
         assert "to_tsvector" in sql
         assert "title" in sql and "body" in sql
 
+    def test_format_create_fulltext_index_statement_keeps_index_bare(self):
+        dialect = PostgresDialect()
+        expr = CreateFulltextIndexStatement(
+            dialect,
+            index=Index(dialect, 'idx_ft', schema_name='x'),
+            table=Table(dialect, 'articles', schema_name='x'),
+            columns=["body"],
+        )
+        sql, params = expr.to_sql()
+        assert sql.startswith('CREATE INDEX "idx_ft" ON "x"."articles" USING GIN')
+        assert '"x"."idx_ft"' not in sql
+        assert params == ()
+
+    def test_format_drop_fulltext_index_statement_keeps_schema(self):
+        dialect = PostgresDialect()
+        expr = DropFulltextIndexStatement(
+            dialect,
+            index=Index(dialect, 'idx_ft', schema_name='x'),
+            table=Table(dialect, 'articles', schema_name='x'),
+        )
+        sql, params = expr.to_sql()
+        assert sql == 'DROP INDEX "x"."idx_ft"'
+        assert params == ()
+
     def test_format_drop_fulltext_index_statement(self):
         dialect = PostgresDialect()
         expr = DropFulltextIndexStatement(
@@ -684,6 +709,37 @@ class TestCreateIndexExpression:
         assert "NULLS NOT DISTINCT" in sql
         assert "CONCURRENTLY" in sql
 
+    def test_same_schema_index_is_rendered_bare(self):
+        """CREATE INDEX puts the schema on ON <table>, not on the index name."""
+        d = PostgresDialect((15, 0, 0))
+        expr = CreateIndexStatement(
+            d,
+            Index(d, 'idx_test', schema_name='x'),
+            Table(d, 't', schema_name='x'),
+            ["a"],
+        )
+        sql, params = expr.to_sql()
+        assert sql == 'CREATE INDEX "idx_test" ON "x"."t" ("a")'
+        assert params == ()
+
+    def test_mismatched_index_schema_is_refused(self):
+        d = PostgresDialect((15, 0, 0))
+        expr = CreateIndexStatement(
+            d,
+            Index(d, 'idx_test', schema_name='other'),
+            Table(d, 't', schema_name='x'),
+            ["a"],
+        )
+        with pytest.raises(UnsupportedFeatureError) as excinfo:
+            expr.to_sql()
+        assert "schema-qualified index name in CREATE INDEX" in str(excinfo.value)
+        assert excinfo.value.suggestion is not None
+        assert "name the index bare; its schema is the table's" in excinfo.value.suggestion
+
+    def test_supports_create_index_schema_qualification_is_false(self):
+        d = PostgresDialect((15, 0, 0))
+        assert d.supports_create_index_schema_qualification() is False
+
 
 class TestDropIndexExpression:
     """Test DropIndexStatement with CONCURRENTLY."""
@@ -717,6 +773,14 @@ class TestDropIndexExpression:
         expr = DropIndexStatement(d, Index(d, 'idx_test'), if_exists=True, concurrent=True)
         sql, _ = expr.to_sql()
         assert sql == 'DROP INDEX CONCURRENTLY IF EXISTS "idx_test"'
+
+    def test_drop_keeps_the_index_schema(self):
+        """DROP INDEX does accept the schema-qualified index name."""
+        d = PostgresDialect((18, 0, 0))
+        expr = DropIndexStatement(d, Index(d, 'idx_test', schema_name='x'))
+        sql, params = expr.to_sql()
+        assert sql == 'DROP INDEX "x"."idx_test"'
+        assert params == ()
 
 
 class TestPostgresAlterIndexExpression:

@@ -356,7 +356,7 @@ class PostgresIndexMixin:
         if expr.if_not_exists:
             self.validate_create_index_if_not_exists_supported(expr)
             parts.append("IF NOT EXISTS")
-        parts.append(expr.index.to_sql()[0])
+        parts.append(self.format_create_index_name(expr))
         parts.append("ON")
         parts.append(expr.table.to_sql()[0])
         parts.append("USING GIN")
@@ -451,7 +451,7 @@ class PostgresIndexMixin:
         if expr.if_not_exists:
             self.validate_create_index_if_not_exists_supported(expr)
             parts.append("IF NOT EXISTS")
-        parts.append(expr.index.to_sql()[0])
+        parts.append(self.format_create_index_name(expr))
         parts.append("ON")
         parts.append(expr.table.to_sql()[0])
 
