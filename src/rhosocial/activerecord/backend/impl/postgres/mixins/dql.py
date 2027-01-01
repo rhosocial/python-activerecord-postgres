@@ -3,11 +3,11 @@
 
 
 class PostgresDQLMixin:
+    """PostgreSQL DQL feature support."""
+
     def supports_having_without_group_by(self) -> bool:
         """PostgreSQL allows HAVING without GROUP BY (the whole result is one group)."""
         return True
-
-    """PostgreSQL DQL feature support."""
 
     #: Each member answers for itself; the group declares no master gate.
     __capability_gate__ = False
