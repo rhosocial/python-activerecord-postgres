@@ -25,3 +25,10 @@ class PostgresDQLMixin:
     def supports_nulls_first_last(self) -> bool:
         """PostgreSQL supports explicit NULLS FIRST / NULLS LAST ordering."""
         return True
+
+    def default_nulls_order(self, direction):
+        """PostgreSQL sorts NULLs as larger than any non-NULL: ASC->LAST, DESC->FIRST."""
+        from rhosocial.activerecord.backend.expression.query_parts.query_parts import NullsOrder, SortDirection
+
+        direction = SortDirection(direction) if isinstance(direction, str) else direction
+        return NullsOrder.FIRST if direction == SortDirection.DESC else NullsOrder.LAST
